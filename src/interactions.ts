@@ -2,170 +2,26 @@ import {
   InteractionType,
   InteractionResponseType,
   MessageFlags,
-  ApplicationCommandOptionType,
   type AnyInteraction,
   type ApplicationCommandInteraction,
   type InteractionResponse,
   type MessageResponseData,
-  type AnyInteractionDataOption,
-  type Snowflake,
-  type ResolvedData,
 } from "./types";
 import type { REST } from "./rest";
+import {
+  resolveTypedOptions,
+  type CommandOptionsShape,
+  type InferOptions,
+  type SlashCommand,
+} from "./commands";
 
 // ─── Option Resolver ──────────────────────────────────────────────────────────
 
-export class OptionResolver {
-  readonly #options: Map<string, AnyInteractionDataOption>;
-  readonly resolved: ResolvedData | undefined;
-
-  constructor(
-    options: AnyInteractionDataOption[] | undefined,
-    resolved: ResolvedData | undefined,
-  ) {
-    this.#options = new Map(options?.map((o) => [o.name, o]) ?? []);
-    this.resolved = resolved;
-  }
-
-  private get<T extends AnyInteractionDataOption>(name: string): T | undefined {
-    return this.#options.get(name) as T | undefined;
-  }
-
-  getString(name: string, required: true): string;
-  getString(name: string, required?: false): string | undefined;
-  getString(name: string, required = false): string | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.String)
-      throw new Error(`Option ${name} is not a string`);
-    return opt.value;
-  }
-
-  getInteger(name: string, required: true): number;
-  getInteger(name: string, required?: false): number | undefined;
-  getInteger(name: string, required = false): number | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.Integer)
-      throw new Error(`Option ${name} is not an integer`);
-    return opt.value;
-  }
-
-  getNumber(name: string, required: true): number;
-  getNumber(name: string, required?: false): number | undefined;
-  getNumber(name: string, required = false): number | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.Number)
-      throw new Error(`Option ${name} is not a number`);
-    return opt.value;
-  }
-
-  getBoolean(name: string, required: true): boolean;
-  getBoolean(name: string, required?: false): boolean | undefined;
-  getBoolean(name: string, required = false): boolean | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.Boolean)
-      throw new Error(`Option ${name} is not a boolean`);
-    return opt.value;
-  }
-
-  getUserId(name: string, required: true): Snowflake;
-  getUserId(name: string, required?: false): Snowflake | undefined;
-  getUserId(name: string, required = false): Snowflake | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.User)
-      throw new Error(`Option ${name} is not a user`);
-    return opt.value;
-  }
-
-  getRoleId(name: string, required: true): Snowflake;
-  getRoleId(name: string, required?: false): Snowflake | undefined;
-  getRoleId(name: string, required = false): Snowflake | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.Role)
-      throw new Error(`Option ${name} is not a role`);
-    return opt.value;
-  }
-
-  getAttachmentId(name: string, required: true): Snowflake;
-  getAttachmentId(name: string, required?: false): Snowflake | undefined;
-  getAttachmentId(name: string, required = false): Snowflake | undefined {
-    const opt = this.get(name);
-    if (!opt) {
-      if (required) throw new Error(`Missing required option: ${name}`);
-      return undefined;
-    }
-    if (opt.type !== ApplicationCommandOptionType.Attachment)
-      throw new Error(`Option ${name} is not an attachment`);
-    const id = opt.value;
-    return id;
-  }
-
-  /** Get a resolved attachment object directly */
-  getAttachment(
-    name: string,
-    required: true,
-  ): NonNullable<ResolvedData["attachments"]>[string];
-  getAttachment(
-    name: string,
-    required?: false,
-  ): NonNullable<ResolvedData["attachments"]>[string] | undefined;
-  getAttachment(name: string, required = false) {
-    const id = this.getAttachmentId(name, required as true);
-    if (!id) return undefined;
-    return this.resolved?.attachments?.[id];
-  }
-
-  /** Resolve sub-command / sub-command-group into a nested OptionResolver */
-  getSubCommand(): { name: string; resolver: OptionResolver } | undefined {
-    for (const opt of this.#options.values()) {
-      if (opt.type === ApplicationCommandOptionType.SubCommand) {
-        return {
-          name: opt.name,
-          resolver: new OptionResolver(opt.options, this.resolved),
-        };
-      }
-      if (opt.type === ApplicationCommandOptionType.SubCommandGroup) {
-        const sub = opt.options?.[0];
-        if (sub) {
-          return {
-            name: `${opt.name}/${sub.name}`,
-            resolver: new OptionResolver(sub.options, this.resolved),
-          };
-        }
-      }
-    }
-    return undefined;
-  }
-}
-
-// ─── Interaction Context ──────────────────────────────────────────────────────
-
-export class CommandInteractionContext {
+export class CommandInteractionContext<
+  TOptions extends CommandOptionsShape = CommandOptionsShape,
+> {
   readonly interaction: ApplicationCommandInteraction;
-  readonly options: OptionResolver;
+  readonly options: InferOptions<TOptions>;
   readonly rest: REST;
   readonly applicationId: string;
 
@@ -175,14 +31,12 @@ export class CommandInteractionContext {
     interaction: ApplicationCommandInteraction,
     rest: REST,
     applicationId: string,
+    options: InferOptions<TOptions>,
   ) {
     this.interaction = interaction;
     this.rest = rest;
     this.applicationId = applicationId;
-    this.options = new OptionResolver(
-      interaction.data.options,
-      interaction.data.resolved,
-    );
+    this.options = options;
   }
 
   get commandName() {
@@ -263,13 +117,16 @@ export class CommandInteractionContext {
 // ─── Handler Types ────────────────────────────────────────────────────────────
 
 export type CommandHandler = (
-  ctx: CommandInteractionContext,
+  ctx: CommandInteractionContext<any>,
 ) => Promise<void> | void;
 
 // ─── Interaction Router ───────────────────────────────────────────────────────
 
 export class InteractionRouter {
-  readonly #handlers = new Map<string, CommandHandler>();
+  readonly #handlers = new Map<
+    string,
+    { command: SlashCommand<string, any>; handler: CommandHandler }
+  >();
   readonly #rest: REST;
   readonly #applicationId: string;
 
@@ -278,9 +135,15 @@ export class InteractionRouter {
     this.#applicationId = applicationId;
   }
 
-  /** Register a handler for a named command */
-  command(name: string, handler: CommandHandler): this {
-    this.#handlers.set(name, handler);
+  /** Register a typed slash command handler */
+  command<const TOptions extends CommandOptionsShape>(
+    command: SlashCommand<string, TOptions>,
+    handler: (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void,
+  ): this {
+    this.#handlers.set(command.name, {
+      command,
+      handler: handler as CommandHandler,
+    });
     return this;
   }
 
@@ -291,9 +154,9 @@ export class InteractionRouter {
     }
 
     if (interaction.type === InteractionType.ApplicationCommand) {
-      const handler = this.#handlers.get(interaction.data.name);
+      const entry = this.#handlers.get(interaction.data.name);
 
-      if (!handler) {
+      if (!entry) {
         console.warn(
           `No handler registered for command: ${interaction.data.name}`,
         );
@@ -307,10 +170,11 @@ export class InteractionRouter {
         interaction,
         this.#rest,
         this.#applicationId,
+        resolveTypedOptions(entry.command, interaction.data.options),
       );
 
       try {
-        await handler(ctx);
+        await entry.handler(ctx);
       } catch (err) {
         console.error(
           `Error in command handler for "${interaction.data.name}":`,

@@ -1,9 +1,7 @@
 import {
-  REST,
-  InteractionRouter,
-  serve,
-  ApplicationCommandOptionType,
-  type ApplicationCommandDefinition,
+  Client,
+  EmbedBuilder,
+  SlashCommand,
 } from "./src/index";
 
 declare const process: { env: Record<string, string | undefined> };
@@ -14,121 +12,64 @@ const TOKEN = process.env.DISCORD_TOKEN!;
 const APPLICATION_ID = process.env.DISCORD_APPLICATION_ID!;
 const PUBLIC_KEY = process.env.DISCORD_PUBLIC_KEY!;
 
-// ─── REST client ──────────────────────────────────────────────────────────────
+const client = new Client({
+  token: TOKEN,
+  applicationId: APPLICATION_ID,
+});
 
-const rest = new REST(TOKEN);
+const pingCommand = new SlashCommand("ping", "Replies with Pong!");
 
-// ─── Register commands ────────────────────────────────────────────────────────
+const echoCommand = new SlashCommand("echo", "Echoes your message back")
+  .addStringOption("message", (option) =>
+    option.setDescription("The message to echo").setRequired(true),
+  )
+  .addBooleanOption("ephemeral", (option) =>
+    option.setDescription("Only show to you?"),
+  );
 
-const commands: ApplicationCommandDefinition[] = [
-  {
-    name: "ping",
-    description: "Replies with Pong!",
-  },
-  {
-    name: "echo",
-    description: "Echoes your message back",
-    options: [
-      {
-        name: "message",
-        description: "The message to echo",
-        type: ApplicationCommandOptionType.String,
-        required: true,
-      },
-      {
-        name: "ephemeral",
-        description: "Only show to you?",
-        type: ApplicationCommandOptionType.Boolean,
-      },
-    ],
-  },
-  {
-    name: "math",
-    description: "Math operations",
-    options: [
-      {
-        name: "add",
-        description: "Add two numbers",
-        type: ApplicationCommandOptionType.SubCommand,
-        options: [
-          {
-            name: "a",
-            description: "First number",
-            type: ApplicationCommandOptionType.Number,
-            required: true,
-          },
-          {
-            name: "b",
-            description: "Second number",
-            type: ApplicationCommandOptionType.Number,
-            required: true,
-          },
-        ],
-      },
-      {
-        name: "multiply",
-        description: "Multiply two numbers",
-        type: ApplicationCommandOptionType.SubCommand,
-        options: [
-          {
-            name: "a",
-            description: "First number",
-            type: ApplicationCommandOptionType.Number,
-            required: true,
-          },
-          {
-            name: "b",
-            description: "Second number",
-            type: ApplicationCommandOptionType.Number,
-            required: true,
-          },
-        ],
-      },
-    ],
-  },
-];
+const addCommand = new SlashCommand("add", "Add two numbers")
+  .addNumberOption("a", (option) =>
+    option.setDescription("First number").setRequired(true),
+  )
+  .addNumberOption("b", (option) =>
+    option.setDescription("Second number").setRequired(true),
+  );
 
-await rest.bulkOverwriteGlobalCommands(APPLICATION_ID, commands);
-console.log("Commands registered.");
-
-// ─── Interaction Router ───────────────────────────────────────────────────────
-
-const router = new InteractionRouter(rest, APPLICATION_ID);
-
-router.command("ping", async (ctx) => {
+client.command(pingCommand, async (ctx) => {
   await ctx.reply({ content: "🏓 Pong!" });
 });
 
-router.command("echo", async (ctx) => {
-  const message = ctx.options.getString("message", true);
-  const ephemeral = ctx.options.getBoolean("ephemeral") ?? false;
+client.command(echoCommand, async (ctx) => {
+  const ephemeral = ctx.options.ephemeral ?? false;
 
   if (ephemeral) {
-    await ctx.replyEphemeral({ content: message });
+    await ctx.replyEphemeral({ content: ctx.options.message });
   } else {
-    await ctx.reply({ content: message });
+    await ctx.reply({ content: ctx.options.message });
   }
 });
 
-router.command("math", async (ctx) => {
-  const sub = ctx.options.getSubCommand();
-  if (!sub) return ctx.replyEphemeral({ content: "Unknown sub-command." });
+client.command(addCommand, async (ctx) => {
+  const a = ctx.options.a;
+  const b = ctx.options.b;
+  if (a === undefined || b === undefined) {
+    await ctx.replyEphemeral({ content: "Missing required options." });
+    return;
+  }
 
-  const a = sub.resolver.getNumber("a", true);
-  const b = sub.resolver.getNumber("b", true);
+  const embed = new EmbedBuilder()
+    .setTitle("Math Result")
+    .setDescription(`${a} + ${b} = **${a + b}**`)
+    .setColor(0x57f287)
+    .setTimestamp();
 
-  const result =
-    sub.name === "add" ? a + b : sub.name === "multiply" ? a * b : null;
-
-  if (result === null)
-    return ctx.replyEphemeral({ content: "Unknown operation." });
-
-  await ctx.reply({ content: `Result: **${result}**` });
+  await ctx.reply({ embeds: [embed.toJSON()] });
 });
 
-// ─── HTTP Server ──────────────────────────────────────────────────────────────
+await client.syncGlobalCommands();
+console.log("Commands registered.");
 
-serve(router, {
+client.startServer({
   publicKey: PUBLIC_KEY,
   port: 3000,
   path: "/interactions",
