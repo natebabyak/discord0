@@ -9,6 +9,10 @@ import {
   type SubCommandGroupOption,
   type SubCommandOption,
 } from "./types";
+import type {
+  CommandInteractionContext,
+  ComponentInteractionContext,
+} from "./interactions";
 
 type Maybe<T, Required extends boolean> = Required extends true ? T : T | undefined;
 type Localizations = Record<string, string>;
@@ -54,6 +58,13 @@ export type InferOptionValue<TOption extends CommandOptionDescriptor> = Maybe<
 export type InferOptions<TOptions extends CommandOptionsShape> = {
   [K in keyof TOptions]: InferOptionValue<TOptions[K]>;
 };
+
+export type CommandRun<
+  TOptions extends CommandOptionsShape,
+> = (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void;
+export type ComponentRun = (
+  ctx: ComponentInteractionContext,
+) => Promise<void> | void;
 
 abstract class OptionBuilderBase<
   TType extends ApplicationCommandOptionType,
@@ -142,6 +153,13 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
     return this;
   }
 
+  override setRequired<NextRequired extends boolean>(
+    required: NextRequired,
+  ): StringOptionBuilder<NextRequired> {
+    super.setRequired(required);
+    return this as unknown as StringOptionBuilder<NextRequired>;
+  }
+
   toJSON(name: string): LeafOption {
     return {
       type: this.type,
@@ -203,6 +221,13 @@ export class IntegerOptionBuilder<Required extends boolean = false> extends Nume
   readonly type = ApplicationCommandOptionType.Integer;
   readonly kind = "integer";
 
+  override setRequired<NextRequired extends boolean>(
+    required: NextRequired,
+  ): IntegerOptionBuilder<NextRequired> {
+    super.setRequired(required);
+    return this as unknown as IntegerOptionBuilder<NextRequired>;
+  }
+
   toJSON(name: string): LeafOption {
     return {
       type: this.type,
@@ -220,6 +245,13 @@ export class NumberOptionBuilder<Required extends boolean = false> extends Numer
 > {
   readonly type = ApplicationCommandOptionType.Number;
   readonly kind = "number";
+
+  override setRequired<NextRequired extends boolean>(
+    required: NextRequired,
+  ): NumberOptionBuilder<NextRequired> {
+    super.setRequired(required);
+    return this as unknown as NumberOptionBuilder<NextRequired>;
+  }
 
   toJSON(name: string): LeafOption {
     return {
@@ -250,6 +282,13 @@ class SimpleOptionBuilder<
     this.kind = kind;
   }
 
+  override setRequired<NextRequired extends boolean>(
+    required: NextRequired,
+  ): SimpleOptionBuilder<TType, Kind, NextRequired> {
+    super.setRequired(required);
+    return this as unknown as SimpleOptionBuilder<TType, Kind, NextRequired>;
+  }
+
   toJSON(name: string): LeafOption {
     return {
       type: this.type,
@@ -272,6 +311,13 @@ export class ChannelOptionBuilder<Required extends boolean = false> extends Simp
   setChannelTypes(channelTypes: ChannelType[]): this {
     this.#channelTypes = channelTypes;
     return this;
+  }
+
+  override setRequired<NextRequired extends boolean>(
+    required: NextRequired,
+  ): ChannelOptionBuilder<NextRequired> {
+    super.setRequired(required);
+    return this as unknown as ChannelOptionBuilder<NextRequired>;
   }
 
   override toJSON(name: string): LeafOption {
@@ -452,6 +498,11 @@ export class SlashCommand<
   #defaultMemberPermissions?: string | null;
   #dmPermission?: boolean;
   #nsfw?: boolean;
+  #handler?: (ctx: unknown) => Promise<void> | void;
+  readonly #componentHandlers: Array<{
+    prefix: string;
+    handler: ComponentRun;
+  }> = [];
 
   constructor(name: Name, description: string) {
     this.name = name;
@@ -690,6 +741,26 @@ export class SlashCommand<
   addSubcommandGroup(name: string, configure: (group: SubCommandGroupBuilder) => SubCommandGroupBuilder): this {
     this.#groups.set(name, configure(new SubCommandGroupBuilder()));
     return this;
+  }
+
+  handle(
+    run: CommandRun<TOptions>,
+  ): this {
+    this.#handler = run as (ctx: unknown) => Promise<void> | void;
+    return this;
+  }
+
+  getHandler(): ((ctx: unknown) => Promise<void> | void) | undefined {
+    return this.#handler;
+  }
+
+  onComponent(prefix: string, run: ComponentRun): this {
+    this.#componentHandlers.push({ prefix, handler: run });
+    return this;
+  }
+
+  getComponentHandlers(): Array<{ prefix: string; handler: ComponentRun }> {
+    return [...this.#componentHandlers];
   }
 
   typedOptions(): TOptions {

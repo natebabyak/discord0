@@ -4,6 +4,7 @@ import {
   MessageFlags,
   type AnyInteraction,
   type ApplicationCommandInteraction,
+  type MessageComponentInteraction,
   type InteractionResponse,
   type MessageResponseData,
 } from "./types";
@@ -119,6 +120,67 @@ export class CommandInteractionContext<
 export type CommandHandler = (
   ctx: CommandInteractionContext<any>,
 ) => Promise<void> | void;
+export type ComponentHandler = (
+  ctx: ComponentInteractionContext,
+) => Promise<void> | void;
+
+export class ComponentInteractionContext {
+  readonly interaction: MessageComponentInteraction;
+  readonly rest: REST;
+  readonly applicationId: string;
+  #replied = false;
+
+  constructor(
+    interaction: MessageComponentInteraction,
+    rest: REST,
+    applicationId: string,
+  ) {
+    this.interaction = interaction;
+    this.rest = rest;
+    this.applicationId = applicationId;
+  }
+
+  get customId() {
+    return this.interaction.data.custom_id;
+  }
+
+  get user() {
+    return this.interaction.user ?? this.interaction.member?.user;
+  }
+
+  async update(data: MessageResponseData): Promise<void> {
+    if (this.#replied) throw new Error("Already replied to this interaction");
+    this.#replied = true;
+    await this.rest.createInteractionResponse(
+      this.interaction.id,
+      this.interaction.token,
+      { type: InteractionResponseType.UpdateMessage, data },
+    );
+  }
+
+  async deferUpdate(): Promise<void> {
+    if (this.#replied) throw new Error("Already replied to this interaction");
+    this.#replied = true;
+    await this.rest.createInteractionResponse(
+      this.interaction.id,
+      this.interaction.token,
+      { type: InteractionResponseType.DeferredUpdateMessage },
+    );
+  }
+
+  async replyEphemeral(data: Omit<MessageResponseData, "flags">): Promise<void> {
+    if (this.#replied) throw new Error("Already replied to this interaction");
+    this.#replied = true;
+    await this.rest.createInteractionResponse(
+      this.interaction.id,
+      this.interaction.token,
+      {
+        type: InteractionResponseType.ChannelMessageWithSource,
+        data: { ...data, flags: MessageFlags.Ephemeral },
+      },
+    );
+  }
+}
 
 // ─── Interaction Router ───────────────────────────────────────────────────────
 
@@ -127,12 +189,21 @@ export class InteractionRouter {
     string,
     { command: SlashCommand<string, any>; handler: CommandHandler }
   >();
+  readonly #componentHandlers: Array<{
+    prefix: string;
+    handler: ComponentHandler;
+  }> = [];
   readonly #rest: REST;
   readonly #applicationId: string;
 
   constructor(rest: REST, applicationId: string) {
     this.#rest = rest;
     this.#applicationId = applicationId;
+  }
+
+  component(prefix: string, handler: ComponentHandler): this {
+    this.#componentHandlers.push({ prefix, handler });
+    return this;
   }
 
   /** Register a typed slash command handler */
@@ -199,6 +270,41 @@ export class InteractionRouter {
       // The handler owns responding; we return a no-op sentinel here
       // (the real response was already sent via ctx.reply/defer)
       return { type: InteractionResponseType.Pong }; // won't be used
+    }
+
+    if (interaction.type === InteractionType.MessageComponent) {
+      const entry = this.#componentHandlers.find((candidate) =>
+        interaction.data.custom_id.startsWith(candidate.prefix),
+      );
+
+      if (!entry) return { type: InteractionResponseType.Pong };
+
+      const ctx = new ComponentInteractionContext(
+        interaction,
+        this.#rest,
+        this.#applicationId,
+      );
+
+      try {
+        await entry.handler(ctx);
+      } catch (err) {
+        console.error("Error in component handler:", err);
+        try {
+          await this.#rest.createInteractionResponse(
+            interaction.id,
+            interaction.token,
+            {
+              type: InteractionResponseType.ChannelMessageWithSource,
+              data: {
+                content: "An error occurred.",
+                flags: MessageFlags.Ephemeral,
+              },
+            },
+          );
+        } catch {}
+      }
+
+      return { type: InteractionResponseType.Pong };
     }
 
     return { type: InteractionResponseType.Pong };

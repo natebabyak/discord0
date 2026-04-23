@@ -47,6 +47,20 @@ export const enum MessageFlags {
   SuppressEmbeds = 1 << 2,
 }
 
+export const enum ComponentType {
+  ActionRow = 1,
+  Button = 2,
+  StringSelect = 3,
+}
+
+export const enum ButtonStyle {
+  Primary = 1,
+  Secondary = 2,
+  Success = 3,
+  Danger = 4,
+  Link = 5,
+}
+
 export const enum ChannelType {
   GuildText = 0,
   DM = 1,
@@ -332,7 +346,21 @@ export interface ApplicationCommandInteraction extends BaseInteraction {
   data: ApplicationCommandInteractionData;
 }
 
-export type AnyInteraction = PingInteraction | ApplicationCommandInteraction;
+export interface MessageComponentInteractionData {
+  custom_id: string;
+  component_type: ComponentType;
+  values?: string[];
+}
+
+export interface MessageComponentInteraction extends BaseInteraction {
+  type: InteractionType.MessageComponent;
+  data: MessageComponentInteractionData;
+}
+
+export type AnyInteraction =
+  | PingInteraction
+  | ApplicationCommandInteraction
+  | MessageComponentInteraction;
 
 // ─── Interaction Response ─────────────────────────────────────────────────────
 
@@ -374,6 +402,7 @@ export interface MessageResponseData {
   tts?: boolean;
   content?: string;
   embeds?: Embed[];
+  components?: ActionRowComponent[];
   flags?: MessageFlags | number;
   allowed_mentions?: {
     parse?: Array<"roles" | "users" | "everyone">;
@@ -381,6 +410,21 @@ export interface MessageResponseData {
     users?: Snowflake[];
     replied_user?: boolean;
   };
+}
+
+export interface ButtonComponent {
+  type: ComponentType.Button;
+  style: ButtonStyle;
+  custom_id?: string;
+  label?: string;
+  emoji?: { id?: Snowflake; name?: string; animated?: boolean };
+  disabled?: boolean;
+  url?: string;
+}
+
+export interface ActionRowComponent {
+  type: ComponentType.ActionRow;
+  components: ButtonComponent[];
 }
 
 export interface InteractionResponse {

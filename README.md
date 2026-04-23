@@ -1,11 +1,6 @@
 # discord.ts
 
-A minimal Discord application API wrapper in pure TypeScript with a DX-first API.
-It focuses on:
-
-- Core client flow (`Client`, REST, interaction server)
-- Application commands (typed slash command builder + typed handler options)
-- Embeds (`EmbedBuilder`)
+A strongly typed Discord application API wrapper for TypeScript with DX-first IntelliSense.
 
 ## Install
 
@@ -13,35 +8,28 @@ It focuses on:
 bun install
 ```
 
-## Example
+## Typed Commands Without Decorators
 
 ```ts
-import {
-  Client,
-  SlashCommand,
-  EmbedBuilder,
-} from "./src/index";
+import { Client, SlashCommand } from "./src/index";
+
+const ping = new SlashCommand("ping", "Replies with Pong!").handle(
+  async (ctx) => {
+    await ctx.reply({ content: "Pong!" });
+  },
+);
 
 const client = new Client({
   token: process.env.DISCORD_TOKEN!,
   applicationId: process.env.DISCORD_APPLICATION_ID!,
 });
 
-const hello = new SlashCommand("hello", "Say hello").addStringOption(
-  "name",
-  (option) => option.setDescription("Target name").setRequired(true),
-);
-
-client.command(hello, async (ctx) => {
-  const embed = new EmbedBuilder()
-    .setTitle("Hello")
-    .setDescription(`Hi ${ctx.options.name}!`);
-
-  await ctx.reply({ embeds: [embed.toJSON()] });
-});
-
-await client.syncGlobalCommands();
-client.startServer({ publicKey: process.env.DISCORD_PUBLIC_KEY! });
+client.registerMany([ping]);
+await client.syncCommands({ mode: "diff" });
 ```
 
-`ctx.options` is fully inferred from your command definition.
+## Automatic Command Loading
+
+- Single file: `await client.loadCommandsFromFile("./src/commands.ts")`
+- Folder scan: `await client.loadCommandsFromDirectory("./src/commands")`
+- Custom set: `client.registerMany(customCommandSet)`
