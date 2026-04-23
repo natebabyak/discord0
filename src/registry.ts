@@ -16,6 +16,9 @@ export type CommandWithHandler = SlashCommand<string, any> & {
 };
 export type CommandInput = AnyCommandModule | CommandWithHandler;
 
+/**
+ * Creates a command module object from a slash command and run handler.
+ */
 export function defineCommand<const TOptions extends CommandOptionsShape>(
   command: SlashCommand<string, TOptions>,
   run: (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void,
@@ -29,6 +32,10 @@ export interface CommandExportsShape {
   [key: string]: unknown;
 }
 
+/**
+ * Normalizes command exports into a flat list of supported command inputs.
+ * Accepts either SlashCommand instances with handlers or { command, run } objects.
+ */
 export function normalizeCommandModules(
   value: unknown,
   source: string,

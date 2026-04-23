@@ -15,6 +15,28 @@ import {
   type InferOptions,
   type SlashCommand,
 } from "./commands";
+import type { User } from "./types";
+
+/**
+ * User shape that stringifies to a Discord mention, e.g. `<@123>`.
+ */
+export type MentionUser = User & {
+  toString(): string;
+  [Symbol.toPrimitive](hint: string): string;
+};
+
+/**
+ * Wraps a user object so string interpolation defaults to mention syntax.
+ */
+function mentionUser(user: User | undefined): MentionUser | undefined {
+  if (!user) return undefined;
+  const mention = `<@${user.id}>`;
+  return {
+    ...user,
+    toString: () => mention,
+    [Symbol.toPrimitive]: () => mention,
+  };
+}
 
 // ─── Option Resolver ──────────────────────────────────────────────────────────
 
@@ -28,6 +50,9 @@ export class CommandInteractionContext<
 
   #replied = false;
 
+  /**
+   * Context passed to slash command handlers.
+   */
   constructor(
     interaction: ApplicationCommandInteraction,
     rest: REST,
@@ -45,7 +70,7 @@ export class CommandInteractionContext<
   }
 
   get user() {
-    return this.interaction.user ?? this.interaction.member?.user;
+    return mentionUser(this.interaction.user ?? this.interaction.member?.user);
   }
 
   get guildId() {
@@ -130,6 +155,9 @@ export class ComponentInteractionContext {
   readonly applicationId: string;
   #replied = false;
 
+  /**
+   * Context passed to message component handlers.
+   */
   constructor(
     interaction: MessageComponentInteraction,
     rest: REST,
@@ -145,7 +173,7 @@ export class ComponentInteractionContext {
   }
 
   get user() {
-    return this.interaction.user ?? this.interaction.member?.user;
+    return mentionUser(this.interaction.user ?? this.interaction.member?.user);
   }
 
   async update(data: MessageResponseData): Promise<void> {
@@ -196,6 +224,9 @@ export class InteractionRouter {
   readonly #rest: REST;
   readonly #applicationId: string;
 
+  /**
+   * Creates an interaction router bound to the REST client and application id.
+   */
   constructor(rest: REST, applicationId: string) {
     this.#rest = rest;
     this.#applicationId = applicationId;

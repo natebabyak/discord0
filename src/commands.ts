@@ -66,6 +66,9 @@ export type ComponentRun = (
   ctx: ComponentInteractionContext,
 ) => Promise<void> | void;
 
+/**
+ * Base builder for slash command leaf options.
+ */
 abstract class OptionBuilderBase<
   TType extends ApplicationCommandOptionType,
   Kind extends OptionKind,
@@ -173,6 +176,9 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
   }
 }
 
+/**
+ * Base builder for numeric slash command options.
+ */
 abstract class NumericOptionBuilderBase<
   TType extends ApplicationCommandOptionType.Integer | ApplicationCommandOptionType.Number,
   Kind extends "integer" | "number",
@@ -238,6 +244,9 @@ export class IntegerOptionBuilder<Required extends boolean = false> extends Nume
   }
 }
 
+/**
+ * Builder for Discord NUMBER slash command options.
+ */
 export class NumberOptionBuilder<Required extends boolean = false> extends NumericOptionBuilderBase<
   ApplicationCommandOptionType.Number,
   "number",
@@ -263,6 +272,9 @@ export class NumberOptionBuilder<Required extends boolean = false> extends Numer
   }
 }
 
+/**
+ * Generic builder for simple option types without extra config.
+ */
 class SimpleOptionBuilder<
   TType extends
     | ApplicationCommandOptionType.Boolean
@@ -298,6 +310,9 @@ class SimpleOptionBuilder<
   }
 }
 
+/**
+ * Builder for Discord CHANNEL slash command options.
+ */
 export class ChannelOptionBuilder<Required extends boolean = false> extends SimpleOptionBuilder<
   ApplicationCommandOptionType.Channel,
   "channel",
@@ -328,6 +343,9 @@ export class ChannelOptionBuilder<Required extends boolean = false> extends Simp
   }
 }
 
+/**
+ * Builder for a slash command subcommand definition.
+ */
 export class SubCommandBuilder {
   readonly #options: Array<{ name: string; builder: OptionBuilderBase<any, any, any> }> = [];
   #description = "";
@@ -443,6 +461,9 @@ export class SubCommandBuilder {
   }
 }
 
+/**
+ * Builder for a slash command subcommand group definition.
+ */
 export class SubCommandGroupBuilder {
   readonly #subcommands: Array<{ name: string; builder: SubCommandBuilder }> = [];
   #description = "";
@@ -483,6 +504,9 @@ export class SubCommandGroupBuilder {
   }
 }
 
+/**
+ * Strongly-typed slash command builder with handler and component support.
+ */
 export class SlashCommand<
   Name extends string = string,
   TOptions extends CommandOptionsShape = {},
@@ -794,17 +818,26 @@ export class SlashCommand<
   }
 }
 
+/**
+ * Convenience helper to create a typed `SlashCommand` from a config object.
+ */
 export function slashCommand<const Name extends string>(
   config: { name: Name; description: string },
 ): SlashCommand<Name, {}> {
   return new SlashCommand(config.name, config.description);
 }
 
+/**
+ * Extracts the runtime value from an interaction data option.
+ */
 function optionValue(option: AnyInteractionDataOption): string | number | boolean | undefined {
   if ("value" in option) return option.value;
   return undefined;
 }
 
+/**
+ * Resolves incoming interaction option payloads into the typed options shape.
+ */
 export function resolveTypedOptions<TOptions extends CommandOptionsShape>(
   command: SlashCommand<string, TOptions>,
   options: AnyInteractionDataOption[] | undefined,

@@ -6,6 +6,9 @@ import type {
 
 const API_BASE = "https://discord.com/api/v10";
 
+/**
+ * Error thrown when Discord returns a non-2xx API response.
+ */
 export class DiscordAPIError extends Error {
   constructor(
     public readonly code: number,
@@ -17,6 +20,9 @@ export class DiscordAPIError extends Error {
   }
 }
 
+/**
+ * Minimal Discord REST client for commands and interaction webhooks.
+ */
 export class REST {
   readonly #token: string;
 

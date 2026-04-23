@@ -1,11 +1,15 @@
-import type { AnyCommandDefinition, RegisteredCommand } from "./types";
+import type {
+  AnyCommandDefinition,
+  AnyInteraction,
+  RegisteredCommand,
+} from "./types";
 import { REST } from "./rest";
 import {
   InteractionRouter,
   type CommandInteractionContext,
 } from "./interactions";
 import { SlashCommand, type CommandOptionsShape, type InferOptions } from "./commands";
-import { serve, type ServerOptions } from "./server";
+import { serve, type RunningServer, type ServerOptions } from "./server";
 import {
   type AnyCommandModule,
   type CommandInput,
@@ -25,6 +29,7 @@ export interface ClientOptions {
   syncMode?: "diff" | "overwrite";
   guildId?: string;
   server?: Omit<ServerOptions, "publicKey">;
+  startGateway?: boolean;
 }
 
 export interface SyncCommandsOptions {
@@ -39,18 +44,32 @@ export interface LoginOptions {
   syncMode?: "diff" | "overwrite";
   guildId?: string;
   startServer?: boolean;
+  startGateway?: boolean;
   publicKey?: string;
   server?: Omit<ServerOptions, "publicKey">;
 }
 
+/**
+ * High-level Discord client that loads commands, syncs definitions, and routes interactions.
+ */
 export class Client {
   readonly rest: REST;
   readonly applicationId: string;
   readonly router: InteractionRouter;
   readonly #options: ClientOptions;
+  readonly #token: string;
+  #gatewaySocket?: WebSocket;
+  #heartbeatTimer?: ReturnType<typeof setInterval>;
+  #gatewaySequence: number | null = null;
+  #httpServer?: RunningServer;
+  #shutdownHooksRegistered = false;
+  #signalHandlers: { sigint: () => void; sigterm: () => void } | null = null;
 
   readonly #commands = new Map<string, SlashCommand<string, CommandOptionsShape>>();
 
+  /**
+   * Creates a new client using explicit options or environment defaults.
+   */
   constructor(options: ClientOptions = {}) {
     const token = options.token ?? process.env.DISCORD_TOKEN;
     const applicationId =
@@ -67,6 +86,7 @@ export class Client {
     }
 
     this.#options = options;
+    this.#token = token;
     this.applicationId = applicationId;
     this.rest = new REST(token);
     this.router = new InteractionRouter(this.rest, this.applicationId);
@@ -74,6 +94,8 @@ export class Client {
 
   async login(options: LoginOptions = {}): Promise<void> {
     await this.#autoloadCommands(options);
+    const shouldStartGateway = options.startGateway ?? this.#options.startGateway ?? true;
+    const shouldStartServer = options.startServer ?? !shouldStartGateway;
 
     if (options.sync ?? true) {
       await this.syncCommands({
@@ -82,7 +104,11 @@ export class Client {
       });
     }
 
-    if (options.startServer ?? true) {
+    if (shouldStartGateway) {
+      await this.#startGatewaySession();
+    }
+
+    if (shouldStartServer) {
       const publicKey =
         options.publicKey ??
         this.#options.publicKey ??
@@ -98,8 +124,129 @@ export class Client {
         ...options.server,
       });
     }
+
+    this.#registerShutdownHooks();
   }
 
+  /**
+   * Opens and manages the Discord Gateway session for READY + interaction dispatch.
+   */
+  async #startGatewaySession(): Promise<void> {
+    if (this.#gatewaySocket && this.#gatewaySocket.readyState <= WebSocket.OPEN) {
+      return;
+    }
+
+    const gateway = await fetch("https://discord.com/api/v10/gateway/bot", {
+      headers: {
+        Authorization: `Bot ${this.#token}`,
+      },
+    });
+
+    if (!gateway.ok) {
+      throw new Error(`Failed to fetch gateway info (HTTP ${gateway.status})`);
+    }
+
+    const gatewayInfo = (await gateway.json()) as { url?: string };
+    const gatewayUrl = gatewayInfo.url;
+    if (!gatewayUrl) throw new Error("Gateway response did not include a URL.");
+
+    const ws = new WebSocket(`${gatewayUrl}?v=10&encoding=json`);
+    this.#gatewaySocket = ws;
+    this.#gatewaySequence = null;
+
+    ws.addEventListener("message", (event) => {
+      if (typeof event.data !== "string") return;
+
+      const packet = JSON.parse(event.data) as {
+        op: number;
+        t?: string;
+        s?: number | null;
+        d?: unknown;
+      };
+
+      if (packet.s !== null && packet.s !== undefined) {
+        this.#gatewaySequence = packet.s;
+      }
+
+      if (packet.op === 10) {
+        const hello = packet.d as { heartbeat_interval?: number };
+        const heartbeatInterval = hello.heartbeat_interval;
+        if (!heartbeatInterval) return;
+
+        this.#startHeartbeat(heartbeatInterval);
+        ws.send(
+          JSON.stringify({
+            op: 2,
+            d: {
+              token: this.#token,
+              intents: 0,
+              properties: {
+                $os: process.platform,
+                $browser: "discord.ts",
+                $device: "discord.ts",
+              },
+              presence: {
+                status: "online",
+                since: null,
+                afk: false,
+                activities: [],
+              },
+            },
+          }),
+        );
+        return;
+      }
+
+      if (packet.op === 11) return;
+
+      if (packet.op === 0 && packet.t === "READY") {
+        const ready = packet.d as {
+          user?: { username?: string; discriminator?: string };
+        };
+        const username = ready.user?.username ?? "unknown";
+        const discriminator = ready.user?.discriminator;
+        const tag =
+          discriminator && discriminator !== "0"
+            ? `${username}#${discriminator}`
+            : username;
+        console.log(`Logged in as ${tag}`);
+        return;
+      }
+
+      if (packet.op === 0 && packet.t === "INTERACTION_CREATE") {
+        this.router.handle(packet.d as AnyInteraction).catch((error) => {
+          console.error("Unhandled gateway interaction error:", error);
+        });
+      }
+    });
+
+    ws.addEventListener("close", () => {
+      if (this.#heartbeatTimer) clearInterval(this.#heartbeatTimer);
+      this.#heartbeatTimer = undefined;
+      this.#gatewaySocket = undefined;
+    });
+  }
+
+  #startHeartbeat(intervalMs: number): void {
+    if (!this.#gatewaySocket) return;
+    if (this.#heartbeatTimer) clearInterval(this.#heartbeatTimer);
+
+    const sendHeartbeat = () => {
+      if (!this.#gatewaySocket || this.#gatewaySocket.readyState !== WebSocket.OPEN) {
+        return;
+      }
+      this.#gatewaySocket.send(
+        JSON.stringify({ op: 1, d: this.#gatewaySequence }),
+      );
+    };
+
+    sendHeartbeat();
+    this.#heartbeatTimer = setInterval(sendHeartbeat, intervalMs);
+  }
+
+  /**
+   * Registers a command and its typed handler.
+   */
   command<const TOptions extends CommandOptionsShape>(
     command: SlashCommand<string, TOptions>,
     handler: (
@@ -111,11 +258,17 @@ export class Client {
     return this;
   }
 
+  /**
+   * Registers a `{ command, run }` module.
+   */
   register(module: AnyCommandModule): this {
     this.command(module.command, module.run);
     return this;
   }
 
+  /**
+   * Registers a `SlashCommand` that already has `.handle(...)` configured.
+   */
   registerCommand<const TOptions extends CommandOptionsShape>(
     command: SlashCommand<string, TOptions>,
   ): this {
@@ -135,6 +288,9 @@ export class Client {
     return this;
   }
 
+  /**
+   * Registers either a module or `SlashCommand` input.
+   */
   registerInput(input: CommandInput): this {
     if ("command" in input && "run" in input) {
       return this.register(input);
@@ -142,11 +298,17 @@ export class Client {
     return this.registerCommand(input);
   }
 
+  /**
+   * Registers many command inputs in sequence.
+   */
   registerMany(inputs: Iterable<CommandInput>): this {
     for (const input of inputs) this.registerInput(input);
     return this;
   }
 
+  /**
+   * Dynamically imports commands from a module file and registers them.
+   */
   async loadCommandsFromFile(filePath: string): Promise<CommandInput[]> {
     const absolutePath = this.#resolvePath(filePath);
     const imported = (await import(pathToFileURL(absolutePath).href)) as CommandExportsShape;
@@ -159,6 +321,9 @@ export class Client {
     return modules;
   }
 
+  /**
+   * Recursively loads and registers command files from a directory.
+   */
   async loadCommandsFromDirectory(directoryPath: string): Promise<CommandInput[]> {
     const absolutePath = this.#resolvePath(directoryPath);
     const commandFiles = await this.#collectCommandFiles(absolutePath);
@@ -172,6 +337,9 @@ export class Client {
     return loaded;
   }
 
+  /**
+   * Synchronizes local command definitions with Discord.
+   */
   async syncCommands(options: SyncCommandsOptions = {}): Promise<RegisteredCommand[]> {
     const { guildId, mode = "diff" } = options;
     const payload = [...this.#commands.values()].map((command) =>
@@ -180,11 +348,16 @@ export class Client {
 
     if (mode === "overwrite") {
       if (guildId) {
-        return this.rest.bulkOverwriteGuildCommands(
+        await this.rest.bulkOverwriteGuildCommands(
           this.applicationId,
           guildId,
           payload,
         );
+        const payloadByName = new Map(
+          payload.map((command) => [command.name, command]),
+        );
+        await this.#pruneDuplicateGlobalCommands(payloadByName);
+        return this.rest.getGuildCommands(this.applicationId, guildId);
       }
       return this.rest.bulkOverwriteGlobalCommands(this.applicationId, payload);
     }
@@ -238,17 +411,52 @@ export class Client {
       }
     }
 
+    if (guildId) {
+      await this.#pruneDuplicateGlobalCommands(payloadByName);
+    }
+
     return guildId
       ? this.rest.getGuildCommands(this.applicationId, guildId)
       : this.rest.getGlobalCommands(this.applicationId);
   }
 
+  /**
+   * Overwrites all global commands with the current local set.
+   */
   syncGlobalCommands(): Promise<RegisteredCommand[]> {
     return this.syncCommands({ mode: "overwrite" });
   }
 
+  /**
+   * Starts the interactions HTTP server.
+   */
   startServer(options: ServerOptions): void {
-    serve(this.router, options);
+    this.#httpServer = serve(this.router, options);
+  }
+
+  /**
+   * Gracefully shuts down gateway, heartbeat, and HTTP server resources.
+   */
+  async shutdown(): Promise<void> {
+    if (this.#heartbeatTimer) clearInterval(this.#heartbeatTimer);
+    this.#heartbeatTimer = undefined;
+
+    if (
+      this.#gatewaySocket &&
+      (this.#gatewaySocket.readyState === WebSocket.OPEN ||
+        this.#gatewaySocket.readyState === WebSocket.CONNECTING)
+    ) {
+      this.#gatewaySocket.close(1000, "Client shutdown");
+    }
+    this.#gatewaySocket = undefined;
+
+    if (this.#httpServer) {
+      this.#httpServer.stop(true);
+      this.#httpServer = undefined;
+    }
+
+    this.#gatewaySequence = null;
+    this.#unregisterShutdownHooks();
   }
 
   async #autoloadCommands(options: LoginOptions): Promise<void> {
@@ -297,7 +505,7 @@ export class Client {
   async #tryStat(path: string) {
     try {
       const fs = await import("node:fs/promises");
-      return fs.stat(path);
+      return await fs.stat(path);
     } catch {
       return null;
     }
@@ -356,6 +564,44 @@ export class Client {
       return `{${entries.join(",")}}`;
     }
     return JSON.stringify(value);
+  }
+
+  async #pruneDuplicateGlobalCommands(
+    guildPayloadByName: Map<string, AnyCommandDefinition>,
+  ): Promise<void> {
+    const globalCommands = await this.rest.getGlobalCommands(this.applicationId);
+    for (const globalCommand of globalCommands) {
+      if (!guildPayloadByName.has(globalCommand.name)) continue;
+      await this.rest.deleteGlobalCommand(this.applicationId, globalCommand.id);
+    }
+  }
+
+  #registerShutdownHooks(): void {
+    if (this.#shutdownHooksRegistered) return;
+
+    const handleSignal = () => {
+      this.shutdown()
+        .then(() => process.exit(0))
+        .catch((error) => {
+          console.error("Shutdown failed:", error);
+          process.exit(1);
+        });
+    };
+
+    const sigint = () => handleSignal();
+    const sigterm = () => handleSignal();
+    process.on("SIGINT", sigint);
+    process.on("SIGTERM", sigterm);
+    this.#signalHandlers = { sigint, sigterm };
+    this.#shutdownHooksRegistered = true;
+  }
+
+  #unregisterShutdownHooks(): void {
+    if (!this.#shutdownHooksRegistered || !this.#signalHandlers) return;
+    process.off("SIGINT", this.#signalHandlers.sigint);
+    process.off("SIGTERM", this.#signalHandlers.sigterm);
+    this.#signalHandlers = null;
+    this.#shutdownHooksRegistered = false;
   }
 }
 

@@ -1,5 +1,8 @@
 import type { Embed, EmbedAuthor, EmbedField, EmbedFooter, EmbedImage } from "./types";
 
+/**
+ * Fluent builder for constructing Discord embed payloads.
+ */
 export class EmbedBuilder {
   #embed: Embed = {};
 

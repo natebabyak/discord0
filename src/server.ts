@@ -5,6 +5,7 @@ import type { InteractionRouter } from "./interactions";
 declare const Bun: {
   serve(options: { port: number; fetch(req: Request): Promise<Response> }): {
     port: number;
+    stop(closeActiveConnections?: boolean): void;
   };
 };
 
@@ -38,6 +39,9 @@ async function verifySignature(
   }
 }
 
+/**
+ * Converts a hex string into an ArrayBuffer for Web Crypto APIs.
+ */
 function hexToBytes(hex: string): ArrayBuffer {
   const bytes = new Uint8Array(hex.length / 2);
   for (let i = 0; i < hex.length; i += 2) {
@@ -55,11 +59,20 @@ export interface ServerOptions {
   path?: string;
 }
 
+export interface RunningServer {
+  readonly port: number;
+  /** Stops the Bun server instance. */
+  stop(closeActiveConnections?: boolean): void;
+}
+
 /**
  * Start a Bun HTTP server that accepts Discord interaction webhooks,
  * verifies signatures, and routes to your InteractionRouter.
  */
-export function serve(router: InteractionRouter, options: ServerOptions): void {
+export function serve(
+  router: InteractionRouter,
+  options: ServerOptions,
+): RunningServer {
   const { publicKey, port = 3000, path: routePath = "/interactions" } = options;
 
   const server = Bun.serve({
@@ -115,4 +128,5 @@ export function serve(router: InteractionRouter, options: ServerOptions): void {
   });
 
   console.log(`Listening on http://localhost:${server.port}${routePath}`);
+  return server;
 }
