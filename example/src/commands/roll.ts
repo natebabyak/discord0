@@ -1,4 +1,4 @@
-import { SlashCommand } from "../../../src/index";
+import { SlashCommand } from "@natebabyak/discord.ts";
 
 export default new SlashCommand("roll", "Rolls a random number.")
   .addIntegerOption("max", (option) =>

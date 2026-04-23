@@ -14,10 +14,17 @@
     "url": "https://github.com/sponsors/natebabyak"
   },
   "files": [
-    "src"
+    "src",
+    "bin"
   ],
+  "bin": {
+    "create": "./bin/create.mjs"
+  },
   "main": "src/index.ts",
   "repository": "github:natebabyak/discord.ts",
+  "scripts": {
+    "start": "bun src/index.ts"
+  },
   "module": "src/index.ts",
   "type": "module",
   "private": true,

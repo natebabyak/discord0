@@ -18,13 +18,17 @@ import {
 } from "./registry";
 import { pathToFileURL } from "node:url";
 import { readdir } from "node:fs/promises";
-import { extname, isAbsolute, join, resolve } from "node:path";
+import { extname, isAbsolute, join, relative, resolve } from "node:path";
+
+export type CommandSource = string | RegExp;
 
 export interface ClientOptions {
   token?: string;
   applicationId?: string;
   publicKey?: string;
-  commandSources?: string | string[];
+  commands?: CommandSource | CommandSource[];
+  /** @deprecated Use `commands` instead. */
+  commandSources?: CommandSource | CommandSource[];
   commandSet?: Iterable<CommandInput>;
   syncMode?: "diff" | "overwrite";
   guildId?: string;
@@ -38,7 +42,9 @@ export interface SyncCommandsOptions {
 }
 
 export interface LoginOptions {
-  commandSources?: string | string[];
+  commands?: CommandSource | CommandSource[];
+  /** @deprecated Use `commands` instead. */
+  commandSources?: CommandSource | CommandSource[];
   commandSet?: Iterable<CommandInput>;
   sync?: boolean;
   syncMode?: "diff" | "overwrite";
@@ -467,7 +473,10 @@ export class Client {
     }
 
     const sources = this.#normalizeSources(
-      options.commandSources ?? this.#options.commandSources,
+      options.commands ??
+        options.commandSources ??
+        this.#options.commands ??
+        this.#options.commandSources,
     );
     if (sources.length > 0) {
       await this.#loadFromSources(sources);
@@ -475,30 +484,50 @@ export class Client {
     }
 
     await this.#loadFromSources([
-      "./commands.ts",
-      "./src/commands.ts",
-      "./commands",
-      "./src/commands",
+      "src/commands/*.ts",
+      "src/commands.ts",
+      "src/index.ts",
     ]);
   }
 
-  #normalizeSources(value?: string | string[]): string[] {
+  #normalizeSources(value?: CommandSource | CommandSource[]): CommandSource[] {
     if (!value) return [];
     return Array.isArray(value) ? value : [value];
   }
 
-  async #loadFromSources(sources: string[]): Promise<void> {
+  async #loadFromSources(sources: CommandSource[]): Promise<void> {
+    const loadedFiles = new Set<string>();
     for (const source of sources) {
+      if (source instanceof RegExp || this.#looksLikePattern(source)) {
+        const pattern = this.#toSourceRegExp(source);
+        const matches = await this.#collectMatchingFiles(pattern);
+        for (const match of matches) {
+          if (loadedFiles.has(match)) continue;
+          await this.loadCommandsFromFile(match);
+          loadedFiles.add(match);
+        }
+        continue;
+      }
+
       const absolute = this.#resolvePath(source);
       const stat = await this.#tryStat(absolute);
       if (!stat) continue;
 
       if (stat.isDirectory()) {
-        await this.loadCommandsFromDirectory(absolute);
-      } else if (stat.isFile()) {
-        await this.loadCommandsFromFile(absolute);
+        const files = await this.#collectCommandFiles(absolute);
+        for (const file of files) {
+          if (loadedFiles.has(file)) continue;
+          await this.loadCommandsFromFile(file);
+          loadedFiles.add(file);
+        }
+        continue;
       }
-      return;
+
+      if (stat.isFile()) {
+        if (loadedFiles.has(absolute)) continue;
+        await this.loadCommandsFromFile(absolute);
+        loadedFiles.add(absolute);
+      }
     }
   }
 
@@ -534,6 +563,45 @@ export class Client {
     }
 
     return commandFiles;
+  }
+
+  #looksLikePattern(source: string): boolean {
+    return source.includes("*") || source.startsWith("regex:") || /^\/.*\/[gimsuy]*$/.test(source);
+  }
+
+  #toSourceRegExp(source: CommandSource): RegExp {
+    if (source instanceof RegExp) return source;
+    if (source.startsWith("regex:")) {
+      return new RegExp(source.slice("regex:".length));
+    }
+    const literalMatch = source.match(/^\/(.+)\/([gimsuy]*)$/);
+    if (literalMatch) {
+      return new RegExp(literalMatch[1]!, literalMatch[2]);
+    }
+    return this.#globToRegExp(source);
+  }
+
+  #globToRegExp(glob: string): RegExp {
+    const escaped = glob
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*/g, "__DOUBLE_STAR__")
+      .replace(/\*/g, "[^/]*")
+      .replace(/__DOUBLE_STAR__/g, ".*")
+      .replace(/\?/g, ".");
+    return new RegExp(`^${escaped}$`);
+  }
+
+  async #collectMatchingFiles(pattern: RegExp): Promise<string[]> {
+    const root = resolve(process.cwd());
+    const files = await this.#collectCommandFiles(root);
+    const stablePattern = pattern.flags.includes("g")
+      ? new RegExp(pattern.source, pattern.flags.replace("g", ""))
+      : pattern;
+    return files.filter((file) => {
+      const absolutePath = file.split("\\").join("/");
+      const relativePath = relative(root, file).split("\\").join("/");
+      return stablePattern.test(relativePath) || stablePattern.test(absolutePath);
+    });
   }
 
   #isCommandDifferent(

@@ -1,4 +1,4 @@
-import { Client } from "../../src/index";
+import { Client } from "@natebabyak/discord.ts";
 
 const client = new Client();
 

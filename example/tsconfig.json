@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@natebabyak/discord.ts": ["../src/index.ts"]
+    }
+  },
+  "include": ["src/**/*.ts", "../src/**/*.ts"]
+}

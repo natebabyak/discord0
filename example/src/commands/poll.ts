@@ -4,7 +4,7 @@ import {
   EmbedBuilder,
   SlashCommand,
   type ActionRowComponent,
-} from "../../../src/index";
+} from "@natebabyak/discord.ts";
 
 interface PollOption {
   label: string;

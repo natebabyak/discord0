@@ -1,0 +1,11 @@
+{
+  "name": "discord-ts-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun index.ts"
+  },
+  "dependencies": {
+    "@natebabyak/discord.ts": "link:@natebabyak/discord.ts"
+  }
+}

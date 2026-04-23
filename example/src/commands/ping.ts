@@ -1,4 +1,4 @@
-import { SlashCommand } from "../../../src/index";
+import { SlashCommand } from "@natebabyak/discord.ts";
 
 export default new SlashCommand("ping", "Replies with Pong!").handle(
   async (ctx) => {
