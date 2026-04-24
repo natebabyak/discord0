@@ -22,6 +22,9 @@ import { extname, isAbsolute, join, relative, resolve } from "node:path";
 
 export type CommandSource = string | RegExp;
 
+/**
+ * Constructor options for {@link Client}.
+ */
 export interface ClientOptions {
   token?: string;
   applicationId?: string;
@@ -36,11 +39,17 @@ export interface ClientOptions {
   startGateway?: boolean;
 }
 
+/**
+ * Options for command synchronization operations.
+ */
 export interface SyncCommandsOptions {
   guildId?: string;
   mode?: "diff" | "overwrite";
 }
 
+/**
+ * Runtime options accepted by {@link Client.login}.
+ */
 export interface LoginOptions {
   commands?: CommandSource | CommandSource[];
   /** @deprecated Use `commands` instead. */
@@ -98,6 +107,9 @@ export class Client {
     this.router = new InteractionRouter(this.rest, this.applicationId);
   }
 
+  /**
+   * Loads commands, optionally syncs them, and starts gateway/server runtimes.
+   */
   async login(options: LoginOptions = {}): Promise<void> {
     await this.#autoloadCommands(options);
     const shouldStartGateway = options.startGateway ?? this.#options.startGateway ?? true;

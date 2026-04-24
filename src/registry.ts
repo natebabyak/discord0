@@ -1,6 +1,9 @@
 import type { CommandInteractionContext } from "./interactions";
 import type { CommandOptionsShape, SlashCommand } from "./commands";
 
+/**
+ * Runtime module shape that pairs a command definition with its handler.
+ */
 export interface CommandModule<
   TOptions extends CommandOptionsShape = CommandOptionsShape,
 > {
@@ -10,10 +13,21 @@ export interface CommandModule<
   ) => Promise<void> | void;
 }
 
+/**
+ * Erased `CommandModule` helper alias used by internals.
+ */
 export type AnyCommandModule = CommandModule<any>;
+
+/**
+ * Slash command instance that has a registered `.handle(...)` callback.
+ */
 export type CommandWithHandler = SlashCommand<string, any> & {
   getHandler(): ((ctx: unknown) => Promise<void> | void) | undefined;
 };
+
+/**
+ * Accepted command registration input shape.
+ */
 export type CommandInput = AnyCommandModule | CommandWithHandler;
 
 /**
@@ -26,6 +40,9 @@ export function defineCommand<const TOptions extends CommandOptionsShape>(
   return { command, run };
 }
 
+/**
+ * Supported export names when loading command files dynamically.
+ */
 export interface CommandExportsShape {
   default?: CommandInput | CommandInput[];
   commands?: CommandInput | CommandInput[];

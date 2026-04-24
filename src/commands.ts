@@ -48,20 +48,36 @@ export interface CommandOptionDescriptor<
   readonly required: Required;
 }
 
+/**
+ * Typed map of option names to their descriptor metadata.
+ */
 export type CommandOptionsShape = Record<string, CommandOptionDescriptor>;
 
+/**
+ * Resolves a command option descriptor into its runtime option value type.
+ */
 export type InferOptionValue<TOption extends CommandOptionDescriptor> = Maybe<
   OptionKindToValue[TOption["kind"]],
   TOption["required"]
 >;
 
+/**
+ * Infers a full runtime options object from a command's option descriptor map.
+ */
 export type InferOptions<TOptions extends CommandOptionsShape> = {
   [K in keyof TOptions]: InferOptionValue<TOptions[K]>;
 };
 
+/**
+ * Handler function signature for slash command callbacks.
+ */
 export type CommandRun<
   TOptions extends CommandOptionsShape,
 > = (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void;
+
+/**
+ * Handler function signature for message component callbacks.
+ */
 export type ComponentRun = (
   ctx: ComponentInteractionContext,
 ) => Promise<void> | void;
@@ -136,21 +152,25 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
   #minLength?: number;
   #maxLength?: number;
 
+  /** Adds a fixed choice users can select for this option. */
   addChoice(name: string, value: string, nameLocalizations?: Localizations): this {
     this.#choices.push({ name, value, ...(nameLocalizations ? { name_localizations: nameLocalizations } : {}) });
     return this;
   }
 
+  /** Enables or disables Discord autocomplete for this option. */
   setAutocomplete(autocomplete: boolean): this {
     this.#autocomplete = autocomplete;
     return this;
   }
 
+  /** Sets the minimum string length accepted by Discord. */
   setMinLength(minLength: number): this {
     this.#minLength = minLength;
     return this;
   }
 
+  /** Sets the maximum string length accepted by Discord. */
   setMaxLength(maxLength: number): this {
     this.#maxLength = maxLength;
     return this;
@@ -323,6 +343,7 @@ export class ChannelOptionBuilder<Required extends boolean = false> extends Simp
     super(ApplicationCommandOptionType.Channel, "channel");
   }
 
+  /** Restricts allowed channel types for this option. */
   setChannelTypes(channelTypes: ChannelType[]): this {
     this.#channelTypes = channelTypes;
     return this;
@@ -352,6 +373,7 @@ export class SubCommandBuilder {
   #nameLocalizations?: Localizations;
   #descriptionLocalizations?: Localizations;
 
+  /** Sets the subcommand description. */
   setDescription(description: string): this {
     this.#description = description;
     return this;
@@ -470,6 +492,7 @@ export class SubCommandGroupBuilder {
   #nameLocalizations?: Localizations;
   #descriptionLocalizations?: Localizations;
 
+  /** Sets the subcommand group description. */
   setDescription(description: string): this {
     this.#description = description;
     return this;
@@ -528,36 +551,45 @@ export class SlashCommand<
     handler: ComponentRun;
   }> = [];
 
+  /**
+   * Creates a typed slash command builder.
+   */
   constructor(name: Name, description: string) {
     this.name = name;
     this.#description = description;
   }
 
+  /** Updates the command description. */
   setDescription(description: string): this {
     this.#description = description;
     return this;
   }
 
+  /** Assigns localized names keyed by Discord locale code. */
   setNameLocalizations(localizations: Localizations): this {
     this.#nameLocalizations = localizations;
     return this;
   }
 
+  /** Assigns localized descriptions keyed by Discord locale code. */
   setDescriptionLocalizations(localizations: Localizations): this {
     this.#descriptionLocalizations = localizations;
     return this;
   }
 
+  /** Sets default member permissions required to use this command. */
   setDefaultMemberPermissions(permissions: string | null): this {
     this.#defaultMemberPermissions = permissions;
     return this;
   }
 
+  /** Controls whether this command is usable in direct messages. */
   setDMPermission(dmPermission: boolean): this {
     this.#dmPermission = dmPermission;
     return this;
   }
 
+  /** Marks this command as age-restricted in supported guild channels. */
   setNSFW(nsfw: boolean): this {
     this.#nsfw = nsfw;
     return this;
@@ -767,6 +799,7 @@ export class SlashCommand<
     return this;
   }
 
+  /** Registers the command runtime handler. */
   handle(
     run: CommandRun<TOptions>,
   ): this {
@@ -774,23 +807,28 @@ export class SlashCommand<
     return this;
   }
 
+  /** Returns the currently configured runtime handler, if any. */
   getHandler(): ((ctx: unknown) => Promise<void> | void) | undefined {
     return this.#handler;
   }
 
+  /** Registers a message component handler by `custom_id` prefix. */
   onComponent(prefix: string, run: ComponentRun): this {
     this.#componentHandlers.push({ prefix, handler: run });
     return this;
   }
 
+  /** Returns all registered component handlers for this command. */
   getComponentHandlers(): Array<{ prefix: string; handler: ComponentRun }> {
     return [...this.#componentHandlers];
   }
 
+  /** Returns the compile-time option descriptor map. */
   typedOptions(): TOptions {
     return this.#typedDescriptors as TOptions;
   }
 
+  /** Produces a Discord API command definition payload. */
   toJSON(): ApplicationCommandDefinition {
     const options = [
       ...[...this.#optionMap.entries()].map(([name, option]) => option.toJSON(name)),

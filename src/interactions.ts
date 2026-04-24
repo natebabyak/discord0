@@ -69,14 +69,17 @@ export class CommandInteractionContext<
     return this.interaction.data.name;
   }
 
+  /** The invoking user, wrapped so string interpolation resolves to `<@id>`. */
   get user() {
     return mentionUser(this.interaction.user ?? this.interaction.member?.user);
   }
 
+  /** Guild id where the interaction originated, if present. */
   get guildId() {
     return this.interaction.guild_id;
   }
 
+  /** Channel id where the interaction originated, if present. */
   get channelId() {
     return this.interaction.channel_id;
   }
@@ -145,10 +148,17 @@ export class CommandInteractionContext<
 export type CommandHandler = (
   ctx: CommandInteractionContext<any>,
 ) => Promise<void> | void;
+
+/**
+ * Handler signature for component interactions (buttons/selects).
+ */
 export type ComponentHandler = (
   ctx: ComponentInteractionContext,
 ) => Promise<void> | void;
 
+/**
+ * Context object passed to message component handlers.
+ */
 export class ComponentInteractionContext {
   readonly interaction: MessageComponentInteraction;
   readonly rest: REST;
@@ -172,10 +182,12 @@ export class ComponentInteractionContext {
     return this.interaction.data.custom_id;
   }
 
+  /** The component-acting user, wrapped for mention-friendly interpolation. */
   get user() {
     return mentionUser(this.interaction.user ?? this.interaction.member?.user);
   }
 
+  /** Updates the originating message for this component interaction. */
   async update(data: MessageResponseData): Promise<void> {
     if (this.#replied) throw new Error("Already replied to this interaction");
     this.#replied = true;
@@ -186,6 +198,7 @@ export class ComponentInteractionContext {
     );
   }
 
+  /** Acknowledges the component interaction without immediately changing content. */
   async deferUpdate(): Promise<void> {
     if (this.#replied) throw new Error("Already replied to this interaction");
     this.#replied = true;
@@ -196,6 +209,7 @@ export class ComponentInteractionContext {
     );
   }
 
+  /** Sends an ephemeral component response visible only to the actor. */
   async replyEphemeral(data: Omit<MessageResponseData, "flags">): Promise<void> {
     if (this.#replied) throw new Error("Already replied to this interaction");
     this.#replied = true;
@@ -232,6 +246,9 @@ export class InteractionRouter {
     this.#applicationId = applicationId;
   }
 
+  /**
+   * Registers a component handler for matching `custom_id` prefixes.
+   */
   component(prefix: string, handler: ComponentHandler): this {
     this.#componentHandlers.push({ prefix, handler });
     return this;

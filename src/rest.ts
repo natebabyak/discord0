@@ -26,6 +26,9 @@ export class DiscordAPIError extends Error {
 export class REST {
   readonly #token: string;
 
+  /**
+   * Creates a REST client bound to a bot token.
+   */
   constructor(token: string) {
     this.#token = token;
   }
@@ -53,22 +56,27 @@ export class REST {
     return json as T;
   }
 
+  /** Performs an authenticated GET request against Discord's REST API. */
   get<T>(path: string) {
     return this.#request<T>("GET", path);
   }
 
+  /** Performs an authenticated POST request against Discord's REST API. */
   post<T>(path: string, body: unknown) {
     return this.#request<T>("POST", path, body);
   }
 
+  /** Performs an authenticated PUT request against Discord's REST API. */
   put<T>(path: string, body: unknown) {
     return this.#request<T>("PUT", path, body);
   }
 
+  /** Performs an authenticated PATCH request against Discord's REST API. */
   patch<T>(path: string, body: unknown) {
     return this.#request<T>("PATCH", path, body);
   }
 
+  /** Performs an authenticated DELETE request against Discord's REST API. */
   delete(path: string) {
     return this.#request<void>("DELETE", path);
   }

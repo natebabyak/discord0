@@ -59,6 +59,9 @@ export interface ServerOptions {
   path?: string;
 }
 
+/**
+ * Handle returned by `serve(...)` for lifecycle management.
+ */
 export interface RunningServer {
   readonly port: number;
   /** Stops the Bun server instance. */

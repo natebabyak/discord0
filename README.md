@@ -1,30 +1,26 @@
 # discord.ts
 
-A strongly typed Discord application API wrapper for TypeScript with DX-first IntelliSense.
+A TypeScript-first Discord application framework.
 
-## Install
+## Getting Started
 
-```bash
+### Creating a new project
+
+```sh
+bun x @natebabyak/discord.ts create my-app
+```
+
+```sh
+cd my-app
+```
+
+```sh
 bun install
 ```
 
-## Create a new project
+Configure `.env.local`
 
-```bash
-bunx @natebabyak/discord.ts create my-bot
-# or (after publish)
-npx @natebabyak/discord.ts create my-bot
-```
-
-You can choose the package manager during setup, or pass it explicitly:
-
-```bash
-bunx @natebabyak/discord.ts create my-bot --package-manager pnpm
-```
-
-Then run your bot:
-
-```bash
+```sh
 bun start
 ```
 
@@ -105,7 +101,6 @@ const bar = new SlashCommand("bar", "Replies with Baz!")
 export default { foo, bar };
 ```
 
-
 ### Using `index.ts`
 
 `src/index.ts`
@@ -144,4 +139,11 @@ await client.login();
 
 ## License
 
-MIT
+[MIT](LICENSE.txt)
+
+## Contributing
+
+## Acknowledgments
+
+- [discord.js](https://discord.js.org/)
+- [discord-api-types](https://discord-api-types.dev/)
