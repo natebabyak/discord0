@@ -1,4 +1,10 @@
-import type { Embed, EmbedAuthor, EmbedField, EmbedFooter, EmbedImage } from "./types";
+import type {
+  Embed,
+  EmbedAuthor,
+  EmbedField,
+  EmbedFooter,
+  EmbedImage,
+} from "./types";
 
 /**
  * Fluent builder for constructing Discord embed payloads.
@@ -70,6 +76,9 @@ export class EmbedBuilder {
 
   /** Returns a plain Discord API embed payload. */
   toJSON(): Embed {
-    return { ...this.#embed, fields: this.#embed.fields ? [...this.#embed.fields] : undefined };
+    return {
+      ...this.#embed,
+      fields: this.#embed.fields ? [...this.#embed.fields] : undefined,
+    };
   }
 }

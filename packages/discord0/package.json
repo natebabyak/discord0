@@ -1,0 +1,20 @@
+{
+  "name": "discord0",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check",
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/discord.d.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "discord-api-types": "^0.38.57"
+  }
+}

@@ -210,7 +210,9 @@ export class ComponentInteractionContext {
   }
 
   /** Sends an ephemeral component response visible only to the actor. */
-  async replyEphemeral(data: Omit<MessageResponseData, "flags">): Promise<void> {
+  async replyEphemeral(
+    data: Omit<MessageResponseData, "flags">,
+  ): Promise<void> {
     if (this.#replied) throw new Error("Already replied to this interaction");
     this.#replied = true;
     await this.rest.createInteractionResponse(

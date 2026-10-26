@@ -1,40 +1,7 @@
 {
-  "name": "@natebabyak/discord.ts",
-  "version": "0.0.1",
-  "description": "A TypeScript-first Discord application framework.",
-  "keywords": [],
-  "homepage": "https://github.com/natebabyak/discord.ts",
-  "bugs": {
-    "url": "https://github.com/natebabyak/discord.ts/issues"
-  },
-  "license": "MIT",
-  "author": "Nate Babyak",
-  "funding": {
-    "type": "github",
-    "url": "https://github.com/sponsors/natebabyak"
-  },
-  "files": [
-    "src",
-    "bin"
-  ],
-  "bin": {
-    "create": "./bin/create.mjs"
-  },
-  "main": "src/index.ts",
-  "repository": "github:natebabyak/discord.ts",
-  "scripts": {
-    "start": "bun src/index.ts"
-  },
-  "module": "src/index.ts",
-  "type": "module",
+  "name": "discord0",
   "private": true,
-  "devDependencies": {
-    "@types/bun": "latest"
-  },
-  "peerDependencies": {
-    "typescript": "^5"
-  },
-  "dependencies": {
-    "discord-api-types": "^0.38.40"
-  }
+  "workspaces": [
+    "packages/*"
+  ]
 }

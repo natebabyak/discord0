@@ -14,7 +14,9 @@ import type {
   ComponentInteractionContext,
 } from "./interactions";
 
-type Maybe<T, Required extends boolean> = Required extends true ? T : T | undefined;
+type Maybe<T, Required extends boolean> = Required extends true
+  ? T
+  : T | undefined;
 type Localizations = Record<string, string>;
 
 type OptionKind =
@@ -71,9 +73,9 @@ export type InferOptions<TOptions extends CommandOptionsShape> = {
 /**
  * Handler function signature for slash command callbacks.
  */
-export type CommandRun<
-  TOptions extends CommandOptionsShape,
-> = (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void;
+export type CommandRun<TOptions extends CommandOptionsShape> = (
+  ctx: CommandInteractionContext<TOptions>,
+) => Promise<void> | void;
 
 /**
  * Handler function signature for message component callbacks.
@@ -140,7 +142,9 @@ abstract class OptionBuilderBase<
   abstract toJSON(name: string): LeafOption;
 }
 
-export class StringOptionBuilder<Required extends boolean = false> extends OptionBuilderBase<
+export class StringOptionBuilder<
+  Required extends boolean = false,
+> extends OptionBuilderBase<
   ApplicationCommandOptionType.String,
   "string",
   Required
@@ -153,8 +157,16 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
   #maxLength?: number;
 
   /** Adds a fixed choice users can select for this option. */
-  addChoice(name: string, value: string, nameLocalizations?: Localizations): this {
-    this.#choices.push({ name, value, ...(nameLocalizations ? { name_localizations: nameLocalizations } : {}) });
+  addChoice(
+    name: string,
+    value: string,
+    nameLocalizations?: Localizations,
+  ): this {
+    this.#choices.push({
+      name,
+      value,
+      ...(nameLocalizations ? { name_localizations: nameLocalizations } : {}),
+    });
     return this;
   }
 
@@ -189,7 +201,9 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
       name,
       ...this.baseJson(),
       ...(this.#choices.length > 0 ? { choices: this.#choices } : {}),
-      ...(this.#autocomplete !== undefined ? { autocomplete: this.#autocomplete } : {}),
+      ...(this.#autocomplete !== undefined
+        ? { autocomplete: this.#autocomplete }
+        : {}),
       ...(this.#minLength !== undefined ? { min_length: this.#minLength } : {}),
       ...(this.#maxLength !== undefined ? { max_length: this.#maxLength } : {}),
     };
@@ -200,7 +214,8 @@ export class StringOptionBuilder<Required extends boolean = false> extends Optio
  * Base builder for numeric slash command options.
  */
 abstract class NumericOptionBuilderBase<
-  TType extends ApplicationCommandOptionType.Integer | ApplicationCommandOptionType.Number,
+  TType extends
+    ApplicationCommandOptionType.Integer | ApplicationCommandOptionType.Number,
   Kind extends "integer" | "number",
   Required extends boolean,
 > extends OptionBuilderBase<TType, Kind, Required> {
@@ -209,8 +224,16 @@ abstract class NumericOptionBuilderBase<
   #minValue?: number;
   #maxValue?: number;
 
-  addChoice(name: string, value: number, nameLocalizations?: Localizations): this {
-    this.#choices.push({ name, value, ...(nameLocalizations ? { name_localizations: nameLocalizations } : {}) });
+  addChoice(
+    name: string,
+    value: number,
+    nameLocalizations?: Localizations,
+  ): this {
+    this.#choices.push({
+      name,
+      value,
+      ...(nameLocalizations ? { name_localizations: nameLocalizations } : {}),
+    });
     return this;
   }
 
@@ -232,14 +255,18 @@ abstract class NumericOptionBuilderBase<
   protected numericJson() {
     return {
       ...(this.#choices.length > 0 ? { choices: this.#choices } : {}),
-      ...(this.#autocomplete !== undefined ? { autocomplete: this.#autocomplete } : {}),
+      ...(this.#autocomplete !== undefined
+        ? { autocomplete: this.#autocomplete }
+        : {}),
       ...(this.#minValue !== undefined ? { min_value: this.#minValue } : {}),
       ...(this.#maxValue !== undefined ? { max_value: this.#maxValue } : {}),
     };
   }
 }
 
-export class IntegerOptionBuilder<Required extends boolean = false> extends NumericOptionBuilderBase<
+export class IntegerOptionBuilder<
+  Required extends boolean = false,
+> extends NumericOptionBuilderBase<
   ApplicationCommandOptionType.Integer,
   "integer",
   Required
@@ -267,7 +294,9 @@ export class IntegerOptionBuilder<Required extends boolean = false> extends Nume
 /**
  * Builder for Discord NUMBER slash command options.
  */
-export class NumberOptionBuilder<Required extends boolean = false> extends NumericOptionBuilderBase<
+export class NumberOptionBuilder<
+  Required extends boolean = false,
+> extends NumericOptionBuilderBase<
   ApplicationCommandOptionType.Number,
   "number",
   Required
@@ -333,7 +362,9 @@ class SimpleOptionBuilder<
 /**
  * Builder for Discord CHANNEL slash command options.
  */
-export class ChannelOptionBuilder<Required extends boolean = false> extends SimpleOptionBuilder<
+export class ChannelOptionBuilder<
+  Required extends boolean = false,
+> extends SimpleOptionBuilder<
   ApplicationCommandOptionType.Channel,
   "channel",
   Required
@@ -368,7 +399,10 @@ export class ChannelOptionBuilder<Required extends boolean = false> extends Simp
  * Builder for a slash command subcommand definition.
  */
 export class SubCommandBuilder {
-  readonly #options: Array<{ name: string; builder: OptionBuilderBase<any, any, any> }> = [];
+  readonly #options: Array<{
+    name: string;
+    builder: OptionBuilderBase<any, any, any>;
+  }> = [];
   #description = "";
   #nameLocalizations?: Localizations;
   #descriptionLocalizations?: Localizations;
@@ -403,9 +437,16 @@ export class SubCommandBuilder {
     name: string,
     configure: (
       option: IntegerOptionBuilder,
-    ) => OptionBuilderBase<ApplicationCommandOptionType.Integer, "integer", any>,
+    ) => OptionBuilderBase<
+      ApplicationCommandOptionType.Integer,
+      "integer",
+      any
+    >,
   ): this {
-    this.#options.push({ name, builder: configure(new IntegerOptionBuilder()) });
+    this.#options.push({
+      name,
+      builder: configure(new IntegerOptionBuilder()),
+    });
     return this;
   }
 
@@ -419,18 +460,47 @@ export class SubCommandBuilder {
     return this;
   }
 
-  addBooleanOption(name: string, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Boolean, "boolean", false>) => SimpleOptionBuilder<ApplicationCommandOptionType.Boolean, "boolean", any>): this {
+  addBooleanOption(
+    name: string,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Boolean,
+        "boolean",
+        false
+      >,
+    ) => SimpleOptionBuilder<
+      ApplicationCommandOptionType.Boolean,
+      "boolean",
+      any
+    >,
+  ): this {
     this.#options.push({
       name,
-      builder: configure(new SimpleOptionBuilder(ApplicationCommandOptionType.Boolean, "boolean")),
+      builder: configure(
+        new SimpleOptionBuilder(
+          ApplicationCommandOptionType.Boolean,
+          "boolean",
+        ),
+      ),
     });
     return this;
   }
 
-  addUserOption(name: string, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.User, "user", false>) => SimpleOptionBuilder<ApplicationCommandOptionType.User, "user", any>): this {
+  addUserOption(
+    name: string,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.User,
+        "user",
+        false
+      >,
+    ) => SimpleOptionBuilder<ApplicationCommandOptionType.User, "user", any>,
+  ): this {
     this.#options.push({
       name,
-      builder: configure(new SimpleOptionBuilder(ApplicationCommandOptionType.User, "user")),
+      builder: configure(
+        new SimpleOptionBuilder(ApplicationCommandOptionType.User, "user"),
+      ),
     });
     return this;
   }
@@ -439,32 +509,86 @@ export class SubCommandBuilder {
     name: string,
     configure: (
       option: ChannelOptionBuilder,
-    ) => OptionBuilderBase<ApplicationCommandOptionType.Channel, "channel", any>,
+    ) => OptionBuilderBase<
+      ApplicationCommandOptionType.Channel,
+      "channel",
+      any
+    >,
   ): this {
-    this.#options.push({ name, builder: configure(new ChannelOptionBuilder()) });
-    return this;
-  }
-
-  addRoleOption(name: string, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Role, "role", false>) => SimpleOptionBuilder<ApplicationCommandOptionType.Role, "role", any>): this {
     this.#options.push({
       name,
-      builder: configure(new SimpleOptionBuilder(ApplicationCommandOptionType.Role, "role")),
+      builder: configure(new ChannelOptionBuilder()),
     });
     return this;
   }
 
-  addMentionableOption(name: string, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Mentionable, "mentionable", false>) => SimpleOptionBuilder<ApplicationCommandOptionType.Mentionable, "mentionable", any>): this {
+  addRoleOption(
+    name: string,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Role,
+        "role",
+        false
+      >,
+    ) => SimpleOptionBuilder<ApplicationCommandOptionType.Role, "role", any>,
+  ): this {
     this.#options.push({
       name,
-      builder: configure(new SimpleOptionBuilder(ApplicationCommandOptionType.Mentionable, "mentionable")),
+      builder: configure(
+        new SimpleOptionBuilder(ApplicationCommandOptionType.Role, "role"),
+      ),
     });
     return this;
   }
 
-  addAttachmentOption(name: string, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Attachment, "attachment", false>) => SimpleOptionBuilder<ApplicationCommandOptionType.Attachment, "attachment", any>): this {
+  addMentionableOption(
+    name: string,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Mentionable,
+        "mentionable",
+        false
+      >,
+    ) => SimpleOptionBuilder<
+      ApplicationCommandOptionType.Mentionable,
+      "mentionable",
+      any
+    >,
+  ): this {
     this.#options.push({
       name,
-      builder: configure(new SimpleOptionBuilder(ApplicationCommandOptionType.Attachment, "attachment")),
+      builder: configure(
+        new SimpleOptionBuilder(
+          ApplicationCommandOptionType.Mentionable,
+          "mentionable",
+        ),
+      ),
+    });
+    return this;
+  }
+
+  addAttachmentOption(
+    name: string,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Attachment,
+        "attachment",
+        false
+      >,
+    ) => SimpleOptionBuilder<
+      ApplicationCommandOptionType.Attachment,
+      "attachment",
+      any
+    >,
+  ): this {
+    this.#options.push({
+      name,
+      builder: configure(
+        new SimpleOptionBuilder(
+          ApplicationCommandOptionType.Attachment,
+          "attachment",
+        ),
+      ),
     });
     return this;
   }
@@ -474,10 +598,18 @@ export class SubCommandBuilder {
       type: ApplicationCommandOptionType.SubCommand,
       name,
       description: this.#description,
-      ...(this.#nameLocalizations ? { name_localizations: this.#nameLocalizations } : {}),
-      ...(this.#descriptionLocalizations ? { description_localizations: this.#descriptionLocalizations } : {}),
+      ...(this.#nameLocalizations
+        ? { name_localizations: this.#nameLocalizations }
+        : {}),
+      ...(this.#descriptionLocalizations
+        ? { description_localizations: this.#descriptionLocalizations }
+        : {}),
       ...(this.#options.length > 0
-        ? { options: this.#options.map((option) => option.builder.toJSON(option.name)) }
+        ? {
+            options: this.#options.map((option) =>
+              option.builder.toJSON(option.name),
+            ),
+          }
         : {}),
     };
   }
@@ -487,7 +619,8 @@ export class SubCommandBuilder {
  * Builder for a slash command subcommand group definition.
  */
 export class SubCommandGroupBuilder {
-  readonly #subcommands: Array<{ name: string; builder: SubCommandBuilder }> = [];
+  readonly #subcommands: Array<{ name: string; builder: SubCommandBuilder }> =
+    [];
   #description = "";
   #nameLocalizations?: Localizations;
   #descriptionLocalizations?: Localizations;
@@ -508,8 +641,14 @@ export class SubCommandGroupBuilder {
     return this;
   }
 
-  addSubcommand(name: string, configure: (subcommand: SubCommandBuilder) => SubCommandBuilder): this {
-    this.#subcommands.push({ name, builder: configure(new SubCommandBuilder()) });
+  addSubcommand(
+    name: string,
+    configure: (subcommand: SubCommandBuilder) => SubCommandBuilder,
+  ): this {
+    this.#subcommands.push({
+      name,
+      builder: configure(new SubCommandBuilder()),
+    });
     return this;
   }
 
@@ -518,10 +657,18 @@ export class SubCommandGroupBuilder {
       type: ApplicationCommandOptionType.SubCommandGroup,
       name,
       description: this.#description,
-      ...(this.#nameLocalizations ? { name_localizations: this.#nameLocalizations } : {}),
-      ...(this.#descriptionLocalizations ? { description_localizations: this.#descriptionLocalizations } : {}),
+      ...(this.#nameLocalizations
+        ? { name_localizations: this.#nameLocalizations }
+        : {}),
+      ...(this.#descriptionLocalizations
+        ? { description_localizations: this.#descriptionLocalizations }
+        : {}),
       ...(this.#subcommands.length > 0
-        ? { options: this.#subcommands.map((subcommand) => subcommand.builder.toJSON(subcommand.name)) }
+        ? {
+            options: this.#subcommands.map((subcommand) =>
+              subcommand.builder.toJSON(subcommand.name),
+            ),
+          }
         : {}),
     };
   }
@@ -598,7 +745,10 @@ export class SlashCommand<
   private addLeafOption<
     Key extends string,
     Builder extends OptionBuilderBase<any, any, any>,
-  >(name: Key, builder: Builder): SlashCommand<
+  >(
+    name: Key,
+    builder: Builder,
+  ): SlashCommand<
     Name,
     TOptions &
       Record<
@@ -630,7 +780,10 @@ export class SlashCommand<
       "string",
       any
     >,
-  >(name: Key, configure: (option: StringOptionBuilder) => Builder): SlashCommand<
+  >(
+    name: Key,
+    configure: (option: StringOptionBuilder) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
       Record<
@@ -651,7 +804,10 @@ export class SlashCommand<
       "integer",
       any
     >,
-  >(name: Key, configure: (option: IntegerOptionBuilder) => Builder): SlashCommand<
+  >(
+    name: Key,
+    configure: (option: IntegerOptionBuilder) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
       Record<
@@ -672,7 +828,10 @@ export class SlashCommand<
       "number",
       any
     >,
-  >(name: Key, configure: (option: NumberOptionBuilder) => Builder): SlashCommand<
+  >(
+    name: Key,
+    configure: (option: NumberOptionBuilder) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
       Record<
@@ -688,31 +847,74 @@ export class SlashCommand<
 
   addBooleanOption<
     Key extends string,
-    Builder extends SimpleOptionBuilder<ApplicationCommandOptionType.Boolean, "boolean", any>,
-  >(name: Key, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Boolean, "boolean", false>) => Builder): SlashCommand<
+    Builder extends SimpleOptionBuilder<
+      ApplicationCommandOptionType.Boolean,
+      "boolean",
+      any
+    >,
+  >(
+    name: Key,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Boolean,
+        "boolean",
+        false
+      >,
+    ) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
-      Record<Key, CommandOptionDescriptor<"boolean", Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean>>
+      Record<
+        Key,
+        CommandOptionDescriptor<
+          "boolean",
+          Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean
+        >
+      >
   > {
     return this.addLeafOption(
       name,
       configure(
-        new SimpleOptionBuilder(ApplicationCommandOptionType.Boolean, "boolean"),
+        new SimpleOptionBuilder(
+          ApplicationCommandOptionType.Boolean,
+          "boolean",
+        ),
       ),
     );
   }
 
   addUserOption<
     Key extends string,
-    Builder extends SimpleOptionBuilder<ApplicationCommandOptionType.User, "user", any>,
-  >(name: Key, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.User, "user", false>) => Builder): SlashCommand<
+    Builder extends SimpleOptionBuilder<
+      ApplicationCommandOptionType.User,
+      "user",
+      any
+    >,
+  >(
+    name: Key,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.User,
+        "user",
+        false
+      >,
+    ) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
-      Record<Key, CommandOptionDescriptor<"user", Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean>>
+      Record<
+        Key,
+        CommandOptionDescriptor<
+          "user",
+          Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean
+        >
+      >
   > {
     return this.addLeafOption(
       name,
-      configure(new SimpleOptionBuilder(ApplicationCommandOptionType.User, "user")),
+      configure(
+        new SimpleOptionBuilder(ApplicationCommandOptionType.User, "user"),
+      ),
     );
   }
 
@@ -723,7 +925,10 @@ export class SlashCommand<
       "channel",
       any
     >,
-  >(name: Key, configure: (option: ChannelOptionBuilder) => Builder): SlashCommand<
+  >(
+    name: Key,
+    configure: (option: ChannelOptionBuilder) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
       Record<
@@ -739,25 +944,65 @@ export class SlashCommand<
 
   addRoleOption<
     Key extends string,
-    Builder extends SimpleOptionBuilder<ApplicationCommandOptionType.Role, "role", any>,
-  >(name: Key, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Role, "role", false>) => Builder): SlashCommand<
+    Builder extends SimpleOptionBuilder<
+      ApplicationCommandOptionType.Role,
+      "role",
+      any
+    >,
+  >(
+    name: Key,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Role,
+        "role",
+        false
+      >,
+    ) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
-      Record<Key, CommandOptionDescriptor<"role", Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean>>
+      Record<
+        Key,
+        CommandOptionDescriptor<
+          "role",
+          Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean
+        >
+      >
   > {
     return this.addLeafOption(
       name,
-      configure(new SimpleOptionBuilder(ApplicationCommandOptionType.Role, "role")),
+      configure(
+        new SimpleOptionBuilder(ApplicationCommandOptionType.Role, "role"),
+      ),
     );
   }
 
   addMentionableOption<
     Key extends string,
-    Builder extends SimpleOptionBuilder<ApplicationCommandOptionType.Mentionable, "mentionable", any>,
-  >(name: Key, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Mentionable, "mentionable", false>) => Builder): SlashCommand<
+    Builder extends SimpleOptionBuilder<
+      ApplicationCommandOptionType.Mentionable,
+      "mentionable",
+      any
+    >,
+  >(
+    name: Key,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Mentionable,
+        "mentionable",
+        false
+      >,
+    ) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
-      Record<Key, CommandOptionDescriptor<"mentionable", Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean>>
+      Record<
+        Key,
+        CommandOptionDescriptor<
+          "mentionable",
+          Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean
+        >
+      >
   > {
     return this.addLeafOption(
       name,
@@ -772,11 +1017,30 @@ export class SlashCommand<
 
   addAttachmentOption<
     Key extends string,
-    Builder extends SimpleOptionBuilder<ApplicationCommandOptionType.Attachment, "attachment", any>,
-  >(name: Key, configure: (option: SimpleOptionBuilder<ApplicationCommandOptionType.Attachment, "attachment", false>) => Builder): SlashCommand<
+    Builder extends SimpleOptionBuilder<
+      ApplicationCommandOptionType.Attachment,
+      "attachment",
+      any
+    >,
+  >(
+    name: Key,
+    configure: (
+      option: SimpleOptionBuilder<
+        ApplicationCommandOptionType.Attachment,
+        "attachment",
+        false
+      >,
+    ) => Builder,
+  ): SlashCommand<
     Name,
     TOptions &
-      Record<Key, CommandOptionDescriptor<"attachment", Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean>>
+      Record<
+        Key,
+        CommandOptionDescriptor<
+          "attachment",
+          Builder extends SimpleOptionBuilder<any, any, infer R> ? R : boolean
+        >
+      >
   > {
     return this.addLeafOption(
       name,
@@ -789,20 +1053,24 @@ export class SlashCommand<
     );
   }
 
-  addSubcommand(name: string, configure: (subcommand: SubCommandBuilder) => SubCommandBuilder): this {
+  addSubcommand(
+    name: string,
+    configure: (subcommand: SubCommandBuilder) => SubCommandBuilder,
+  ): this {
     this.#subcommands.set(name, configure(new SubCommandBuilder()));
     return this;
   }
 
-  addSubcommandGroup(name: string, configure: (group: SubCommandGroupBuilder) => SubCommandGroupBuilder): this {
+  addSubcommandGroup(
+    name: string,
+    configure: (group: SubCommandGroupBuilder) => SubCommandGroupBuilder,
+  ): this {
     this.#groups.set(name, configure(new SubCommandGroupBuilder()));
     return this;
   }
 
   /** Registers the command runtime handler. */
-  handle(
-    run: CommandRun<TOptions>,
-  ): this {
+  handle(run: CommandRun<TOptions>): this {
     this.#handler = run as (ctx: unknown) => Promise<void> | void;
     return this;
   }
@@ -831,7 +1099,9 @@ export class SlashCommand<
   /** Produces a Discord API command definition payload. */
   toJSON(): ApplicationCommandDefinition {
     const options = [
-      ...[...this.#optionMap.entries()].map(([name, option]) => option.toJSON(name)),
+      ...[...this.#optionMap.entries()].map(([name, option]) =>
+        option.toJSON(name),
+      ),
       ...[...this.#subcommands.entries()].map(([name, subcommand]) =>
         subcommand.toJSON(name),
       ),
@@ -842,14 +1112,18 @@ export class SlashCommand<
       name: this.name,
       description: this.#description,
       type: ApplicationCommandType.ChatInput,
-      ...(this.#nameLocalizations ? { name_localizations: this.#nameLocalizations } : {}),
+      ...(this.#nameLocalizations
+        ? { name_localizations: this.#nameLocalizations }
+        : {}),
       ...(this.#descriptionLocalizations
         ? { description_localizations: this.#descriptionLocalizations }
         : {}),
       ...(this.#defaultMemberPermissions !== undefined
         ? { default_member_permissions: this.#defaultMemberPermissions }
         : {}),
-      ...(this.#dmPermission !== undefined ? { dm_permission: this.#dmPermission } : {}),
+      ...(this.#dmPermission !== undefined
+        ? { dm_permission: this.#dmPermission }
+        : {}),
       ...(this.#nsfw !== undefined ? { nsfw: this.#nsfw } : {}),
       ...(options.length > 0 ? { options } : {}),
     };
@@ -859,16 +1133,19 @@ export class SlashCommand<
 /**
  * Convenience helper to create a typed `SlashCommand` from a config object.
  */
-export function slashCommand<const Name extends string>(
-  config: { name: Name; description: string },
-): SlashCommand<Name, {}> {
+export function slashCommand<const Name extends string>(config: {
+  name: Name;
+  description: string;
+}): SlashCommand<Name, {}> {
   return new SlashCommand(config.name, config.description);
 }
 
 /**
  * Extracts the runtime value from an interaction data option.
  */
-function optionValue(option: AnyInteractionDataOption): string | number | boolean | undefined {
+function optionValue(
+  option: AnyInteractionDataOption,
+): string | number | boolean | undefined {
   if ("value" in option) return option.value;
   return undefined;
 }

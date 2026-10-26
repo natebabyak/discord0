@@ -8,7 +8,11 @@ import {
   InteractionRouter,
   type CommandInteractionContext,
 } from "./interactions";
-import { SlashCommand, type CommandOptionsShape, type InferOptions } from "./commands";
+import {
+  SlashCommand,
+  type CommandOptionsShape,
+  type InferOptions,
+} from "./commands";
 import { serve, type RunningServer, type ServerOptions } from "./server";
 import {
   type AnyCommandModule,
@@ -80,7 +84,10 @@ export class Client {
   #shutdownHooksRegistered = false;
   #signalHandlers: { sigint: () => void; sigterm: () => void } | null = null;
 
-  readonly #commands = new Map<string, SlashCommand<string, CommandOptionsShape>>();
+  readonly #commands = new Map<
+    string,
+    SlashCommand<string, CommandOptionsShape>
+  >();
 
   /**
    * Creates a new client using explicit options or environment defaults.
@@ -112,7 +119,8 @@ export class Client {
    */
   async login(options: LoginOptions = {}): Promise<void> {
     await this.#autoloadCommands(options);
-    const shouldStartGateway = options.startGateway ?? this.#options.startGateway ?? true;
+    const shouldStartGateway =
+      options.startGateway ?? this.#options.startGateway ?? true;
     const shouldStartServer = options.startServer ?? !shouldStartGateway;
 
     if (options.sync ?? true) {
@@ -150,7 +158,10 @@ export class Client {
    * Opens and manages the Discord Gateway session for READY + interaction dispatch.
    */
   async #startGatewaySession(): Promise<void> {
-    if (this.#gatewaySocket && this.#gatewaySocket.readyState <= WebSocket.OPEN) {
+    if (
+      this.#gatewaySocket &&
+      this.#gatewaySocket.readyState <= WebSocket.OPEN
+    ) {
       return;
     }
 
@@ -250,7 +261,10 @@ export class Client {
     if (this.#heartbeatTimer) clearInterval(this.#heartbeatTimer);
 
     const sendHeartbeat = () => {
-      if (!this.#gatewaySocket || this.#gatewaySocket.readyState !== WebSocket.OPEN) {
+      if (
+        !this.#gatewaySocket ||
+        this.#gatewaySocket.readyState !== WebSocket.OPEN
+      ) {
         return;
       }
       this.#gatewaySocket.send(
@@ -267,11 +281,12 @@ export class Client {
    */
   command<const TOptions extends CommandOptionsShape>(
     command: SlashCommand<string, TOptions>,
-    handler: (
-      ctx: CommandInteractionContext<TOptions>,
-    ) => Promise<void> | void,
+    handler: (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void,
   ): this {
-    this.#commands.set(command.name, command as SlashCommand<string, CommandOptionsShape>);
+    this.#commands.set(
+      command.name,
+      command as SlashCommand<string, CommandOptionsShape>,
+    );
     this.router.command(command, handler);
     return this;
   }
@@ -298,7 +313,9 @@ export class Client {
     }
     this.command(
       command,
-      handler as (ctx: CommandInteractionContext<TOptions>) => Promise<void> | void,
+      handler as (
+        ctx: CommandInteractionContext<TOptions>,
+      ) => Promise<void> | void,
     );
     for (const component of command.getComponentHandlers()) {
       this.router.component(component.prefix, component.handler);
@@ -329,7 +346,9 @@ export class Client {
    */
   async loadCommandsFromFile(filePath: string): Promise<CommandInput[]> {
     const absolutePath = this.#resolvePath(filePath);
-    const imported = (await import(pathToFileURL(absolutePath).href)) as CommandExportsShape;
+    const imported = (await import(
+      pathToFileURL(absolutePath).href
+    )) as CommandExportsShape;
     const modules = [
       ...normalizeCommandModules(imported.default, absolutePath),
       ...normalizeCommandModules(imported.commands, absolutePath),
@@ -342,7 +361,9 @@ export class Client {
   /**
    * Recursively loads and registers command files from a directory.
    */
-  async loadCommandsFromDirectory(directoryPath: string): Promise<CommandInput[]> {
+  async loadCommandsFromDirectory(
+    directoryPath: string,
+  ): Promise<CommandInput[]> {
     const absolutePath = this.#resolvePath(directoryPath);
     const commandFiles = await this.#collectCommandFiles(absolutePath);
     const loaded: CommandInput[] = [];
@@ -358,7 +379,9 @@ export class Client {
   /**
    * Synchronizes local command definitions with Discord.
    */
-  async syncCommands(options: SyncCommandsOptions = {}): Promise<RegisteredCommand[]> {
+  async syncCommands(
+    options: SyncCommandsOptions = {},
+  ): Promise<RegisteredCommand[]> {
     const { guildId, mode = "diff" } = options;
     const payload = [...this.#commands.values()].map((command) =>
       command.toJSON(),
@@ -383,14 +406,22 @@ export class Client {
     const remote = guildId
       ? await this.rest.getGuildCommands(this.applicationId, guildId)
       : await this.rest.getGlobalCommands(this.applicationId);
-    const remoteByName = new Map(remote.map((command) => [command.name, command]));
-    const payloadByName = new Map(payload.map((command) => [command.name, command]));
+    const remoteByName = new Map(
+      remote.map((command) => [command.name, command]),
+    );
+    const payloadByName = new Map(
+      payload.map((command) => [command.name, command]),
+    );
 
     for (const localCommand of payload) {
       const remoteCommand = remoteByName.get(localCommand.name);
       if (!remoteCommand) {
         if (guildId) {
-          await this.rest.createGuildCommand(this.applicationId, guildId, localCommand);
+          await this.rest.createGuildCommand(
+            this.applicationId,
+            guildId,
+            localCommand,
+          );
         } else {
           await this.rest.createGlobalCommand(this.applicationId, localCommand);
         }
@@ -425,7 +456,10 @@ export class Client {
           remoteCommand.id,
         );
       } else {
-        await this.rest.deleteGlobalCommand(this.applicationId, remoteCommand.id);
+        await this.rest.deleteGlobalCommand(
+          this.applicationId,
+          remoteCommand.id,
+        );
       }
     }
 
@@ -569,7 +603,8 @@ export class Client {
       }
 
       if (!entry.isFile()) continue;
-      if (![".ts", ".js", ".mts", ".mjs"].includes(extname(entry.name))) continue;
+      if (![".ts", ".js", ".mts", ".mjs"].includes(extname(entry.name)))
+        continue;
       if (entry.name.endsWith(".d.ts")) continue;
       commandFiles.push(absolute);
     }
@@ -578,7 +613,11 @@ export class Client {
   }
 
   #looksLikePattern(source: string): boolean {
-    return source.includes("*") || source.startsWith("regex:") || /^\/.*\/[gimsuy]*$/.test(source);
+    return (
+      source.includes("*") ||
+      source.startsWith("regex:") ||
+      /^\/.*\/[gimsuy]*$/.test(source)
+    );
   }
 
   #toSourceRegExp(source: CommandSource): RegExp {
@@ -612,7 +651,9 @@ export class Client {
     return files.filter((file) => {
       const absolutePath = file.split("\\").join("/");
       const relativePath = relative(root, file).split("\\").join("/");
-      return stablePattern.test(relativePath) || stablePattern.test(absolutePath);
+      return (
+        stablePattern.test(relativePath) || stablePattern.test(absolutePath)
+      );
     });
   }
 
@@ -649,7 +690,9 @@ export class Client {
   async #pruneDuplicateGlobalCommands(
     guildPayloadByName: Map<string, AnyCommandDefinition>,
   ): Promise<void> {
-    const globalCommands = await this.rest.getGlobalCommands(this.applicationId);
+    const globalCommands = await this.rest.getGlobalCommands(
+      this.applicationId,
+    );
     for (const globalCommand of globalCommands) {
       if (!guildPayloadByName.has(globalCommand.name)) continue;
       await this.rest.deleteGlobalCommand(this.applicationId, globalCommand.id);

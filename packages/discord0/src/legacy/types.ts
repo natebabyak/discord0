@@ -198,9 +198,7 @@ export interface SubCommandGroupOption extends BaseCommandOption {
 
 /** Union of all supported command option payloads. */
 export type ApplicationCommandOption =
-  | LeafOption
-  | SubCommandOption
-  | SubCommandGroupOption;
+  LeafOption | SubCommandOption | SubCommandGroupOption;
 
 /** Discord chat-input command registration payload. */
 export interface ApplicationCommandDefinition {
@@ -226,8 +224,7 @@ export interface UserCommandDefinition {
 
 /** Union of all command payloads accepted by command registration endpoints. */
 export type AnyCommandDefinition =
-  | ApplicationCommandDefinition
-  | UserCommandDefinition;
+  ApplicationCommandDefinition | UserCommandDefinition;
 
 // ─── Registered Command (includes id from Discord) ────────────────────────────
 
@@ -408,9 +405,7 @@ export interface MessageComponentInteraction extends BaseInteraction {
 
 /** Union of interaction payloads currently handled by the framework. */
 export type AnyInteraction =
-  | PingInteraction
-  | ApplicationCommandInteraction
-  | MessageComponentInteraction;
+  PingInteraction | ApplicationCommandInteraction | MessageComponentInteraction;
 
 // ─── Interaction Response ─────────────────────────────────────────────────────
 
