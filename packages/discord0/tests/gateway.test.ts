@@ -1,3 +1,4 @@
+import { createTestApp } from "./create-test-app";
 import { expect, test } from "bun:test";
 
 import type { GatewaySendPayload } from "discord-api-types/v10";
@@ -9,7 +10,6 @@ import {
   GatewayDispatchEvents,
   GatewayOpcodes,
   type GatewaySocket,
-  InteractionRouter,
 } from "../src";
 import { deferred, slash } from "./fixtures";
 
@@ -101,14 +101,14 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
       session_start_limit: { remaining: 10, reset_after: 1000 },
     });
   });
-  const router = new InteractionRouter(api).command(
+  const router = createTestApp(api).register(
     createCommand({ name: "ping", description: "Ping" }).handler(
       async ({ ctx }) => {
         await ctx.reply("Pong!");
       },
     ),
   );
-  const gateway = new Gateway(api, router, "secret", {
+  const gateway = new Gateway(api, router.router, "secret", {
     onDispatch: (packet) => {
       if (packet.t === GatewayDispatchEvents.Resumed) resumed.resolve();
     },
@@ -149,7 +149,7 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
 test("Gateway detects missing heartbeat ACKs and reconnects", async () => {
   const sockets: Socket[] = [];
   const lost = deferred<void>();
-  const gateway = new Gateway(rest(), new InteractionRouter(rest()), "secret", {
+  const gateway = new Gateway(rest(), createTestApp(rest()).router, "secret", {
     createWebSocket: () => {
       const socket = new Socket(false);
       sockets.push(socket);
@@ -175,7 +175,7 @@ test("Gateway stops on fatal authentication close codes", async () => {
   const errors: unknown[] = [];
   let socket: Socket | undefined;
   const api = rest();
-  const gateway = new Gateway(api, new InteractionRouter(api), "bad-token", {
+  const gateway = new Gateway(api, createTestApp(api).router, "bad-token", {
     onError: (error) => {
       errors.push(error);
     },

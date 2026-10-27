@@ -1,3 +1,4 @@
+import { createTestApp } from "./create-test-app";
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { InteractionType } from "discord-api-types/v10";
@@ -6,7 +7,6 @@ import {
   createCommand,
   createInteractionHandler,
   createREST,
-  InteractionRouter,
 } from "../src";
 import { base, deferred, slash } from "./fixtures";
 
@@ -46,7 +46,7 @@ async function signed(
 }
 
 function router() {
-  return new InteractionRouter(
+  return createTestApp(
     createREST({
       fetch: async () => {
         throw new Error("Unexpected network call");
@@ -57,14 +57,14 @@ function router() {
 
 describe("signed HTTP interactions", () => {
   test("returns an inline pong and an inline command response", async () => {
-    const instance = router().command(
+    const instance = router().register(
       createCommand({ name: "ping", description: "Ping" }).handler(
         async ({ ctx }) => {
           await ctx.reply("Pong! 🎉");
         },
       ),
     );
-    const handler = createInteractionHandler(instance, { publicKey });
+    const handler = createInteractionHandler(instance.router, { publicKey });
     const ping = await handler(
       await signed({ ...base, type: InteractionType.Ping }),
     );
@@ -79,7 +79,7 @@ describe("signed HTTP interactions", () => {
   });
 
   test("rejects missing/malformed/tampered signatures and old signed requests", async () => {
-    const handler = createInteractionHandler(router(), { publicKey });
+    const handler = createInteractionHandler(router().router, { publicKey });
     const valid = await signed(slash());
     const tampered = new Request(valid.url, {
       method: "POST",
@@ -104,7 +104,7 @@ describe("signed HTTP interactions", () => {
   });
 
   test("rejects signed bad JSON, invalid payloads, and oversized bodies", async () => {
-    const handler = createInteractionHandler(router(), { publicKey });
+    const handler = createInteractionHandler(router().router, { publicKey });
     for (const payload of [
       "{",
       null,
@@ -113,7 +113,7 @@ describe("signed HTTP interactions", () => {
     ]) {
       expect((await handler(await signed(payload))).status).toBe(400);
     }
-    const small = createInteractionHandler(router(), {
+    const small = createInteractionHandler(router().router, {
       publicKey,
       maxBodyBytes: 10,
     });
@@ -138,9 +138,9 @@ describe("signed HTTP interactions", () => {
         return Response.json({ id: "message" });
       },
     });
-    const instance = new InteractionRouter(rest, {
+    const instance = createTestApp(rest, {
       autoDeferAfterMs: 5,
-    }).command(
+    }).register(
       createCommand({ name: "ping", description: "Ping" }).handler(
         async ({ ctx }) => {
           await release.promise;
@@ -148,7 +148,7 @@ describe("signed HTTP interactions", () => {
         },
       ),
     );
-    const handler = createInteractionHandler(instance, {
+    const handler = createInteractionHandler(instance.router, {
       publicKey,
       waitUntil: (completion) => {
         lifetimes.push(completion);

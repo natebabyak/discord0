@@ -1,3 +1,4 @@
+import { createTestApp } from "./create-test-app";
 import { describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
@@ -9,13 +10,12 @@ import {
 } from "discord-api-types/v10";
 
 import {
-  Client,
+  createClient, restFeature, interactionsFeature, commandsFeature, commandLoadingFeature, commandSyncFeature, tasksFeature,
   CommandInteractionContext,
   createCommand,
   createModal,
   createREST,
   createTask,
-  InteractionRouter,
   ValidationError,
 } from "../src";
 import {
@@ -55,8 +55,8 @@ describe("commands and interactions", () => {
         expect(input).toEqual({ choice: "rock" });
         await ctx.reply(input.choice);
       });
-    const router = new InteractionRouter(noNetwork()).command(command);
-    const dispatch = router.dispatch(
+    const router = createTestApp(noNetwork()).register(command);
+    const dispatch = router.router.dispatch(
       slash("choose", [
         {
           name: "choice",
@@ -71,7 +71,7 @@ describe("commands and interactions", () => {
     });
     await dispatch.completion;
 
-    router.command(
+    router.register(
       createCommand({ name: "admin", description: "Admin" })
         .options([
           {
@@ -100,7 +100,7 @@ describe("commands and interactions", () => {
           await ctx.reply("ok");
         }),
     );
-    const nested = router.dispatch(
+    const nested = router.router.dispatch(
       slash("admin", [
         {
           type: 2,
@@ -122,12 +122,12 @@ describe("commands and interactions", () => {
   test("validates and transforms input, reports missing required options, and hides validation details", async () => {
     const errors: unknown[] = [];
     let runs = 0;
-    const router = new InteractionRouter(noNetwork(), {
+    const router = createTestApp(noNetwork(), {
       onError: (error) => {
         errors.push(error);
       },
     });
-    router.command(
+    router.register(
       createCommand({ name: "count", description: "Count" })
         .options([
           { type: 3, name: "count", description: "Count", required: true },
@@ -139,7 +139,7 @@ describe("commands and interactions", () => {
           await ctx.reply("ok");
         }),
     );
-    const valid = router.dispatch(
+    const valid = router.router.dispatch(
       slash("count", [{ type: 3, name: "count", value: "42" }]),
     );
     await valid.response;
@@ -148,7 +148,7 @@ describe("commands and interactions", () => {
       [],
       [{ type: 3 as const, name: "count", value: "bad" }],
     ]) {
-      const invalid = router.dispatch(slash("count", options));
+      const invalid = router.router.dispatch(slash("count", options));
       expect(await invalid.response).toMatchObject({
         type: 4,
         data: {
@@ -176,7 +176,7 @@ describe("commands and interactions", () => {
         return Response.json(originalMessage);
       },
     });
-    const router = new InteractionRouter(rest, { autoDeferAfterMs: 5 }).command(
+    const router = createTestApp(rest, { autoDeferAfterMs: 5 }).register(
       createCommand({ name: "slow", description: "Slow" }).handler(
         async ({ ctx }) => {
           await release.promise;
@@ -184,7 +184,7 @@ describe("commands and interactions", () => {
         },
       ),
     );
-    const dispatch = router.dispatch(slash("slow"));
+    const dispatch = router.router.dispatch(slash("slow"));
     expect(await dispatch.response).toEqual({ type: 5, data: { flags: 64 } });
     release.resolve();
     await dispatch.completion;
@@ -199,11 +199,11 @@ describe("commands and interactions", () => {
 
   test("guards concurrent acknowledgements and preserves deferral privacy", async () => {
     const failures: unknown[] = [];
-    const router = new InteractionRouter(noNetwork(), {
+    const router = createTestApp(noNetwork(), {
       onError: (error) => {
         failures.push(error);
       },
-    }).command(
+    }).register(
       createCommand({ name: "ping", description: "Ping" }).handler(
         async ({ ctx }) => {
           const replies = await Promise.allSettled([
@@ -215,7 +215,7 @@ describe("commands and interactions", () => {
         },
       ),
     );
-    const dispatch = router.dispatch(slash());
+    const dispatch = router.router.dispatch(slash());
     expect(await dispatch.response).toMatchObject({
       data: { content: "first" },
     });
@@ -224,12 +224,12 @@ describe("commands and interactions", () => {
   });
 
   test("handles components, modal labels, autocomplete, and unknown interactions", async () => {
-    const router = new InteractionRouter(noNetwork());
+    const router = createTestApp(noNetwork());
     router.component("button", async (ctx) => {
       expect(ctx.customId).toBe("button");
       await ctx.update("updated");
     });
-    const component = router.dispatch({
+    const component = router.router.dispatch({
       ...base,
       type: InteractionType.MessageComponent,
       channel,
@@ -246,7 +246,7 @@ describe("commands and interactions", () => {
       expect(ctx.text("text")).toBe("hello");
       await ctx.reply("received");
     });
-    const modal = router.dispatch({
+    const modal = router.router.dispatch({
       ...base,
       type: InteractionType.ModalSubmit,
       data: {
@@ -265,14 +265,14 @@ describe("commands and interactions", () => {
     });
     expect(await modal.response).toMatchObject({ type: 4 });
     await modal.completion;
-    router.command(
+    router.register(
       createCommand({ name: "search", description: "Search" })
         .autocomplete(async (ctx) => {
           await ctx.choices([{ name: "one", value: 1 }]);
         })
         .handler(() => {}),
     );
-    const autocomplete = router.dispatch({
+    const autocomplete = router.router.dispatch({
       ...base,
       type: InteractionType.ApplicationCommandAutocomplete,
       data: {
@@ -287,7 +287,7 @@ describe("commands and interactions", () => {
       data: { choices: [{ name: "one", value: 1 }] },
     });
     await autocomplete.completion;
-    const missing = router.dispatch(slash("missing"));
+    const missing = router.router.dispatch(slash("missing"));
     expect(await missing.response).toMatchObject({
       type: 4,
       data: { flags: 64 },
@@ -307,27 +307,27 @@ describe("commands and interactions", () => {
         },
       ],
     });
-    const router = new InteractionRouter(noNetwork()).command(
+    const router = createTestApp(noNetwork()).register(
       createCommand({ name: "modal", description: "Modal" }).handler(
         async ({ ctx }) => {
           await ctx.showModal(data);
         },
       ),
     );
-    const dispatch = router.dispatch(slash("modal"));
+    const dispatch = router.router.dispatch(slash("modal"));
     expect(await dispatch.response).toEqual({ type: 9, data });
     await dispatch.completion;
   });
 
   test("routes context menus separately from slash commands with the same name", async () => {
-    const router = new InteractionRouter(noNetwork()).command(
+    const router = createTestApp(noNetwork()).register(
       createCommand({ name: "inspect", description: "Inspect" }).handler(
         async ({ ctx }) => {
           await ctx.reply("slash");
         },
       ),
     );
-    router.command(
+    router.register(
       createCommand({
         name: "inspect",
         type: ApplicationCommandType.User,
@@ -338,7 +338,7 @@ describe("commands and interactions", () => {
         );
       }),
     );
-    const menu = router.dispatch({
+    const menu = router.router.dispatch({
       ...base,
       type: InteractionType.ApplicationCommand,
       data: {
@@ -351,7 +351,7 @@ describe("commands and interactions", () => {
     });
     expect(await menu.response).toEqual({ type: 4, data: { content: "test" } });
     await menu.completion;
-    const command = router.dispatch(slash("inspect"));
+    const command = router.router.dispatch(slash("inspect"));
     expect(await command.response).toMatchObject({
       data: { content: "slash" },
     });
@@ -359,7 +359,7 @@ describe("commands and interactions", () => {
   });
 
   test("preserves validators regardless of options/validator builder order", async () => {
-    const router = new InteractionRouter(noNetwork()).command(
+    const router = createTestApp(noNetwork()).register(
       createCommand({ name: "count", description: "Count" })
         .validator(countSchema)
         .options([
@@ -369,7 +369,7 @@ describe("commands and interactions", () => {
           await ctx.reply(String(input.count + 1));
         }),
     );
-    const dispatch = router.dispatch(
+    const dispatch = router.router.dispatch(
       slash("count", [{ type: 3, name: "count", value: "41" }]),
     );
     expect(await dispatch.response).toMatchObject({ data: { content: "42" } });
@@ -377,7 +377,7 @@ describe("commands and interactions", () => {
   });
 
   test("supports subcommands without option arrays", async () => {
-    const router = new InteractionRouter(noNetwork()).command(
+    const router = createTestApp(noNetwork()).register(
       createCommand({ name: "admin", description: "Admin" })
         .options([{ type: 1, name: "status", description: "Status" }])
         .handler(async ({ ctx, input }) => {
@@ -385,7 +385,7 @@ describe("commands and interactions", () => {
           await ctx.reply("ok");
         }),
     );
-    const dispatch = router.dispatch(
+    const dispatch = router.router.dispatch(
       slash("admin", [{ type: 1, name: "status" }]),
     );
     expect(await dispatch.response).toMatchObject({ data: { content: "ok" } });
@@ -429,25 +429,24 @@ describe("commands and interactions", () => {
         return new Response(null, { status: 204 });
       },
     });
-    const router = new InteractionRouter(rest).command(
+    const router = createTestApp(rest).register(
       createCommand({ name: "ping", description: "Ping" }).handler(
         async ({ ctx }) => {
           await ctx.reply("Pong!");
         },
       ),
     );
-    await router.handle(slash());
+    await router.router.handle(slash());
     expect(requests).toEqual([{ type: 4, data: { content: "Pong!" } }]);
   });
 });
 
 describe("tasks and client", () => {
   test("loads command modules deterministically and deduplicates default/named exports", async () => {
-    const client = new Client({
-      fetch: async () => {
-        throw new Error("network");
-      },
-    });
+    const client = createClient({ features: [
+      restFeature({ fetch: async () => { throw new Error("network"); } }),
+      interactionsFeature(), commandsFeature(), commandLoadingFeature(),
+    ] });
     const directory = fileURLToPath(
       new URL("./command-fixtures", import.meta.url),
     );
@@ -470,12 +469,10 @@ describe("tasks and client", () => {
         count += input.count;
         expect(ctx.rest).toBeDefined();
       });
-    const client = new Client({
-      tasks: { count: task },
-      fetch: async () => {
-        throw new Error("network");
-      },
-    });
+    const client = createClient({ features: [
+      restFeature({ fetch: async () => { throw new Error("network"); } }),
+      tasksFeature({ tasks: { count: task } }),
+    ] });
     expect(task.expression).toBe("*/5 * * * *");
     expect(task.timezone).toBe("America/Toronto");
     await client.runTask("count", { count: "7" });
@@ -488,12 +485,8 @@ describe("tasks and client", () => {
 
   test("syncs global/guild command definitions and resolves application ID when absent", async () => {
     const requests: string[] = [];
-    const client = new Client({
-      token: "test",
-      commands: [
-        createCommand({ name: "ping", description: "Ping" }).handler(() => {}),
-      ],
-      fetch: async (request) => {
+    const client = createClient({ features: [
+      restFeature({ token: "test", fetch: async (request) => {
         requests.push(request.url);
         if (request.method === "GET")
           return Response.json({ id: base.application_id });
@@ -501,8 +494,11 @@ describe("tasks and client", () => {
           { name: "ping", description: "Ping", type: 1, options: [] },
         ]);
         return Response.json([]);
-      },
-    });
+      } }),
+      interactionsFeature(),
+      commandsFeature({ commands: [createCommand({ name: "ping", description: "Ping" }).handler(() => {})] }),
+      commandSyncFeature(),
+    ] });
     await client.syncCommands();
     await client.syncCommands({ guildId: channel.id });
     expect(requests).toEqual([

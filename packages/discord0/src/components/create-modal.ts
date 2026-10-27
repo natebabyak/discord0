@@ -1,4 +1,4 @@
-import type { components } from "../schema";
+import type { components } from "../generated/discord-api";
 
 export type ModalData =
   components["schemas"]["ModalInteractionCallbackRequestData"];

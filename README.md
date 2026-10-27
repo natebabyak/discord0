@@ -11,6 +11,32 @@ bun run typecheck
 bun test
 ```
 
+## Source organization
+
+The package source is grouped by responsibility. Factories, builders, context
+classes, errors, and parsers live in separate files; `src/index.ts` defines the
+public exports.
+
+```text
+packages/discord0/src/
+├── client/                 # Client lifecycle and configuration
+├── commands/               # Builders, input parsing, discovery, and sync
+├── components/             # Component payload factories
+├── gateway/                # Sessions, connections, heartbeats, and decoding
+├── generated/              # Discord OpenAPI declarations
+├── http/                   # Request handling, signatures, parsing, and serving
+├── interactions/           # Routing and handler execution
+│   └── contexts/           # One context class per interaction type
+├── rest/                   # Typed REST client and transport
+│   └── rate-limits/        # Request scheduling and retry timing
+├── tasks/                  # Task builder, factory, and registry
+├── utils/                  # Shared cancellation and timing helpers
+├── validation/             # Standard Schema validation and errors
+└── index.ts
+```
+
+## Running the HTTP example
+
 Set environment variables in `.env` to run the [HTTP example](examples/http.ts):
 
 ```dotenv

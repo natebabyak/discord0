@@ -6,12 +6,3 @@ export class ValidationError extends Error {
     this.name = "ValidationError";
   }
 }
-
-export async function validate<Output>(
-  schema: StandardSchemaV1<unknown, Output>,
-  input: unknown,
-): Promise<Output> {
-  const result = await schema["~standard"].validate(input);
-  if (result.issues) throw new ValidationError(result.issues);
-  return result.value;
-}

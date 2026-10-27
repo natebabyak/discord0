@@ -11,4 +11,4 @@ bun run typecheck
 bun test
 ```
 
-`bun run schema` regenerates `src/schema.d.ts` from Discord's OpenAPI specification.
+`bun run schema` regenerates `src/generated/discord-api.d.ts` from Discord's OpenAPI specification.

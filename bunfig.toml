@@ -1,6 +1,6 @@
 [lint]
-ignorePatterns = ["packages/discord0/src/schema.d.ts"]
+ignorePatterns = ["packages/discord0/src/generated/**"]
 
 [fmt]
 sortImports = true
-ignorePatterns = ["packages/discord0/src/schema.d.ts"]
+ignorePatterns = ["packages/discord0/src/generated/**"]

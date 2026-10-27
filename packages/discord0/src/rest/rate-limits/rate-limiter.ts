@@ -1,62 +1,11 @@
-export interface RateLimitOptions {
-  /** Number of retries after 429 responses. Other errors are never replayed. */
-  maxRetries?: number;
-  /** Margin added to Discord's reset times (milliseconds). */
-  offsetMs?: number;
-}
+import { abortable } from "../../utils/abortable";
+import { sleep } from "../../utils/sleep";
+import { getRoute } from "./get-route";
+import { retryAfter, seconds } from "./parse-retry-after";
+import type { RateLimitOptions } from "./types";
 
 interface Bucket {
   resetAt: number;
-}
-
-function seconds(value: string | null): number | undefined {
-  if (value === null || value.trim() === "") return undefined;
-  const number = Number(value);
-  return Number.isFinite(number) && number >= 0 ? number * 1000 : undefined;
-}
-
-function retryAfter(value: string | null): number | undefined {
-  const numeric = seconds(value);
-  if (numeric !== undefined) return numeric;
-  if (!value) return undefined;
-  const date = Date.parse(value);
-  return Number.isFinite(date) ? Math.max(0, date - Date.now()) : undefined;
-}
-
-async function sleep(ms: number, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted();
-  await new Promise<void>((resolve, reject) => {
-    const abort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(
-      () => {
-        signal.removeEventListener("abort", abort);
-        resolve();
-      },
-      Math.min(ms, 2_147_483_647),
-    );
-    signal.addEventListener("abort", abort, { once: true });
-  });
-}
-
-function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const abort = () => reject(signal.reason);
-    promise.then(
-      (value) => {
-        signal.removeEventListener("abort", abort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener("abort", abort);
-        reject(error);
-      },
-    );
-    if (signal.aborted) abort();
-    else signal.addEventListener("abort", abort, { once: true });
-  });
 }
 
 /** Per-client queues; bucket hashes are scoped to Discord's major resource IDs. */
@@ -110,19 +59,7 @@ export class RateLimiter {
       }
       this.#lastSweepAt = now;
     }
-    const path = new URL(request.url).pathname.replace(/^\/api\/v\d+/, "");
-    const parts = path.split("/");
-    const major =
-      parts[1] === "channels" || parts[1] === "guilds"
-        ? `${parts[1]}/${parts[2]}`
-        : parts[1] === "webhooks" || parts[1] === "interactions"
-          ? `${parts[1]}/${parts[2]}/${parts[3] ?? ""}`
-          : "none";
-    const normalized = path
-      .replace(/^(\/webhooks\/)[^/]+\/[^/]+/, "$1:id/:token")
-      .replace(/^(\/interactions\/)[^/]+\/[^/]+/, "$1:id/:token")
-      .replace(/\d{16,22}/g, ":id");
-    const route = `${request.method}:${normalized}`;
+    const { route, major } = getRoute(request);
     const routeKey = `${route}:${major}`;
     const bucketKey = () => `${this.#routes.get(route) ?? route}:${major}`;
 

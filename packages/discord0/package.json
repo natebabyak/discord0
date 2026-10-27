@@ -4,14 +4,19 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./schema": "./src/schema.d.ts"
+    "./schema": "./src/generated/discord-api.d.ts",
+    "./core": "./src/client/index.ts",
+    "./features/*": "./src/features/*-feature.ts",
+    "./commands": "./src/commands/create-command.ts",
+    "./tasks": "./src/tasks/create-task.ts"
   },
   "type": "module",
+  "sideEffects": false,
   "private": true,
   "scripts": {
     "typecheck": "bun check",
     "test": "bun test",
-    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/schema.d.ts"
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"

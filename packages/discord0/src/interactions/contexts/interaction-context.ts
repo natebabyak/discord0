@@ -1,0 +1,195 @@
+import { InteractionResponseType, MessageFlags } from "discord-api-types/v10";
+
+import type { DiscordREST } from "../../rest/types";
+import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
+import type {
+  EditMessageData,
+  InteractionResponse,
+  MessageData,
+  MessageInteraction,
+  Respond,
+  ResponseState,
+} from "../types";
+
+function message(data: string | MessageData): MessageData {
+  return typeof data === "string" ? { content: data } : data;
+}
+
+export class InteractionContext<
+  I extends MessageInteraction = MessageInteraction,
+> {
+  #state: ResponseState = "pending";
+  #acknowledgement: Promise<void> | undefined;
+  #ephemeral = false;
+
+  constructor(
+    readonly interaction: I,
+    readonly rest: DiscordREST,
+    private readonly respond: Respond,
+  ) {}
+
+  get acknowledged(): boolean {
+    return this.#state !== "pending";
+  }
+  get deferred(): boolean {
+    return this.#state === "deferred";
+  }
+  get user() {
+    return this.interaction.member?.user ?? this.interaction.user;
+  }
+  get applicationId(): string {
+    return this.interaction.application_id;
+  }
+
+  protected async acknowledge(
+    response: InteractionResponse,
+    state: ResponseState,
+  ): Promise<void> {
+    if (this.#state !== "pending") throw new InteractionAlreadyRepliedError();
+    this.#state = "sending";
+    this.#acknowledgement = Promise.resolve().then(() =>
+      this.respond(response),
+    );
+    try {
+      await this.#acknowledgement;
+      this.#state = state;
+    } catch (error) {
+      this.#state = "pending";
+      throw error;
+    }
+  }
+
+  async reply(data: string | MessageData): Promise<void> {
+    const body = message(data);
+    // An automatic defer may still be completing via the REST callback transport.
+    if (this.#state === "sending") await this.#acknowledgement;
+    if (this.#state === "deferred") {
+      if (
+        body.flags !== undefined &&
+        body.flags !== null &&
+        Boolean(body.flags & MessageFlags.Ephemeral) &&
+        !this.#ephemeral
+      ) {
+        throw new Error(
+          "The ephemeral status of a deferred reply cannot be changed",
+        );
+      }
+      this.#state = "replied";
+      try {
+        const { flags, ...edit } = body;
+        const editableFlags = (flags ?? 0) & ~MessageFlags.Ephemeral;
+        await this.editReply({
+          ...edit,
+          ...(editableFlags ? { flags: editableFlags } : {}),
+        });
+      } catch (error) {
+        this.#state = "deferred";
+        throw error;
+      }
+      return;
+    }
+    await this.acknowledge(
+      { type: InteractionResponseType.ChannelMessageWithSource, data: body },
+      "replied",
+    );
+  }
+
+  replyEphemeral(data: string | MessageData): Promise<void> {
+    const body = message(data);
+    return this.reply({
+      ...body,
+      flags: (body.flags ?? 0) | MessageFlags.Ephemeral,
+    });
+  }
+
+  async defer(ephemeral = false): Promise<void> {
+    if (this.acknowledged) throw new InteractionAlreadyRepliedError();
+    this.#ephemeral = ephemeral;
+    await this.acknowledge(
+      {
+        type: InteractionResponseType.DeferredChannelMessageWithSource,
+        data: ephemeral ? { flags: MessageFlags.Ephemeral } : {},
+      },
+      "deferred",
+    );
+  }
+
+  async editReply(data: string | EditMessageData) {
+    await this.#requireResponse();
+    const result = await this.rest.PATCH(
+      "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
+      {
+        params: {
+          path: {
+            webhook_id: this.applicationId,
+            webhook_token: this.interaction.token,
+          },
+        },
+        body: typeof data === "string" ? { content: data } : data,
+      },
+    );
+    return result.data;
+  }
+
+  async getReply() {
+    await this.#requireResponse();
+    const result = await this.rest.GET(
+      "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
+      {
+        params: {
+          path: {
+            webhook_id: this.applicationId,
+            webhook_token: this.interaction.token,
+          },
+        },
+      },
+    );
+    return result.data;
+  }
+
+  async deleteReply(): Promise<void> {
+    await this.#requireResponse();
+    await this.rest.DELETE(
+      "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
+      {
+        params: {
+          path: {
+            webhook_id: this.applicationId,
+            webhook_token: this.interaction.token,
+          },
+        },
+      },
+    );
+  }
+
+  async followUp(data: string | MessageData) {
+    await this.#requireResponse();
+    const result = await this.rest.POST(
+      "/webhooks/{webhook_id}/{webhook_token}",
+      {
+        params: {
+          path: {
+            webhook_id: this.applicationId,
+            webhook_token: this.interaction.token,
+          },
+          query: { wait: true },
+        },
+        body: message(data),
+      },
+    );
+    return result.data;
+  }
+
+  /** Finish an error response without attempting a second acknowledgement. */
+  async replyError(content: string): Promise<void> {
+    if (this.#state === "sending") await this.#acknowledgement;
+    if (this.#state === "pending") await this.replyEphemeral(content);
+    else if (this.#state === "deferred") await this.editReply(content);
+  }
+
+  async #requireResponse(): Promise<void> {
+    if (this.#state === "sending") await this.#acknowledgement;
+    if (this.#state === "pending" || this.#state === "modal")
+      throw new Error("Acknowledge this interaction with a message first");
+  }
+}
