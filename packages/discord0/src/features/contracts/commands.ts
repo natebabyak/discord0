@@ -5,5 +5,9 @@ export interface CommandsFeatureAPI {
   readonly commands: readonly CommandDefinition[];
   register(command: CommandDefinition): this;
 }
-export interface CommandsFeatureOptions { commands?: Iterable<CommandDefinition> }
-export const commandsContract = featureContract<"commands", CommandsFeatureAPI>("commands");
+export interface CommandsFeatureOptions {
+  commands?: Iterable<CommandDefinition>;
+}
+export const commandsContract = featureContract<"commands", CommandsFeatureAPI>(
+  "commands",
+);

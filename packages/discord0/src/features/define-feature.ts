@@ -1,6 +1,8 @@
 import type { Feature, FeatureContext, FeatureContract } from "./types";
 
-export function featureContract<Name extends string, API extends object>(name: Name): FeatureContract<Name, API> {
+export function featureContract<Name extends string, API extends object>(
+  name: Name,
+): FeatureContract<Name, API> {
   return { name };
 }
 
@@ -18,5 +20,10 @@ export function defineFeature<
   conflicts?: Conflicts;
   create(context: FeatureContext<Required, Optional>): API;
 }): Feature<Name, API, Required, Optional, Conflicts> {
-  return { ...definition, requires: definition.requires ?? [], optional: definition.optional ?? [], conflicts: definition.conflicts ?? [] } as Feature<Name, API, Required, Optional, Conflicts>;
+  return {
+    ...definition,
+    requires: definition.requires ?? [],
+    optional: definition.optional ?? [],
+    conflicts: definition.conflicts ?? [],
+  } as Feature<Name, API, Required, Optional, Conflicts>;
 }

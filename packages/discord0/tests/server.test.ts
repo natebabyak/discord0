@@ -1,13 +1,18 @@
-import { createTestApp } from "./create-test-app";
 import { beforeAll, describe, expect, test } from "bun:test";
 
 import { InteractionType } from "discord-api-types/v10";
 
 import {
+  commandsFeature,
+  createClient,
   createCommand,
   createInteractionHandler,
   createREST,
+  httpFeature,
+  interactionsFeature,
+  restFeature,
 } from "../src";
+import { createTestApp } from "./create-test-app";
 import { base, deferred, slash } from "./fixtures";
 
 let keys: CryptoKeyPair;
@@ -56,6 +61,36 @@ function router() {
 }
 
 describe("signed HTTP interactions", () => {
+  test("selected HTTP and command features compose a signed fetch endpoint", async () => {
+    const app = createClient({
+      features: [
+        httpFeature({ publicKey }),
+        commandsFeature({
+          commands: [
+            createCommand({ name: "ping", description: "Ping" }).handler(
+              async ({ ctx }) => {
+                await ctx.reply("feature response");
+              },
+            ),
+          ],
+        }),
+        interactionsFeature(),
+        restFeature({
+          fetch: async () => {
+            throw new Error("Unexpected network call");
+          },
+        }),
+      ],
+    });
+    const response = await app.fetch(await signed(slash()));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      type: 4,
+      data: { content: "feature response" },
+    });
+    expect(app).not.toHaveProperty("startServer");
+    await app.shutdown();
+  });
   test("returns an inline pong and an inline command response", async () => {
     const instance = router().register(
       createCommand({ name: "ping", description: "Ping" }).handler(

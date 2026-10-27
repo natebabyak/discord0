@@ -27,7 +27,12 @@ export function createDiscordTransport(options: BaseRESTOptions) {
     );
     const response = options.scheduler
       ? await options.scheduler.request(request, transport, !tokenRoute)
-      : await transport(new Request(request, { body: request.clone().body, redirect: "error" }));
+      : await transport(
+          new Request(request, {
+            body: request.clone().body,
+            redirect: "error",
+          }),
+        );
     if (!response.ok) {
       let body: unknown;
       try {

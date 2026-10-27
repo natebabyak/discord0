@@ -10,8 +10,14 @@ import type { DiscordREST } from "../src/rest/types";
 
 /** Integration tests explicitly select the handler features they exercise. */
 export function createTestApp(rest: DiscordREST, options: RouterOptions = {}) {
-  return createClient({ features: [
-    defineFeature({ name: "rest", create: () => ({ rest }) }),
-    interactionsFeature(options), commandsFeature(), componentsFeature(), modalsFeature(), autocompleteFeature(),
-  ] });
+  return createClient({
+    features: [
+      defineFeature({ name: "rest", create: () => ({ rest }) }),
+      interactionsFeature(options),
+      commandsFeature(),
+      componentsFeature(),
+      modalsFeature(),
+      autocompleteFeature(),
+    ],
+  });
 }

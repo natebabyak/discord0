@@ -1,3 +1,6 @@
 export class FeatureError extends Error {
-  constructor(message: string) { super(message); this.name = "FeatureError"; }
+  constructor(message: string) {
+    super(message);
+    this.name = "FeatureError";
+  }
 }

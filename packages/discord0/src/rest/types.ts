@@ -9,8 +9,13 @@ export interface BaseRESTOptions {
 }
 
 export interface RequestScheduler {
-  request(request: Request, transport: (request: Request) => Promise<Response>, global: boolean): Promise<Response>;
+  request(
+    request: Request,
+    transport: (request: Request) => Promise<Response>,
+    global: boolean,
+  ): Promise<Response>;
 }
-export interface RESTOptions extends Omit<BaseRESTOptions, "scheduler">, RateLimitOptions {}
+export interface RESTOptions
+  extends Omit<BaseRESTOptions, "scheduler">, RateLimitOptions {}
 
 export type DiscordREST = ReturnType<typeof createBaseREST>;

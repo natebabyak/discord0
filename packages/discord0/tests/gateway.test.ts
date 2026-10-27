@@ -1,16 +1,21 @@
-import { createTestApp } from "./create-test-app";
 import { expect, test } from "bun:test";
 
 import type { GatewaySendPayload } from "discord-api-types/v10";
 
 import {
+  commandsFeature,
+  createClient,
   createCommand,
   createREST,
+  defineFeature,
   Gateway,
   GatewayDispatchEvents,
+  gatewayFeature,
   GatewayOpcodes,
   type GatewaySocket,
+  interactionsFeature,
 } from "../src";
+import { createTestApp } from "./create-test-app";
 import { deferred, slash } from "./fixtures";
 
 class Socket implements GatewaySocket {
@@ -101,29 +106,38 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
       session_start_limit: { remaining: 10, reset_after: 1000 },
     });
   });
-  const router = createTestApp(api).register(
-    createCommand({ name: "ping", description: "Ping" }).handler(
-      async ({ ctx }) => {
-        await ctx.reply("Pong!");
-      },
-    ),
-  );
-  const gateway = new Gateway(api, router.router, "secret", {
-    onDispatch: (packet) => {
-      if (packet.t === GatewayDispatchEvents.Resumed) resumed.resolve();
-    },
-    createWebSocket: (url) => {
-      urls.push(url);
-      const socket = new Socket();
-      sockets.push(socket);
-      queueMicrotask(() =>
-        socket.receive({ op: 10, d: { heartbeat_interval: 1000 } }),
-      );
-      return socket;
-    },
+  const app = createClient({
+    features: [
+      defineFeature({ name: "rest", create: () => ({ rest: api }) }),
+      interactionsFeature(),
+      commandsFeature({
+        commands: [
+          createCommand({ name: "ping", description: "Ping" }).handler(
+            async ({ ctx }) => {
+              await ctx.reply("Pong!");
+            },
+          ),
+        ],
+      }),
+      gatewayFeature({
+        token: "secret",
+        onDispatch: (packet) => {
+          if (packet.t === GatewayDispatchEvents.Resumed) resumed.resolve();
+        },
+        createWebSocket: (url) => {
+          urls.push(url);
+          const socket = new Socket();
+          sockets.push(socket);
+          queueMicrotask(() =>
+            socket.receive({ op: 10, d: { heartbeat_interval: 1000 } }),
+          );
+          return socket;
+        },
+      }),
+    ],
   });
   try {
-    await gateway.connect();
+    await app.startGateway();
     expect(sockets[0]?.sent[0]).toMatchObject({
       op: 2,
       d: { token: "secret", intents: 0, properties: { browser: "discord0" } },
@@ -141,7 +155,7 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
       d: { token: "secret", session_id: "session", seq: 44 },
     });
   } finally {
-    await gateway.stop();
+    await app.shutdown();
   }
   expect(sockets.every((socket) => socket.readyState === 3)).toBe(true);
 });
