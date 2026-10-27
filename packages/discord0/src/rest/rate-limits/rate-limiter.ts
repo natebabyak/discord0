@@ -11,6 +11,7 @@ export class RateLimiter {
   readonly #queues = new Map<string, Promise<void>>();
   readonly #routes = new Map<string, string>();
   readonly #buckets = new Map<string, number>();
+  readonly #globalRequests: number[] = [];
   #globalResetAt = 0;
   #lastSweepAt = 0;
 
@@ -65,15 +66,26 @@ export class RateLimiter {
           const response = await this.#exclusive(`bucket:${key}`, async () => {
             if (key !== bucketKey()) return undefined;
             for (;;) {
+              const now = Date.now();
+              while (
+                this.#globalRequests.length &&
+                this.#globalRequests[0]! <= now - 1000
+              )
+                this.#globalRequests.shift();
               const until = Math.max(
                 this.#buckets.get(key) ?? 0,
                 global ? this.#globalResetAt : 0,
+                // Discord's default bot-wide limit is 50 requests per second.
+                global && this.#globalRequests.length >= 50
+                  ? this.#globalRequests[0]! + 1000 + this.#offset
+                  : 0,
               );
               const delay = until - Date.now();
               if (delay <= 0) break;
               await sleep(delay, request.signal);
             }
             request.signal.throwIfAborted();
+            if (global) this.#globalRequests.push(Date.now());
             const result = await transport(
               new Request(request, {
                 body: request.clone().body,

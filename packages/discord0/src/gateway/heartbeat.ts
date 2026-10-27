@@ -6,6 +6,7 @@ import { GatewayError } from "./gateway-error";
 export class GatewayHeartbeat {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #acknowledged = true;
+  #stopped = true;
 
   constructor(
     private readonly send: (payload: GatewaySendPayload) => void,
@@ -16,13 +17,14 @@ export class GatewayHeartbeat {
   start(interval: number): void {
     if (!Number.isFinite(interval) || interval <= 0)
       throw new GatewayError("Invalid heartbeat interval");
+    this.#stopped = false;
     const tick = () => {
       if (!this.#acknowledged) {
         this.onTimeout();
         return;
       }
       this.request();
-      this.#timer = setTimeout(tick, interval);
+      if (!this.#stopped) this.#timer = setTimeout(tick, interval);
     };
     this.#timer = setTimeout(tick, Math.random() * interval);
   }
@@ -36,6 +38,7 @@ export class GatewayHeartbeat {
     this.#acknowledged = true;
   }
   stop(): void {
+    this.#stopped = true;
     clearTimeout(this.#timer);
   }
 }

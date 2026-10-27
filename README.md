@@ -33,13 +33,10 @@ dependency instead.
 ## Select your features
 
 ```ts
-import { createClient, rateLimitsFeature, restFeature } from "discord0";
+import { createClient, restFeature } from "discord0";
 
 const app = createClient({
-  features: [
-    rateLimitsFeature(),
-    restFeature({ token: process.env.BOT_TOKEN }),
-  ],
+  features: [restFeature({ token: process.env.BOT_TOKEN })],
 });
 
 await app.rest.GET("/users/@me");
@@ -61,7 +58,6 @@ import {
   clientFeatures,
   createClient,
   createTask,
-  rateLimitsFeature,
   restFeature,
   tasksFeature,
 } from "discord0";
@@ -76,7 +72,6 @@ const digest = createTask({
 
 const features = clientFeatures({
   rest: restFeature(),
-  rateLimits: rateLimitsFeature(),
   jobs: tasksFeature({ tasks: { digest } }),
 });
 type App = Client<typeof features>;
@@ -102,8 +97,7 @@ selected. Nothing starts a socket, syncs commands, or schedules jobs automatical
 
 | Feature                         | Adds                                                 | Requires                     |
 | ------------------------------- | ---------------------------------------------------- | ---------------------------- |
-| `restFeature(options)`          | `rest` with typed Discord v10 routes                 | None                         |
-| `rateLimitsFeature(options)`    | `rateLimits`; REST uses it when selected             | None                         |
+| `restFeature(options)`          | Typed `rest` with mandatory rate limiting            | None                         |
 | `interactionsFeature(options)`  | `router.dispatch`, `router.handle`, `router.route`   | REST                         |
 | `commandsFeature({ commands })` | `register`, `commands`, slash/context menu routing   | REST, interactions           |
 | `commandLoadingFeature()`       | `loadCommands` for files, directories, and Bun globs | Commands                     |
@@ -113,7 +107,7 @@ selected. Nothing starts a socket, syncs commands, or schedules jobs automatical
 | `autocompleteFeature()`         | Autocomplete routing for command callbacks           | REST, interactions, commands |
 | `httpFeature(options)`          | Signed HTTP `fetch` handler                          | Interactions                 |
 | `serverFeature({ port })`       | `startServer()` for a Bun listener                   | HTTP                         |
-| `gatewayFeature(options)`       | `startGateway()` with heartbeat/reconnect/resume     | REST, interactions           |
+| `gatewayFeature(options)`       | `startGateway()` with automatic sharding and resume | REST, interactions           |
 | `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                   | REST                         |
 
 `httpFeature` and `gatewayFeature` are mutually exclusive. `shutdown()` stops the
@@ -131,7 +125,6 @@ import {
   createCommand,
   httpFeature,
   interactionsFeature,
-  rateLimitsFeature,
   restFeature,
   serverFeature,
 } from "discord0";
@@ -156,7 +149,6 @@ const choose = createCommand({ name: "choose", description: "Choose a move" })
 
 const app = createClient({
   features: [
-    rateLimitsFeature(),
     restFeature(),
     interactionsFeature(),
     commandsFeature({ commands: [choose] }),
@@ -230,14 +222,16 @@ bodies, and response types from the generated Discord OpenAPI schema. API failur
 throw `DiscordAPIError` with `status`, `code`, `message`, and `errors`. Empty 204
 responses return no data. Pass `signal` to cancel a request.
 
-Include `rateLimitsFeature({ maxRetries, offsetMs })` for queued requests, shared
-bucket coordination, major-resource isolation, global limits, and bounded HTTP
-429 retries. **`restFeature()` alone does not install rate limiting.** The standalone
-`createREST(options)` convenience API continues to include it by default.
+Rate limiting is built into every REST client, including `restFeature()` and
+`createREST()`. Requests use shared bucket queues, major-resource isolation,
+Discord's default global cap of 50 bot requests per second, and bounded HTTP 429
+retries. The limiter follows Discord's bucket and retry headers. Configure
+`maxRetries` and `offsetMs` through the REST options; no feature selection is needed.
 
-Limits are stored in memory per client; multiple workers using the same token need
-external coordination. Other failures propagate without replaying potentially
-non-idempotent operations. Bot credentials are omitted from interaction and webhook
+Limits are stored in memory per REST client and shared by all its Gateway shards.
+Multiple processes or clients using the same token need external coordination.
+Other failures propagate without replaying potentially non-idempotent operations.
+Bot credentials are omitted from interaction and webhook
 token routes. File uploads use a per-request `bodySerializer` returning `FormData`
 with `payload_json` and `files[n]` fields, including across rate limit retries.
 
@@ -252,13 +246,24 @@ input. Without a validator, only undefined input is accepted. Task errors propag
 to the invoking worker. Task-only clients need REST and tasks, with no interaction
 transport or command modules.
 
-Select `gatewayFeature({ token, intents, shard, onDispatch, onError })` with REST and
-interactions to use a persistent connection. Call `await app.startGateway()` and
-`await app.shutdown()` explicitly. It waits for READY, checks heartbeat ACKs,
-resumes sessions, reconnects, and stops on fatal close codes. Gateway and REST
-features each accept an explicit token or use `BOT_TOKEN`. Disable the application's
-Interactions Endpoint URL to receive interactions via the Gateway. Coordinate
-identify concurrency and token limits when running multiple shards/workers.
+Select `gatewayFeature({ token, intents, onDispatch, onError })` with REST and
+interactions to use the Gateway. Sharding is built in: `startGateway()` discovers
+Discord's recommended shard count and starts every shard with its `[id, count]`
+Identify payload. It resolves after all shards reach READY. Identify requests share
+the session-start budget and the five-second concurrency buckets returned by
+`/gateway/bot`. Exhausted budgets wait for reset and refresh before starting again.
+Each shard maintains its own heartbeat, sequence, resumable session, and reconnect
+loop. Outbound traffic is capped at 120 events per connection per minute; a shard
+reconnects if this cap would be exceeded. A fatal shard error stops every shard.
+Call `await app.shutdown()` to stop active shards and cancel queued starts.
+
+Gateway and REST each accept an explicit token or use `BOT_TOKEN`. Disable the
+application's Interactions Endpoint URL to receive interactions via the Gateway.
+Run one Gateway manager per bot token; coordination between processes is external.
+
+Remove previous `rateLimitsFeature()` selections and move their options into
+`restFeature({ maxRetries, offsetMs })`. The manual Gateway `shard` option is
+replaced by automatic discovery and management.
 
 Existing integrations can pass typed Gateway interactions to
 `app.router.handle(interaction)`. See Discord's [Gateway documentation](https://docs.discord.com/developers/events/gateway).
@@ -275,10 +280,10 @@ import { tasksFeature } from "discord0/features/tasks";
 import { createTask } from "discord0/tasks";
 ```
 
-The `features/*` entry points use kebab-case names, such as `rate-limits`,
-`command-loading`, and `command-sync`. Import the feature factories you select;
+The `features/*` entry points use kebab-case names, such as
+`command-loading` and `command-sync`. Import the feature factories you select;
 a central string/boolean registry would keep every implementation reachable.
-Bundle tests verify core-only, REST, rate limiting, HTTP commands, tasks, modal-only
+Bundle tests verify core-only, REST with rate limiting, HTTP commands, tasks, modal-only
 routing, and Gateway selections. In particular, HTTP does not pull in filesystem
 loading, Gateway, tasks, the Bun listener, or unselected handler implementations.
 This follows the [explicit feature model used by TanStack Table](https://tanstack.com/table/latest/docs/guide/features).

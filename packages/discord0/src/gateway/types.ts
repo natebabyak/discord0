@@ -17,7 +17,6 @@ export interface GatewaySocket {
 
 export interface GatewayOptions {
   intents?: number;
-  shard?: [id: number, count: number];
   onDispatch?: (payload: GatewayDispatchPayload) => void | Promise<void>;
   onError?: (error: unknown) => void;
   createWebSocket?: (url: string) => GatewaySocket;
@@ -26,7 +25,6 @@ export interface GatewayOptions {
 export interface GatewaySessionState {
   session: { id: string; url: string } | undefined;
   sequence: number | null;
-  nextIdentifyAt: number;
 }
 
 export interface GatewayCloseResult {

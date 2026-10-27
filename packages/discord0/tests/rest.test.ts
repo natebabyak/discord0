@@ -294,3 +294,33 @@ describe("Discord REST", () => {
     expect(calls).toBe(2);
   });
 });
+
+
+test("REST proactively limits bot requests globally while allowing interaction callbacks", async () => {
+  const times: number[] = [];
+  const firstBatch = deferred<void>();
+  const rest = createREST({
+    token: "secret", offsetMs: 0,
+    fetch: async (request) => {
+      if (request.url.endsWith("/callback")) return new Response(null, { status: 204 });
+      times.push(Date.now());
+      if (times.length === 50) firstBatch.resolve();
+      return Response.json({ id: "ok" });
+    },
+  });
+  const requests = Array.from({ length: 51 }, (_, i) =>
+    rest.GET("/channels/{channel_id}", {
+      params: { path: { channel_id: String(100000000000000000n + BigInt(i)) } },
+    }),
+  );
+  await firstBatch.promise;
+  expect(times).toHaveLength(50);
+  await rest.POST("/interactions/{interaction_id}/{interaction_token}/callback", {
+    params: { path: { interaction_id: channel, interaction_token: "token" } },
+    body: { type: 4, data: { content: "hello" } },
+  });
+  expect(times).toHaveLength(50);
+  await Promise.all(requests);
+  expect(times).toHaveLength(51);
+  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(1000);
+});

@@ -12,7 +12,6 @@ export * from "./features/gateway-feature";
 export * from "./features/http-feature";
 export * from "./features/interactions-feature";
 export * from "./features/modals-feature";
-export * from "./features/rate-limits-feature";
 export * from "./features/rest-feature";
 export * from "./features/server-feature";
 export * from "./features/tasks-feature";

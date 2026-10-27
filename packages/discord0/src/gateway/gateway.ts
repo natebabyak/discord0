@@ -1,4 +1,5 @@
 import {
+  type APIGatewayBotInfo,
   GatewayDispatchEvents,
   type GatewayDispatchPayload,
 } from "discord-api-types/v10";
@@ -9,21 +10,18 @@ import type { DiscordREST } from "../rest/types";
 import { sleep } from "../utils/sleep";
 import { GatewayConnection } from "./connection";
 import { GatewayError } from "./gateway-error";
+import { GatewayIdentifyQueue } from "./identify-queue";
 import type {
   GatewayCloseResult,
   GatewayOptions,
   GatewaySessionState,
 } from "./types";
 
-/** One Gateway connection, with heartbeat ACKs, reconnects, and resumable sessions. */
+/** Automatically manages Discord's recommended shards and their session limits. */
 export class Gateway {
   readonly #controller = new AbortController();
-  #connection: GatewayConnection | undefined;
-  readonly #state: GatewaySessionState = {
-    session: undefined,
-    sequence: null,
-    nextIdentifyAt: 0,
-  };
+  readonly #connections = new Set<GatewayConnection>();
+  #shards: Promise<void>[] = [];
   #ready: PromiseWithResolvers<void> | undefined;
   #loop: Promise<void> | undefined;
 
@@ -39,14 +37,6 @@ export class Gateway {
       (options.intents ?? 0) < 0
     )
       throw new RangeError("Invalid Gateway intents");
-    if (
-      options.shard &&
-      (!options.shard.every(Number.isSafeInteger) ||
-        options.shard[0] < 0 ||
-        options.shard[1] < 1 ||
-        options.shard[0] >= options.shard[1])
-    )
-      throw new RangeError("Invalid Gateway shard");
   }
 
   connect(): Promise<void> {
@@ -54,11 +44,14 @@ export class Gateway {
       return Promise.reject(new GatewayError("This Gateway has been stopped"));
     if (this.#ready) return this.#ready.promise;
     this.#ready = Promise.withResolvers<void>();
-    this.#loop = this.#run().catch((error: unknown) => {
+    this.#loop = this.#run().catch(async (error: unknown) => {
       if (!this.#controller.signal.aborted) {
         this.#ready?.reject(error);
         this.#report(error);
+        this.#controller.abort(error);
       }
+      this.#close();
+      await Promise.allSettled(this.#shards);
     });
     return this.#ready.promise;
   }
@@ -66,77 +59,125 @@ export class Gateway {
   async stop(): Promise<void> {
     this.#controller.abort(new GatewayError("Gateway stopped"));
     this.#ready?.reject(this.#controller.signal.reason);
-    this.#connection?.close(1000, "Shutdown");
+    this.#close();
     await this.#loop;
   }
 
-  async #run(): Promise<void> {
+  #close(): void {
+    for (const connection of this.#connections) connection.close(1000, "Shutdown");
+  }
+
+  async #info(): Promise<APIGatewayBotInfo> {
     const signal = this.#controller.signal;
     let attempt = 0;
-    while (!signal.aborted) {
-      let url = this.#state.session?.url;
-      if (!url) {
-        const result = await this.rest
-          .GET("/gateway/bot", { signal })
-          .catch(async (error: unknown) => {
-            if (
-              signal.aborted ||
-              (error instanceof DiscordAPIError &&
-                (error.status === 401 || error.status === 403))
-            )
-              throw error;
-            this.#report(error);
-            await sleep(
-              Math.min(30_000, 1000 * 2 ** Math.min(attempt++, 5)),
-              signal,
-            );
-            return undefined;
-          });
-        if (!result) continue;
-        if (!result.data)
-          throw new GatewayError("Discord did not return a Gateway URL");
-        if (result.data.session_start_limit.remaining <= 0) {
-          await sleep(
-            Math.max(1000, result.data.session_start_limit.reset_after),
-            signal,
-          );
-          continue;
-        }
-        url = result.data.url;
-        await sleep(
-          Math.max(0, this.#state.nextIdentifyAt - Date.now()),
-          signal,
-        );
-      }
+    for (;;) {
       signal.throwIfAborted();
-      const connection = new GatewayConnection(
-        this.#state,
-        this.token,
-        this.options,
-        signal,
-        () => {
-          this.#ready?.resolve();
+      const result = await this.rest.GET("/gateway/bot", { signal }).catch(
+        async (error: unknown) => {
+          if (
+            signal.aborted ||
+            (error instanceof DiscordAPIError &&
+              (error.status === 401 || error.status === 403))
+          )
+            throw error;
+          this.#report(error);
+          await sleep(Math.min(30_000, 1000 * 2 ** Math.min(attempt++, 5)), signal);
+          return undefined;
         },
-        (packet) => this.#dispatch(packet),
-        (error) => this.#report(error),
       );
-      this.#connection = connection;
+      if (!result) continue;
+      const info = result.data;
+      const limits = info?.session_start_limit;
+      if (
+        !info ||
+        typeof info.url !== "string" ||
+        !Number.isSafeInteger(info.shards) ||
+        info.shards < 1 ||
+        !limits ||
+        !Number.isSafeInteger(limits.total) ||
+        limits.total < 1 ||
+        !Number.isSafeInteger(limits.remaining) ||
+        limits.remaining < 0 ||
+        limits.remaining > limits.total ||
+        !Number.isFinite(limits.reset_after) ||
+        limits.reset_after < 0 ||
+        !Number.isSafeInteger(limits.max_concurrency) ||
+        limits.max_concurrency < 1
+      )
+        throw new GatewayError(
+          "Discord returned invalid Gateway shard or session limits",
+        );
+      if (new URL(info.url).protocol !== "wss:")
+        throw new GatewayError("Discord Gateway URLs must use wss");
+      return info;
+    }
+  }
+
+  async #run(): Promise<void> {
+    const info = await this.#info();
+    this.#controller.signal.throwIfAborted();
+    const identifies = new GatewayIdentifyQueue(
+      info.session_start_limit,
+      async () => (await this.#info()).session_start_limit,
+      this.#controller.signal,
+    );
+    const ready = new Set<number>();
+    this.#shards = Array.from({ length: info.shards }, (_, id) =>
+      this.#runShard([id, info.shards], info.url, identifies, () => {
+        ready.add(id);
+        if (ready.size === info.shards) this.#ready?.resolve();
+      }),
+    );
+    await Promise.all(this.#shards);
+  }
+
+  async #runShard(
+    shard: [id: number, count: number],
+    address: string,
+    identifies: GatewayIdentifyQueue,
+    onReady: () => void,
+  ): Promise<void> {
+    const signal = this.#controller.signal;
+    const state: GatewaySessionState = { session: undefined, sequence: null };
+    let attempt = 0;
+    while (!signal.aborted) {
+      let connection: GatewayConnection | undefined;
+      let closed: Promise<GatewayCloseResult> | undefined;
+      const open = async () => {
+        signal.throwIfAborted();
+        const identified = Promise.withResolvers<void>();
+        connection = new GatewayConnection(
+          state,
+          this.token,
+          this.options,
+          signal,
+          onReady,
+          (packet) => this.#dispatch(packet),
+          (error) => this.#report(error),
+          shard,
+          () => identified.resolve(),
+        );
+        this.#connections.add(connection);
+        closed = connection.open(state.session?.url ?? address);
+        await Promise.race([closed, identified.promise]);
+      };
       let result: GatewayCloseResult;
       try {
-        result = await connection.open(url);
+        if (state.session && state.sequence !== null) await open();
+        else await identifies.run(shard[0], open);
+        result = await closed!;
       } finally {
-        if (this.#connection === connection) this.#connection = undefined;
+        if (connection) this.#connections.delete(connection);
       }
       if (signal.aborted) break;
-      if ([4004, 4010, 4011, 4012, 4013, 4014].includes(result.code)) {
+      if ([4004, 4010, 4011, 4012, 4013, 4014].includes(result.code))
         throw new GatewayError(
-          `Discord closed the Gateway (${result.code}): ${result.reason}`,
+          `Discord closed shard ${shard[0]} (${result.code}): ${result.reason}`,
           result.code,
         );
-      }
       if ([1000, 1001, 4007, 4009].includes(result.code)) {
-        this.#state.session = undefined;
-        this.#state.sequence = null;
+        state.session = undefined;
+        state.sequence = null;
       }
       attempt = result.ready ? 0 : attempt + 1;
       await sleep(
@@ -147,6 +188,7 @@ export class Gateway {
       );
     }
   }
+
   #dispatch(packet: GatewayDispatchPayload): void {
     if (packet.t === GatewayDispatchEvents.InteractionCreate) {
       void this.router

@@ -33,22 +33,18 @@ describe("optional feature bundles", () => {
     expect(code).toContain("Duplicate feature");
   });
 
-  test("rate limiting enters the REST bundle only when selected", async () => {
-    const bare = await bundle("rest");
-    const limited = await bundle("rate-limits");
-    expect(bare).toContain("Discord REST requests");
-    expect(bare).not.toContain("Invalid rate limit options");
-    expect(limited).toContain("Invalid rate limit options");
-    expect(limited.length).toBeGreaterThan(bare.length);
-    for (const code of [bare, limited])
-      for (const marker of [
-        "Gateway handshake",
-        "Unknown task",
-        "Invalid signature",
-        "node:fs",
-        "CommandInteractionContext",
-      ])
-        expect(code).not.toContain(marker);
+  test("REST always includes rate limiting", async () => {
+    const code = await bundle("rest");
+    expect(code).toContain("Discord REST requests");
+    expect(code).toContain("Invalid rate limit options");
+    for (const marker of [
+      "Gateway handshake",
+      "Unknown task",
+      "Invalid signature",
+      "node:fs",
+      "CommandInteractionContext",
+    ])
+      expect(code).not.toContain(marker);
   });
 
   test("HTTP commands omit filesystem loading, sync, Gateway, tasks, and other handlers", async () => {
@@ -62,7 +58,6 @@ describe("optional feature bundles", () => {
       "ComponentInteractionContext",
       "ModalInteractionContext",
       "AutocompleteContext",
-      "Invalid rate limit options",
       "Bun.serve",
       "bulk-replace",
       "Discord did not return the current application",
@@ -79,7 +74,6 @@ describe("optional feature bundles", () => {
       "InteractionDispatcher",
       "CommandInteractionContext",
       "node:fs",
-      "Invalid rate limit options",
     ])
       expect(code).not.toContain(marker);
   });

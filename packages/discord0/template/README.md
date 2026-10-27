@@ -26,10 +26,11 @@ Add command definitions under `src/commands/` and include them in
 `src/commands/index.ts`. Run `bun run sync` after changing command definitions.
 The deployment script keeps command-sync code separate from the HTTP app.
 
-`src/app.ts` explicitly selects REST, rate limiting, commands, HTTP, the Bun
+`src/app.ts` explicitly selects REST, commands, HTTP, the Bun
 listener, and tasks. Add or remove feature factories there; the client type
 follows the selection. Configure autocomplete, components, modals, or Gateway
-through their own features as needed.
+through their own features as needed. REST rate limiting and Gateway sharding are
+built in and require no separate feature selection.
 
 ## Tasks
 

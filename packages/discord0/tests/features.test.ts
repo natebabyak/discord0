@@ -10,7 +10,6 @@ import {
   FeatureError,
   httpFeature,
   interactionsFeature,
-  rateLimitsFeature,
   restFeature,
   tasksFeature,
 } from "../src";
@@ -49,7 +48,7 @@ describe("feature composition", () => {
     await app.shutdown();
   });
 
-  test("required and optional dependencies initialize independently of array order", async () => {
+  test("dependencies initialize independently of array order with rate limiting built in", async () => {
     let attempts = 0;
     const app = createClient({
       features: [
@@ -69,7 +68,6 @@ describe("feature composition", () => {
               ? Response.json({ retry_after: 0 }, { status: 429 })
               : Response.json({ id: "ok" }),
         }),
-        rateLimitsFeature({ offsetMs: 0 }),
       ],
     });
     expect((await app.rest.GET("/users/@me")).data?.id).toBe("ok");
@@ -82,11 +80,13 @@ describe("feature composition", () => {
     await dispatch.completion;
   });
 
-  test("REST without the rate limiting feature does not silently install a scheduler", async () => {
+  test("REST always schedules requests and bounds rate limit retries", async () => {
     let attempts = 0;
     const app = createClient({
       features: [
         restFeature({
+          maxRetries: 1,
+          offsetMs: 0,
           fetch: async () => {
             attempts++;
             return Response.json({ retry_after: 0 }, { status: 429 });
@@ -97,7 +97,7 @@ describe("feature composition", () => {
     await expect(app.rest.GET("/users/@me")).rejects.toMatchObject({
       status: 429,
     });
-    expect(attempts).toBe(1);
+    expect(attempts).toBe(2);
   });
 
   test("feature definitions are reusable with isolated per-client state", () => {

@@ -3,7 +3,6 @@ import {
   createClient,
   httpFeature,
   interactionsFeature,
-  rateLimitsFeature,
   restFeature,
   serverFeature,
   tasksFeature,
@@ -14,7 +13,6 @@ import digest from "./tasks/digest";
 
 export const app = createClient({
   features: [
-    rateLimitsFeature(),
     restFeature(),
     interactionsFeature(),
     commandsFeature({ commands }),

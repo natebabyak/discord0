@@ -27,6 +27,8 @@ export class GatewayConnection {
     private readonly onReady: () => void,
     private readonly dispatch: (packet: GatewayDispatchPayload) => void,
     private readonly reportError: (error: unknown) => void,
+    private readonly shard: [id: number, count: number],
+    private readonly onIdentify: () => void,
   ) {}
 
   close(code: number, reason: string): void {
@@ -47,12 +49,21 @@ export class GatewayConnection {
       let ready = false;
       let delay: number | undefined;
       let hello = false;
+      const sent: number[] = [];
       const timeout = setTimeout(
         () => socket.close(4000, "Gateway handshake timed out"),
         15_000,
       );
       const send = (payload: GatewaySendPayload) => {
-        if (socket.readyState === 1) socket.send(JSON.stringify(payload));
+        if (socket.readyState !== 1) return;
+        const now = Date.now();
+        while (sent.length && sent[0]! <= now - 60_000) sent.shift();
+        if (sent.length >= 120) {
+          socket.close(4000, "Gateway send rate limit reached");
+          return;
+        }
+        sent.push(now);
+        socket.send(JSON.stringify(payload));
       };
       const heartbeat = new GatewayHeartbeat(
         send,
@@ -82,7 +93,6 @@ export class GatewayConnection {
                   },
                 });
               } else {
-                this.state.nextIdentifyAt = Date.now() + 5000;
                 send({
                   op: GatewayOpcodes.Identify,
                   d: {
@@ -93,11 +103,10 @@ export class GatewayConnection {
                       browser: "discord0",
                       device: "discord0",
                     },
-                    ...(this.options.shard
-                      ? { shard: this.options.shard }
-                      : {}),
+                    shard: this.shard,
                   },
                 });
+                this.onIdentify();
               }
               break;
             }

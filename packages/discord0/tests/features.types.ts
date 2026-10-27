@@ -9,7 +9,8 @@ import { defineFeature } from "../src/features/define";
 import { gatewayFeature } from "../src/features/gateway-feature";
 import { httpFeature } from "../src/features/http-feature";
 import { interactionsFeature } from "../src/features/interactions-feature";
-import { rateLimitsFeature } from "../src/features/rate-limits-feature";
+// @ts-expect-error Rate limiting is built in and has no feature factory.
+import { rateLimitsFeature } from "../src";
 import { restFeature } from "../src/features/rest-feature";
 import { tasksFeature } from "../src/features/tasks-feature";
 import type { AnyFeature } from "../src/features/types";
@@ -22,11 +23,16 @@ export function featureTypeContracts() {
   // @ts-expect-error Tasks were not selected.
   core.runTask("digest");
 
+  gatewayFeature({
+    // @ts-expect-error Shards are discovered and managed automatically.
+    shard: [0, 1],
+  });
+
   const rest = createClient({ features: [restFeature()] });
   void rest.rest.GET("/users/@me");
   // @ts-expect-error Interactions were not selected.
   rest.router;
-  // @ts-expect-error Rate limiting was not selected.
+  // @ts-expect-error The mandatory limiter is internal to REST.
   rest.rateLimits;
   void rest.rest.POST("/channels/{channel_id}/messages", {
     params: { path: { channel_id: "1" } },
@@ -101,18 +107,7 @@ export function featureTypeContracts() {
     // @ts-expect-error A matching feature name must satisfy the API contract.
     features: [badRest, tasksFeature()],
   });
-  const badLimits = defineFeature({
-    name: "rateLimits",
-    create: () => ({ rateLimits: "invalid" }),
-  });
-  createClient({
-    // @ts-expect-error Selected optional dependencies must have compatible APIs.
-    features: [restFeature(), badLimits],
-  });
-  const limited = createClient({
-    features: [restFeature(), rateLimitsFeature()],
-  });
-  void limited.rateLimits.request;
+  createClient({ features: [restFeature({ maxRetries: 2, offsetMs: 25 })] });
 
   const dynamic: AnyFeature[] = [];
   const unknown = createClient({ features: dynamic });

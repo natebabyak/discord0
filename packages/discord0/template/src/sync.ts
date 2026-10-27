@@ -3,7 +3,6 @@ import {
   commandSyncFeature,
   createClient,
   interactionsFeature,
-  rateLimitsFeature,
   restFeature,
 } from "discord0";
 
@@ -15,7 +14,6 @@ if (!process.env.BOT_TOKEN && !process.env.DISCORD_TOKEN) {
 
 const app = createClient({
   features: [
-    rateLimitsFeature(),
     restFeature(),
     interactionsFeature(),
     commandsFeature({ commands }),

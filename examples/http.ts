@@ -7,7 +7,6 @@ import {
   createTask,
   httpFeature,
   interactionsFeature,
-  rateLimitsFeature,
   restFeature,
   serverFeature,
   tasksFeature,
@@ -45,7 +44,6 @@ const digest = createTask({
 });
 const app = createClient({
   features: [
-    rateLimitsFeature(),
     restFeature(),
     interactionsFeature(),
     commandsFeature({ commands: [ping, choose] }),
