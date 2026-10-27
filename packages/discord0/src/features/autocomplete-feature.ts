@@ -5,7 +5,7 @@ import { handleAutocomplete } from "../interactions/handle-autocomplete";
 import { commandsContract } from "./contracts/commands";
 import { interactionsContract } from "./contracts/interactions";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 /** Installs autocomplete routing; it does not add unrelated client methods. */
 export function autocompleteFeature() {

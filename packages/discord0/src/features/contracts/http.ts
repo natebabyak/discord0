@@ -1,5 +1,5 @@
 import type { ServerOptions } from "../../http/types";
-import { featureContract } from "../define-feature";
+import { featureContract } from "../define";
 
 export interface HttpFeatureAPI {
   fetch(request: Request): Promise<Response>;

@@ -1,3 +1,4 @@
+import { defineFeature, featureContract } from "../src/features/define";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -6,8 +7,6 @@ import {
   commandsFeature,
   createClient,
   createCommand,
-  defineFeature,
-  featureContract,
   FeatureError,
   httpFeature,
   interactionsFeature,

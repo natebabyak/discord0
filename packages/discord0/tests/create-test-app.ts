@@ -2,7 +2,7 @@ import { createClient } from "../src/client/create-client";
 import { autocompleteFeature } from "../src/features/autocomplete-feature";
 import { commandsFeature } from "../src/features/commands-feature";
 import { componentsFeature } from "../src/features/components-feature";
-import { defineFeature } from "../src/features/define-feature";
+import { defineFeature } from "../src/features/define";
 import { interactionsFeature } from "../src/features/interactions-feature";
 import { modalsFeature } from "../src/features/modals-feature";
 import type { RouterOptions } from "../src/interactions/router-types";

@@ -1,7 +1,7 @@
 import { createBaseREST } from "../rest/create-base-rest";
 import { rateLimitsContract } from "./contracts/rate-limits";
 import type { RestFeatureOptions } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export function restFeature(options: RestFeatureOptions = {}) {
   return defineFeature({

@@ -9,7 +9,7 @@ import type {
 } from "./contracts/commands";
 import { interactionsContract } from "./contracts/interactions";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export function commandsFeature(options: CommandsFeatureOptions = {}) {
   return defineFeature({

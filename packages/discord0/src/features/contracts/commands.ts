@@ -1,5 +1,5 @@
 import type { CommandDefinition } from "../../commands/types";
-import { featureContract } from "../define-feature";
+import { featureContract } from "../define";
 
 export interface CommandsFeatureAPI {
   readonly commands: readonly CommandDefinition[];

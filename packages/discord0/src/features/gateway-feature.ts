@@ -2,7 +2,7 @@ import { Gateway } from "../gateway/gateway";
 import type { GatewayOptions } from "../gateway/types";
 import { interactionsContract } from "./contracts/interactions";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface GatewayFeatureOptions extends GatewayOptions {
   token?: string;

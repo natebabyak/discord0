@@ -1,7 +1,11 @@
+// @ts-expect-error Custom feature creation is not part of the public API.
+import { defineFeature as publicDefineFeature } from "../src";
+// @ts-expect-error Custom feature contracts are not part of the core API.
+import { featureContract as publicFeatureContract } from "../src/client";
 import { createClient } from "../src/client/create-client";
 import { clientFeatures } from "../src/features/client-features";
 import { commandsFeature } from "../src/features/commands-feature";
-import { defineFeature } from "../src/features/define-feature";
+import { defineFeature } from "../src/features/define";
 import { gatewayFeature } from "../src/features/gateway-feature";
 import { httpFeature } from "../src/features/http-feature";
 import { interactionsFeature } from "../src/features/interactions-feature";

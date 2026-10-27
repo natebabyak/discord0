@@ -1,5 +1,5 @@
 import type { InteractionDispatcher } from "../../interactions/interaction-dispatcher";
-import { featureContract } from "../define-feature";
+import { featureContract } from "../define";
 
 export interface InteractionsFeatureAPI {
   readonly router: InteractionDispatcher;

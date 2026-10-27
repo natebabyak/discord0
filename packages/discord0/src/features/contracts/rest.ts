@@ -1,5 +1,5 @@
 import type { BaseRESTOptions, DiscordREST } from "../../rest/types";
-import { featureContract } from "../define-feature";
+import { featureContract } from "../define";
 
 export interface RestFeatureAPI {
   readonly rest: DiscordREST;

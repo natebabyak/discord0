@@ -1,7 +1,7 @@
 import { syncCommands } from "../commands/sync-commands";
 import { commandsContract } from "./contracts/commands";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface CommandSyncFeatureOptions {
   applicationId?: string;

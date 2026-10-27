@@ -4,7 +4,7 @@ import { ModalInteractionContext } from "../interactions/contexts/modal-context"
 import { handleMessage } from "../interactions/handle-message";
 import { interactionsContract } from "./contracts/interactions";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface ModalsFeatureAPI {
   modal(

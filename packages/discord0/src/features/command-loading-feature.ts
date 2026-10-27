@@ -1,7 +1,7 @@
 import { createCommandLoader } from "../commands/command-loader";
 import type { CommandDefinition } from "../commands/types";
 import { commandsContract } from "./contracts/commands";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface CommandLoadingFeatureAPI {
   loadCommands(source: string): Promise<readonly CommandDefinition[]>;

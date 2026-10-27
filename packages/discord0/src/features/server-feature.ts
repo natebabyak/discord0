@@ -1,6 +1,6 @@
 import type { RunningServer } from "../http/serve";
 import { httpContract } from "./contracts/http";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface ServerFeatureOptions {
   port?: number;

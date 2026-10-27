@@ -1,6 +1,6 @@
 import { RateLimiter } from "../rest/rate-limits/rate-limiter";
 import type { RateLimitOptions } from "../rest/rate-limits/types";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export function rateLimitsFeature(options: RateLimitOptions = {}) {
   return defineFeature({

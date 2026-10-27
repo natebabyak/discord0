@@ -1,7 +1,7 @@
 import { createInteractionHandler } from "../http/create-interaction-handler";
 import type { HttpFeatureOptions } from "./contracts/http";
 import { interactionsContract } from "./contracts/interactions";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export function httpFeature(options: HttpFeatureOptions = {}) {
   return defineFeature({

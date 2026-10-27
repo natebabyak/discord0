@@ -28,7 +28,7 @@ export function resolveFeatures(input: FeatureInput): {
       !Array.isArray(feature.optional) ||
       !Array.isArray(feature.conflicts)
     )
-      throw new FeatureError("Invalid feature definition; use defineFeature");
+      throw new FeatureError("Invalid feature definition");
     if (features.has(feature.name))
       throw new FeatureError(`Duplicate feature: ${feature.name}`);
     features.set(feature.name, feature);

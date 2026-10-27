@@ -1,3 +1,4 @@
+import { defineFeature } from "../src/features/define";
 import { expect, test } from "bun:test";
 
 import type { GatewaySendPayload } from "discord-api-types/v10";
@@ -7,7 +8,6 @@ import {
   createClient,
   createCommand,
   createREST,
-  defineFeature,
   Gateway,
   GatewayDispatchEvents,
   gatewayFeature,

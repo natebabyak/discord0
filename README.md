@@ -263,42 +263,13 @@ identify concurrency and token limits when running multiple shards/workers.
 Existing integrations can pass typed Gateway interactions to
 `app.router.handle(interaction)`. See Discord's [Gateway documentation](https://docs.discord.com/developers/events/gateway).
 
-## Custom features
-
-```ts
-import { createClient, defineFeature, restFeature } from "discord0";
-
-const rest = restFeature();
-const profile = defineFeature({
-  name: "profile",
-  requires: [rest],
-  create: ({ rest, onShutdown }) => {
-    onShutdown(() => {
-      /* Release this feature's resources. */
-    });
-    return { getCurrentUser: () => rest.GET("/users/@me") };
-  },
-});
-
-const app = createClient({ features: [rest, profile] });
-await app.getCurrentUser();
-```
-
-Return a plain API object from synchronous `create`. Allocate state inside it so a
-feature definition can be reused across clients. Methods, mutable values, and live
-getters are forwarded to the selected client and its dependents. Use `onShutdown`
-for cleanup and explicit API methods to start work. `optional` declares dependencies
-that are used only when selected; `conflicts` declares incompatible feature names.
-`featureContract<Name, API>(name)` creates a typed dependency descriptor without
-importing an implementation.
-
 ## Bundle boundaries
 
 Root named imports are tree-shakeable. Individual entry points are also available:
 
 ```ts
 import { createCommand } from "discord0/commands";
-import { clientFeatures, createClient, defineFeature } from "discord0/core";
+import { clientFeatures, createClient } from "discord0/core";
 import { restFeature } from "discord0/features/rest";
 import { tasksFeature } from "discord0/features/tasks";
 import { createTask } from "discord0/tasks";

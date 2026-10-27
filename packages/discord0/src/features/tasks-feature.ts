@@ -1,6 +1,6 @@
 import type { TaskDefinition } from "../tasks/types";
 import { restContract } from "./contracts/rest";
-import { defineFeature } from "./define-feature";
+import { defineFeature } from "./define";
 
 export interface TasksFeatureAPI {
   readonly tasks: ReadonlyMap<string, TaskDefinition>;
