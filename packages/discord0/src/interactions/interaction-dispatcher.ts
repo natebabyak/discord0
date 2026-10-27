@@ -60,12 +60,11 @@ export class InteractionDispatcher {
   }
 
   dispatch(interaction: APIInteraction): InteractionDispatch {
-    let resolve!: (response: InteractionResponse) => void;
-    let reject!: (error: unknown) => void;
-    const response = new Promise<InteractionResponse>((yes, no) => {
-      resolve = yes;
-      reject = no;
-    });
+    const {
+      promise: response,
+      resolve,
+      reject,
+    } = Promise.withResolvers<InteractionResponse>();
     const completion = this.#run(interaction, async (body) => {
       resolve(body);
     }).catch((error: unknown) => {

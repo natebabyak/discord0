@@ -4,17 +4,13 @@ import { getRoute } from "./get-route";
 import { retryAfter, seconds } from "./parse-retry-after";
 import type { RateLimitOptions } from "./types";
 
-interface Bucket {
-  resetAt: number;
-}
-
 /** Per-client queues; bucket hashes are scoped to Discord's major resource IDs. */
 export class RateLimiter {
   readonly #maxRetries: number;
   readonly #offset: number;
   readonly #queues = new Map<string, Promise<void>>();
   readonly #routes = new Map<string, string>();
-  readonly #buckets = new Map<string, Bucket>();
+  readonly #buckets = new Map<string, number>();
   #globalResetAt = 0;
   #lastSweepAt = 0;
 
@@ -33,17 +29,14 @@ export class RateLimiter {
 
   async #exclusive<T>(key: string, run: () => Promise<T>): Promise<T> {
     const previous = this.#queues.get(key) ?? Promise.resolve();
-    let release!: () => void;
-    const current = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    this.#queues.set(key, current);
+    const current = Promise.withResolvers<void>();
+    this.#queues.set(key, current.promise);
     await previous;
     try {
       return await run();
     } finally {
-      release();
-      if (this.#queues.get(key) === current) this.#queues.delete(key);
+      current.resolve();
+      if (this.#queues.get(key) === current.promise) this.#queues.delete(key);
     }
   }
 
@@ -54,8 +47,8 @@ export class RateLimiter {
   ): Promise<Response> {
     const now = Date.now();
     if (now - this.#lastSweepAt >= 60_000) {
-      for (const [key, bucket] of this.#buckets) {
-        if (bucket.resetAt <= now) this.#buckets.delete(key);
+      for (const [key, resetAt] of this.#buckets) {
+        if (resetAt <= now) this.#buckets.delete(key);
       }
       this.#lastSweepAt = now;
     }
@@ -73,7 +66,7 @@ export class RateLimiter {
             if (key !== bucketKey()) return undefined;
             for (;;) {
               const until = Math.max(
-                this.#buckets.get(key)?.resetAt ?? 0,
+                this.#buckets.get(key) ?? 0,
                 global ? this.#globalResetAt : 0,
               );
               const delay = until - Date.now();
@@ -148,8 +141,6 @@ export class RateLimiter {
   }
 
   #delayBucket(key: string, until: number): void {
-    this.#buckets.set(key, {
-      resetAt: Math.max(this.#buckets.get(key)?.resetAt ?? 0, until),
-    });
+    this.#buckets.set(key, Math.max(this.#buckets.get(key) ?? 0, until));
   }
 }

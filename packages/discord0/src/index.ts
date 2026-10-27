@@ -1,60 +1,21 @@
 export * from "./client/index";
-export { autocompleteFeature } from "./features/autocomplete-feature";
+export * from "./features/autocomplete-feature";
+// Explicit exports let browser builds omit the filesystem loader.
 export {
   commandLoadingFeature,
   type CommandLoadingFeatureAPI,
 } from "./features/command-loading-feature";
-export {
-  commandSyncFeature,
-  type CommandSyncFeatureAPI,
-  type CommandSyncFeatureOptions,
-} from "./features/command-sync-feature";
-export {
-  commandsFeature,
-  type CommandsFeatureAPI,
-  type CommandsFeatureOptions,
-} from "./features/commands-feature";
-export {
-  componentsFeature,
-  type ComponentsFeatureAPI,
-} from "./features/components-feature";
-export {
-  gatewayFeature,
-  type GatewayFeatureAPI,
-  type GatewayFeatureOptions,
-} from "./features/gateway-feature";
-export {
-  httpFeature,
-  type HttpFeatureAPI,
-  type HttpFeatureOptions,
-} from "./features/http-feature";
-export {
-  interactionsFeature,
-  type InteractionsFeatureAPI,
-} from "./features/interactions-feature";
-export {
-  modalsFeature,
-  type ModalsFeatureAPI,
-} from "./features/modals-feature";
-export {
-  rateLimitsFeature,
-  type RateLimitsFeatureAPI,
-} from "./features/rate-limits-feature";
-export {
-  restFeature,
-  type RestFeatureAPI,
-  type RestFeatureOptions,
-} from "./features/rest-feature";
-export {
-  serverFeature,
-  type ServerFeatureAPI,
-  type ServerFeatureOptions,
-} from "./features/server-feature";
-export {
-  tasksFeature,
-  type TasksFeatureAPI,
-  type TasksFeatureOptions,
-} from "./features/tasks-feature";
+export * from "./features/command-sync-feature";
+export * from "./features/commands-feature";
+export * from "./features/components-feature";
+export * from "./features/gateway-feature";
+export * from "./features/http-feature";
+export * from "./features/interactions-feature";
+export * from "./features/modals-feature";
+export * from "./features/rate-limits-feature";
+export * from "./features/rest-feature";
+export * from "./features/server-feature";
+export * from "./features/tasks-feature";
 export { Command } from "./commands/command";
 export { ContextMenuCommand } from "./commands/context-menu-command";
 export { createCommand } from "./commands/create-command";

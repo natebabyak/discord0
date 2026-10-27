@@ -449,28 +449,35 @@ describe("commands and interactions", () => {
 
 describe("tasks and client", () => {
   test("loads command modules deterministically and deduplicates default/named exports", async () => {
-    const client = createClient({
-      features: [
-        restFeature({
-          fetch: async () => {
-            throw new Error("network");
-          },
-        }),
-        interactionsFeature(),
-        commandsFeature(),
-        commandLoadingFeature(),
-      ],
-    });
+    const features = [
+      restFeature({
+        fetch: async () => {
+          throw new Error("network");
+        },
+      }),
+      interactionsFeature(),
+      commandsFeature(),
+      commandLoadingFeature(),
+    ] as const;
     const directory = fileURLToPath(
       new URL("./command-fixtures", import.meta.url),
     );
-    expect(await client.loadCommands(directory)).toHaveLength(1);
-    expect(await client.loadCommands(directory)).toHaveLength(0);
-    const dispatch = client.router.dispatch(slash("loaded"));
-    expect(await dispatch.response).toMatchObject({
-      data: { content: "loaded" },
-    });
-    await dispatch.completion;
+    const sources = [
+      directory,
+      `${directory.replaceAll("\\", "/")}/*.ts`,
+      fileURLToPath(new URL("./command-fixtures/ping.ts", import.meta.url)),
+    ];
+    for (const source of sources) {
+      const client = createClient({ features });
+      expect(await client.loadCommands(source)).toHaveLength(1);
+      for (const other of sources)
+        expect(await client.loadCommands(other)).toHaveLength(0);
+      const dispatch = client.router.dispatch(slash("loaded"));
+      expect(await dispatch.response).toMatchObject({
+        data: { content: "loaded" },
+      });
+      await dispatch.completion;
+    }
   });
   test("preserves task metadata and validates transformed input before execution", async () => {
     let count = 0;
@@ -501,6 +508,28 @@ describe("tasks and client", () => {
     ).rejects.toBeInstanceOf(ValidationError);
     expect(count).toBe(7);
     await expect(client.runTask("missing")).rejects.toThrow("Unknown task");
+  });
+
+  test("task registries keep snapshots and clients isolated and reject duplicate names", async () => {
+    let runs = 0;
+    const task = createTask({ expression: "* * * * *" }).handler(() => {
+      runs++;
+    });
+    const jobs = tasksFeature({ tasks: { job: task } });
+    const first = createClient({ features: [restFeature(), jobs] });
+    const second = createClient({ features: [restFeature(), jobs] });
+    const snapshot = first.tasks;
+    first.registerTask("later", task);
+    expect(snapshot.has("later")).toBe(false);
+    expect(second.tasks.has("later")).toBe(false);
+    expect(() => first.registerTask("job", task)).toThrow(
+      "Duplicate task: job",
+    );
+    await first.runTask("later");
+    await expect(first.runTask("job", "unexpected")).rejects.toThrow(
+      "Task input requires a validator",
+    );
+    expect(runs).toBe(1);
   });
 
   test("syncs global/guild command definitions and resolves application ID when absent", async () => {

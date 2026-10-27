@@ -1,4 +1,3 @@
-import { TaskRegistry } from "../tasks/task-registry";
 import type { TaskDefinition } from "../tasks/types";
 import { restContract } from "./contracts/rest";
 import { defineFeature } from "./define-feature";
@@ -17,18 +16,22 @@ export function tasksFeature(options: TasksFeatureOptions = {}) {
     name: "tasks",
     requires: [restContract],
     create: ({ rest }) => {
-      const registry = new TaskRegistry();
+      const tasks = new Map<string, TaskDefinition>();
+      const registerTask = (name: string, task: TaskDefinition): void => {
+        if (tasks.has(name)) throw new Error(`Duplicate task: ${name}`);
+        tasks.set(name, task);
+      };
       for (const [name, task] of Object.entries(options.tasks ?? {}))
-        registry.register(name, task);
+        registerTask(name, task);
       return {
         get tasks() {
-          return registry.definitions;
+          return new Map(tasks);
         },
-        registerTask(name: string, task: TaskDefinition): void {
-          registry.register(name, task);
-        },
+        registerTask,
         async runTask(name: string, input?: unknown): Promise<void> {
-          await registry.run(name, input, { rest });
+          const task = tasks.get(name);
+          if (!task) throw new Error(`Unknown task: ${name}`);
+          await task.execute(input, { rest });
         },
       } satisfies TasksFeatureAPI;
     },

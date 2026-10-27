@@ -24,9 +24,7 @@ export class Gateway {
     sequence: null,
     nextIdentifyAt: 0,
   };
-  #ready: Promise<void> | undefined;
-  #resolveReady: (() => void) | undefined;
-  #rejectReady: ((error: unknown) => void) | undefined;
+  #ready: PromiseWithResolvers<void> | undefined;
   #loop: Promise<void> | undefined;
 
   constructor(
@@ -54,23 +52,20 @@ export class Gateway {
   connect(): Promise<void> {
     if (this.#controller.signal.aborted)
       return Promise.reject(new GatewayError("This Gateway has been stopped"));
-    if (this.#ready) return this.#ready;
-    this.#ready = new Promise<void>((resolve, reject) => {
-      this.#resolveReady = resolve;
-      this.#rejectReady = reject;
-    });
+    if (this.#ready) return this.#ready.promise;
+    this.#ready = Promise.withResolvers<void>();
     this.#loop = this.#run().catch((error: unknown) => {
       if (!this.#controller.signal.aborted) {
-        this.#rejectReady?.(error);
+        this.#ready?.reject(error);
         this.#report(error);
       }
     });
-    return this.#ready;
+    return this.#ready.promise;
   }
 
   async stop(): Promise<void> {
     this.#controller.abort(new GatewayError("Gateway stopped"));
-    this.#rejectReady?.(this.#controller.signal.reason);
+    this.#ready?.reject(this.#controller.signal.reason);
     this.#connection?.close(1000, "Shutdown");
     await this.#loop;
   }
@@ -120,7 +115,7 @@ export class Gateway {
         this.options,
         signal,
         () => {
-          this.#resolveReady?.();
+          this.#ready?.resolve();
         },
         (packet) => this.#dispatch(packet),
         (error) => this.#report(error),

@@ -1,4 +1,3 @@
-import { resolveApplicationId } from "../client/resolve-application-id";
 import { syncCommands } from "../commands/sync-commands";
 import { commandsContract } from "./contracts/commands";
 import { restContract } from "./contracts/rest";
@@ -27,7 +26,12 @@ export function commandSyncFeature(options: CommandSyncFeatureOptions = {}) {
           return applicationId;
         },
         async syncCommands(next: { guildId?: string } = {}) {
-          applicationId ??= await resolveApplicationId(context.rest);
+          if (applicationId === undefined) {
+            const application = await context.rest.GET("/applications/@me");
+            if (!application.data)
+              throw new Error("Discord did not return the current application");
+            applicationId = application.data.id;
+          }
           return syncCommands(context.rest, applicationId, context.commands, {
             guildId: next.guildId ?? options.guildId,
           });

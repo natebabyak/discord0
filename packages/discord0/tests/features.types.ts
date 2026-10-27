@@ -41,6 +41,10 @@ export function featureTypeContracts() {
     // @ts-expect-error Tasks require the rest feature.
     features: [tasksFeature()],
   });
+  createClient({
+    // @ts-expect-error Every required dependency is checked, even when REST is present.
+    features: [restFeature(), commandsFeature()],
+  });
   // @ts-expect-error Interactions require the rest feature.
   clientFeatures({ interactions: interactionsFeature() });
 

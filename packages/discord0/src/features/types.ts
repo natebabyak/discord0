@@ -50,53 +50,37 @@ export type FeatureInput =
 export type SelectedFeatures<Input extends FeatureInput> =
   Input extends readonly AnyFeature[] ? Input[number] : Input[keyof Input];
 
-type CheckDependency<Dependency extends FeatureContract, Selected> =
-  Extract<Selected, { readonly name: Dependency["name"] }> extends infer Match
-    ? [Match] extends [never]
-      ? `Missing feature: ${Dependency["name"]}`
-      : FeatureAPI<Match> extends FeatureAPI<Dependency>
-        ? never
-        : `Incompatible feature: ${Dependency["name"]}`
-    : never;
-type DependencyIssues<Selected, All = Selected> = Selected extends AnyFeature
-  ? Selected["requires"][number] extends infer Dependency
-    ? Dependency extends FeatureContract
-      ? CheckDependency<Dependency, All>
-      : never
-    : never
-  : never;
-
-type OptionalIssues<Selected, All = Selected> = Selected extends AnyFeature
-  ? Selected["optional"][number] extends infer Dependency
-    ? Dependency extends FeatureContract
-      ? [Extract<All, { readonly name: Dependency["name"] }>] extends [never]
-        ? never
-        : CheckDependency<Dependency, All>
-      : never
-    : never
-  : never;
-type ConflictIssues<Selected, All = Selected> = Selected extends AnyFeature
+type DependencyIssues<
+  Dependencies,
+  Selected,
+  Optional extends boolean = false,
+> = Dependencies extends FeatureContract
   ? Extract<
-      Selected["conflicts"][number],
-      Extract<All, FeatureContract>["name"]
-    > extends infer Name
-    ? Name extends string
-      ? `Conflicting feature: ${Name}`
-      : never
+      Selected,
+      { readonly name: Dependencies["name"] }
+    > extends infer Match
+    ? [Match] extends [never]
+      ? Optional extends true
+        ? never
+        : `Missing feature: ${Dependencies["name"]}`
+      : FeatureAPI<Match> extends FeatureAPI<Dependencies>
+        ? never
+        : `Incompatible feature: ${Dependencies["name"]}`
     : never
   : never;
-type FeatureIssues<Input extends FeatureInput> =
-  string extends SelectedFeatures<Input>["name"]
-    ? never
-    : | DependencyIssues<SelectedFeatures<Input>>
-      | OptionalIssues<SelectedFeatures<Input>>
-      | ConflictIssues<SelectedFeatures<Input>>;
 
-export type ValidateFeatures<Input extends FeatureInput> = [
-  FeatureIssues<Input>,
-] extends [never]
-  ? unknown
-  : { readonly __featureError: FeatureIssues<Input> };
+type FeatureIssues<Selected, All = Selected> = Selected extends AnyFeature
+  ? | DependencyIssues<Selected["requires"][number], All>
+    | DependencyIssues<Selected["optional"][number], All, true>
+    | `Conflicting feature: ${Extract<Selected["conflicts"][number], Extract<All, FeatureContract>["name"]>}`
+  : never;
+
+export type ValidateFeatures<Input extends FeatureInput> =
+  string extends SelectedFeatures<Input>["name"]
+    ? unknown
+    : [FeatureIssues<SelectedFeatures<Input>>] extends [never]
+      ? unknown
+      : { readonly __featureError: FeatureIssues<SelectedFeatures<Input>> };
 
 export interface ClientCore<Names extends string = string> {
   readonly features: readonly Names[];
