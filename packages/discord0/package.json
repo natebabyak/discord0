@@ -11,6 +11,15 @@
     "./tasks": "./src/tasks/create-task.ts"
   },
   "type": "module",
+  "bin": {
+    "discord0": "./bin/create.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "template",
+    "README.md"
+  ],
   "sideEffects": false,
   "private": true,
   "scripts": {

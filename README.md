@@ -4,6 +4,32 @@ A progressive Discord framework for Bun. Pass the features your application uses
 to `createClient`; the returned type exposes their APIs, and unused implementations
 can be removed by your bundler. Commands and jobs use `createCommand` and `createTask`.
 
+## Create a project
+
+From this checkout:
+
+```sh
+bun packages/discord0/bin/create.mjs my-bot
+```
+
+Or run `node packages/discord0/bin/create.mjs my-bot` directly. The package also exposes
+the `discord0 create <directory>` binary when installed. Use `--help` for usage or
+`.` to initialize an empty current directory.
+
+The CLI copies the package's local `template/`, sets the package name,
+and refuses to overwrite non-empty directories or files. The starter includes
+`/ping`, explicit HTTP features, a separate command-sync script, and an example
+scheduled task. It does not install dependencies, initialize Git, or call Discord.
+
+Open the generated directory and run `bun install`, copy `.env.example` to `.env`,
+fill in your credentials, then run `bun run sync` and `bun run dev`. An external
+scheduler can invoke `bun run task digest`; no cron timer starts automatically.
+See the generated README for setup details.
+
+This private/unversioned workspace produces a local `file:` dependency on the
+Discord0 checkout. A published, versioned package produces a matching registry
+dependency instead.
+
 ## Select your features
 
 ```ts

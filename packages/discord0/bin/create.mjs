@@ -1,0 +1,130 @@
+#!/usr/bin/env node
+
+import {
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
+import { fileURLToPath } from "node:url";
+
+const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
+const templateDirectory = join(packageDirectory, "template");
+const usage = `Usage: discord0 create <directory>
+       node bin/create.mjs <directory>
+
+Copy the bundled local template into a new or empty directory.
+Use . to initialize an empty current directory.
+
+Options:
+  -h, --help  Show this help
+`;
+
+async function initialize(directory) {
+  const destination = resolve(directory);
+  const templateRelative = relative(templateDirectory, destination);
+  if (
+    !templateRelative ||
+    (!isAbsolute(templateRelative) &&
+      templateRelative !== ".." &&
+      !templateRelative.startsWith(`..${sep}`))
+  ) {
+    throw new Error("Choose a directory outside the template.");
+  }
+
+  let exists = false;
+  try {
+    const target = await lstat(destination);
+    exists = true;
+    if (!target.isDirectory() || target.isSymbolicLink())
+      throw new Error(`Target is not a regular directory: ${destination}`);
+    if ((await readdir(destination)).length)
+      throw new Error(`Directory is not empty: ${destination}`);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw error;
+  }
+
+  // Resolve the package's template independently of the caller's cwd.
+  const entries = await readdir(templateDirectory);
+  const manifest = JSON.parse(
+    await readFile(join(templateDirectory, "package.json"), "utf8"),
+  );
+  const framework = JSON.parse(
+    await readFile(join(packageDirectory, "package.json"), "utf8"),
+  );
+  manifest.name =
+    basename(destination)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 214) || "discord0-app";
+  if (manifest.name === framework.name) manifest.name = `${manifest.name}-app`;
+  const localPath = relative(destination, packageDirectory)
+    .split(sep)
+    .join("/");
+  manifest.dependencies.discord0 =
+    framework.private || !framework.version
+      ? `file:${localPath || "."}`
+      : `^${framework.version}`;
+
+  if (!exists) {
+    await mkdir(dirname(destination), { recursive: true });
+    await mkdir(destination);
+  }
+  // Exclusive creation also protects against files appearing after the check.
+  await writeFile(
+    join(destination, "package.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    { flag: "wx" },
+  );
+  for (const entry of entries) {
+    if (entry === "package.json") continue;
+    const name = entry === "_gitignore" ? ".gitignore" : entry;
+    await cp(join(templateDirectory, entry), join(destination, name), {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+    });
+  }
+  return destination;
+}
+
+const args = process.argv.slice(2);
+if (args[0] === "create") args.shift();
+if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
+  console.log(usage);
+} else if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) {
+  console.error(usage);
+  process.exitCode = 1;
+} else {
+  try {
+    const destination = await initialize(args[0]);
+    console.log(`Created project at ${destination}
+
+Open the new directory and run:
+  bun install
+
+Copy .env.example to .env and fill in your Discord credentials, then run:
+  bun run sync
+  bun run dev
+
+An external scheduler can invoke the example job with: bun run task digest`);
+  } catch (error) {
+    console.error(
+      `Could not create project: ${error instanceof Error ? error.message : String(error)}`,
+    );
+    process.exitCode = 1;
+  }
+}
