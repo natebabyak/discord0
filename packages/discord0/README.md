@@ -1,23 +1,14 @@
 # Discord0
 
-To install dependencies:
+Typed Discord REST, HTTP/Gateway interactions, command factories, and scheduled
+task definitions for Bun. See the [workspace documentation](../../README.md)
+and [HTTP example](../../examples/http.ts) for setup, usage, and migration.
 
-```bash
-bun install
+From this directory:
+
+```sh
+bun run typecheck
+bun test
 ```
 
-To run:
-
-```bash
-bun run index.ts
-```
-
-To type check:
-
-```bash
-bun check
-```
-
-Run `bun fmt` to format the code.
-
-This project was created using `bun init` in bun v1.4.4. [Bun](https://bun.com) is a fast all-in-one JavaScript runtime.
+`bun run schema` regenerates `src/schema.d.ts` from Discord's OpenAPI specification.

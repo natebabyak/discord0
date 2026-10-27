@@ -1,11 +1,17 @@
 {
   "name": "discord0",
-  "module": "index.ts",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.d.ts"
+  },
   "type": "module",
   "private": true,
   "scripts": {
     "typecheck": "bun check",
-    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/discord.d.ts"
+    "test": "bun test",
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/schema.d.ts"
   },
   "devDependencies": {
     "@types/bun": "latest"
@@ -15,6 +21,7 @@
   },
   "dependencies": {
     "@standard-schema/spec": "^1.1.0",
-    "discord-api-types": "^0.38.57"
+    "discord-api-types": "^0.38.57",
+    "openapi-fetch": "^0.17.0"
   }
 }

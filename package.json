@@ -1,6 +1,10 @@
 {
   "name": "discord0",
   "private": true,
+  "scripts": {
+    "typecheck": "bun run --cwd packages/discord0 typecheck",
+    "test": "bun test --cwd packages/discord0"
+  },
   "workspaces": [
     "packages/*"
   ]
