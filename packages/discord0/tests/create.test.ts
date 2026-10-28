@@ -196,7 +196,11 @@ describe("project scaffolding", () => {
       JSON.stringify({
         extends: join(project, "tsconfig.json"),
         compilerOptions: {
-          paths: { discord0: [join(packageDirectory, "src", "index.ts")] },
+          paths: {
+            discord0: [join(packageDirectory, "src", "index.ts")],
+            "discord0/core": [join(packageDirectory, "src", "client", "index.ts")],
+            "discord0/commands/sync": [join(packageDirectory, "src", "commands", "sync-commands.ts")],
+          },
           typeRoots: [bunTypeRoots],
         },
         include: [join(project, "src")],

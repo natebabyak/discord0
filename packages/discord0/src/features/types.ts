@@ -1,3 +1,5 @@
+import type { DiscordREST, RESTOptions } from "../rest/types";
+
 declare const featureTypes: unique symbol;
 
 /** A dependency describes an API without importing its implementation. */
@@ -28,6 +30,7 @@ export type FeatureContext<
   Required extends readonly FeatureContract[],
   Optional extends readonly FeatureContract[],
 > = FeatureLifecycle &
+  { readonly rest: DiscordREST } &
   FeatureAPIs<Required[number]> &
   Partial<FeatureAPIs<Optional[number]>>;
 
@@ -45,10 +48,8 @@ export interface Feature<
 }
 
 export type AnyFeature = Feature;
-export type FeatureInput =
-  readonly AnyFeature[] | Readonly<Record<string, AnyFeature>>;
-export type SelectedFeatures<Input extends FeatureInput> =
-  Input extends readonly AnyFeature[] ? Input[number] : Input[keyof Input];
+export type FeatureInput = Readonly<Record<string, AnyFeature>>;
+export type SelectedFeatures<Input extends FeatureInput> = Input[keyof Input];
 
 type DependencyIssues<
   Dependencies,
@@ -82,26 +83,22 @@ export type ValidateFeatures<Input extends FeatureInput> =
       ? unknown
       : { readonly __featureError: FeatureIssues<SelectedFeatures<Input>> };
 
-export interface ClientCore<Names extends string = string> {
-  readonly features: readonly Names[];
+export interface ClientCore<Input extends FeatureInput = FeatureInput> {
+  readonly features: Readonly<Input>;
+  readonly rest: DiscordREST;
   shutdown(): Promise<void>;
 }
 
 /** Widened/dynamic collections cannot promise that any optional API is present. */
 type GuaranteedAPIs<Input extends FeatureInput> =
-  Input extends readonly AnyFeature[]
-    ? number extends Input["length"]
-      ? object
-      : FeatureAPIs<Input[number]>
-    : string extends keyof Input
-      ? object
-      : FeatureAPIs<Input[keyof Input]>;
+  string extends keyof Input ? object : FeatureAPIs<Input[keyof Input]>;
 
-export type Client<Input extends FeatureInput = readonly []> =
+export type Client<Input extends FeatureInput = Record<never, never>> =
   Input extends unknown
-    ? ClientCore<SelectedFeatures<Input>["name"]> & GuaranteedAPIs<Input>
+    ? ClientCore<Input> & GuaranteedAPIs<Input>
     : never;
 
-export interface ClientOptions<Input extends FeatureInput = readonly []> {
+export interface ClientOptions<Input extends FeatureInput = Record<never, never>> {
   features: Input & ValidateFeatures<Input>;
+  rest?: RESTOptions | DiscordREST;
 }

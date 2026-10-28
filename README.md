@@ -1,8 +1,9 @@
 # Discord0
 
-A progressive Discord framework for Bun. Pass the features your application uses
-to `createClient`; the returned type exposes their APIs, and unused implementations
-can be removed by your bundler. Commands and jobs use `createCommand` and `createTask`.
+A progressive Discord framework for Bun. Every client includes typed REST and rate
+limiting. Pass optional capabilities to `createClient` through a `features` object;
+the returned type exposes their APIs, and unused implementations can be removed by
+your bundler. Commands and jobs use `createCommand` and `createTask`.
 
 ## Create a project
 
@@ -33,24 +34,25 @@ dependency instead.
 ## Select your features
 
 ```ts
-import { createClient, restFeature } from "discord0";
+import { createClient } from "discord0";
 
 const app = createClient({
-  features: [restFeature({ token: process.env.BOT_TOKEN })],
+  features: {},
+  rest: { token: process.env.BOT_TOKEN },
 });
 
 await app.rest.GET("/users/@me");
 // app.runTask, app.fetch, and app.startGateway are not part of this type.
 ```
 
-An empty selection has only `features` and `shutdown()`:
+An empty selection has `rest`, `features`, and `shutdown()`:
 
 ```ts
-const app = createClient({ features: [] });
+const app = createClient({ features: {} });
 ```
 
-Arrays and objects are supported. Use `clientFeatures` to preserve inference when
-sharing a selection, and `Client<typeof features>` when naming its client type:
+Feature selections must be objects. Use `clientFeatures` to preserve inference
+when sharing a selection, and `Client<typeof features>` when naming its client type:
 
 ```ts
 import {
@@ -58,7 +60,6 @@ import {
   clientFeatures,
   createClient,
   createTask,
-  restFeature,
   tasksFeature,
 } from "discord0";
 
@@ -71,7 +72,6 @@ const digest = createTask({
 });
 
 const features = clientFeatures({
-  rest: restFeature(),
   jobs: tasksFeature({ tasks: { digest } }),
 });
 type App = Client<typeof features>;
@@ -79,36 +79,36 @@ const app: App = createClient({ features });
 await app.runTask("digest");
 ```
 
-Object keys can be aliases; a feature's `name` identifies it. Dependencies must
-also be selected. TypeScript checks required and optional dependency contracts and
-conflicting transports. Initialization follows dependency order, independently of
-array/object order. Runtime checks reject missing dependencies, duplicate names,
-cycles, and colliding APIs before they can silently overwrite another API.
+Object keys can be aliases; a feature's `name` identifies it. `app.features` is a
+frozen snapshot of that object, preserving its keys and feature definitions.
+Dependencies must also be selected. TypeScript checks required and optional
+dependency contracts and conflicting transports. Initialization follows dependency
+order, independently of object key order. Runtime checks reject arrays, missing
+dependencies, duplicate names, cycles, and colliding APIs before they can silently
+overwrite another API.
 
 Use literal selections or `clientFeatures(...)` for precise inference. Widened
-collections such as `AnyFeature[]` expose only the core type because their contents
-cannot be guaranteed statically. Features use explicit types without global
-interface augmentation.
+objects such as `Record<string, AnyFeature>` expose only the core APIs because
+their contents cannot be guaranteed statically. Features use explicit types without
+global interface augmentation.
 
 ## Built-in features
 
 The dependency column lists direct requirements; their requirements must also be
 selected. Nothing starts a socket, syncs commands, or schedules jobs automatically.
 
-| Feature                         | Adds                                                 | Requires                     |
-| ------------------------------- | ---------------------------------------------------- | ---------------------------- |
-| `restFeature(options)`          | Typed `rest` with mandatory rate limiting            | None                         |
-| `interactionsFeature(options)`  | `router.dispatch`, `router.handle`, `router.route`   | REST                         |
-| `commandsFeature({ commands })` | `register`, `commands`, slash/context menu routing   | REST, interactions           |
-| `commandLoadingFeature()`       | `loadCommands` for files, directories, and Bun globs | Commands                     |
-| `commandSyncFeature(options)`   | `syncCommands`, `applicationId`                      | REST, commands               |
-| `componentsFeature()`           | `component(id, handler)` and component routing       | REST, interactions           |
-| `modalsFeature()`               | `modal(id, handler)` and modal submission routing    | REST, interactions           |
-| `autocompleteFeature()`         | Autocomplete routing for command callbacks           | REST, interactions, commands |
-| `httpFeature(options)`          | Signed HTTP `fetch` handler                          | Interactions                 |
-| `serverFeature({ port })`       | `startServer()` for a Bun listener                   | HTTP                         |
-| `gatewayFeature(options)`       | `startGateway()` with automatic sharding and resume | REST, interactions           |
-| `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                   | REST                         |
+| Feature                         | Adds                                                      | Requires     |
+| ------------------------------- | --------------------------------------------------------- | ------------ |
+| `interactionsFeature(options)`  | `router.dispatch`, `router.handle`, `router.route`          | None         |
+| `commandsFeature({ commands })` | `register`, `commands`, command and autocomplete routing   | Interactions |
+| `componentsFeature()`           | `component(id, handler)` and component routing             | Interactions |
+| `modalsFeature()`               | `modal(id, handler)` and modal submission routing          | Interactions |
+| `httpFeature(options)`          | Signed HTTP `fetch` handler                                | Interactions |
+| `serverFeature({ port })`       | `startServer()` for a Bun listener                         | HTTP         |
+| `gatewayFeature(options)`       | `startGateway()` with automatic sharding and resume        | Interactions |
+| `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                         | None         |
+
+REST is part of core. Command loading and syncing are standalone utilities.
 
 `httpFeature` and `gatewayFeature` are mutually exclusive. `shutdown()` stops the
 resources started by selected features in reverse dependency order. Cleanup keeps
@@ -120,13 +120,12 @@ running when a hook fails and reports the failures together.
 import {
   ApplicationCommandOptionType,
   commandsFeature,
-  commandSyncFeature,
   createClient,
   createCommand,
   httpFeature,
   interactionsFeature,
-  restFeature,
   serverFeature,
+  syncCommands,
 } from "discord0";
 
 const choose = createCommand({ name: "choose", description: "Choose a move" })
@@ -148,18 +147,16 @@ const choose = createCommand({ name: "choose", description: "Choose a move" })
   });
 
 const app = createClient({
-  features: [
-    restFeature(),
-    interactionsFeature(),
-    commandsFeature({ commands: [choose] }),
-    commandSyncFeature(),
-    httpFeature(),
-    serverFeature({ port: 3000 }),
-  ],
+  features: {
+    interactions: interactionsFeature(),
+    commands: commandsFeature({ commands: [choose] }),
+    http: httpFeature(),
+    server: serverFeature({ port: 3000 }),
+  },
 });
 
-// Sync on deployment; subsequent interaction workers can omit the sync feature.
-await app.syncCommands();
+// Sync explicitly on deployment; omit this utility from interaction workers.
+await syncCommands(app.rest, app.commands);
 app.startServer();
 ```
 
@@ -176,12 +173,21 @@ subcommand objects. Entity options contain IDs; resolved entities are available 
 `.validator(schema)` accepts Standard Schema v1 validators, including asynchronous
 validators. Handlers receive the validated/transformed output as `input`.
 
-Add `commandLoadingFeature()` before calling
-`await app.loadCommands("src/commands/**/*.ts")`. Default/named exports of the same
-definition are deduplicated. Add `commandSyncFeature({ guildId })` to sync a guild,
-or call `app.syncCommands({ guildId })`. Sync bulk-replaces that scope's definitions.
-These modules can be omitted from deployed interaction workers that receive their
-command definitions directly.
+Import `createCommandLoader` from `discord0/commands/loading` for filesystem loading:
+
+```ts
+const loadCommands = createCommandLoader(command => app.register(command));
+await loadCommands("src/commands/**/*.ts");
+```
+
+Each loader remembers loaded files and deduplicates default/named exports of the
+same definition. Import `syncCommands` from `discord0/commands/sync` and call
+`await syncCommands(app.rest, app.commands, { guildId })` to sync a guild. It accepts
+an explicit `applicationId`, reads the environment aliases, or fetches the current
+application when needed. Sync bulk-replaces that scope's definitions. A deployment
+script can use `createClient({ features: {} })` and pass command definitions
+directly, with no interaction or command routing features. These utilities can be
+omitted from workers that receive definitions directly.
 
 ## Interaction handlers
 
@@ -195,10 +201,10 @@ With `componentsFeature()` or `modalsFeature()`, register exact IDs through
 from a message, and `ctx.text(id)` reads action-row or label text inputs. Other
 submitted fields remain available in the official interaction data types.
 
-Add `autocompleteFeature()` to run a command's `.autocomplete(ctx =>
-ctx.choices([...]))` callback. Without it, autocomplete receives an empty result.
-Command, component, modal, and autocomplete handlers are separate implementation
-modules, so selecting commands alone does not import the others.
+Command `.autocomplete(ctx => ctx.choices([...]))` callbacks run automatically with
+`commandsFeature()`. Autocomplete without a callback receives an empty result.
+Component and modal handlers remain separate implementations, so selecting commands
+alone does not import those handlers.
 
 HTTP requests are checked for Ed25519 signatures, timestamp freshness, body size,
 and payload shape. Responses are returned inline. Slow message handlers defer
@@ -222,11 +228,13 @@ bodies, and response types from the generated Discord OpenAPI schema. API failur
 throw `DiscordAPIError` with `status`, `code`, `message`, and `errors`. Empty 204
 responses return no data. Pass `signal` to cancel a request.
 
-Rate limiting is built into every REST client, including `restFeature()` and
-`createREST()`. Requests use shared bucket queues, major-resource isolation,
+Rate limiting is built into every created REST client, including the core client
+and `createREST()`. Requests use shared bucket queues, major-resource isolation,
 Discord's default global cap of 50 bot requests per second, and bounded HTTP 429
 retries. The limiter follows Discord's bucket and retry headers. Configure
-`maxRetries` and `offsetMs` through the REST options; no feature selection is needed.
+`maxRetries` and `offsetMs` through `createClient({ features, rest: { maxRetries,
+offsetMs } })` or the standalone REST options. An existing `DiscordREST` can also
+be passed as `rest`, for example when sharing a client or injecting a test double.
 
 Limits are stored in memory per REST client and shared by all its Gateway shards.
 Multiple processes or clients using the same token need external coordination.
@@ -243,11 +251,11 @@ See Discord's [rate limit documentation](https://docs.discord.com/developers/top
 scheduler invokes `app.runTask(name, payload)`; Discord0 does not start a cron timer.
 Add `.validator(schema)` to accept a payload and infer its transformed handler
 input. Without a validator, only undefined input is accepted. Task errors propagate
-to the invoking worker. Task-only clients need REST and tasks, with no interaction
-transport or command modules.
+to the invoking worker. Task-only clients select only tasks; core supplies REST,
+with no interaction transport or command modules.
 
-Select `gatewayFeature({ token, intents, onDispatch, onError })` with REST and
-interactions to use the Gateway. Sharding is built in: `startGateway()` discovers
+Select `gatewayFeature({ token, intents, onDispatch, onError })` with interactions
+to use the Gateway. Sharding is built in: `startGateway()` discovers
 Discord's recommended shard count and starts every shard with its `[id, count]`
 Identify payload. It resolves after all shards reach READY. Identify requests share
 the session-start budget and the five-second concurrency buckets returned by
@@ -262,7 +270,7 @@ application's Interactions Endpoint URL to receive interactions via the Gateway.
 Run one Gateway manager per bot token; coordination between processes is external.
 
 Remove previous `rateLimitsFeature()` selections and move their options into
-`restFeature({ maxRetries, offsetMs })`. The manual Gateway `shard` option is
+`createClient({ features, rest: { maxRetries, offsetMs } })`. The manual Gateway `shard` option is
 replaced by automatic discovery and management.
 
 Existing integrations can pass typed Gateway interactions to
@@ -275,15 +283,16 @@ Root named imports are tree-shakeable. Individual entry points are also availabl
 ```ts
 import { createCommand } from "discord0/commands";
 import { clientFeatures, createClient } from "discord0/core";
-import { restFeature } from "discord0/features/rest";
+import { createCommandLoader } from "discord0/commands/loading";
+import { syncCommands } from "discord0/commands/sync";
 import { tasksFeature } from "discord0/features/tasks";
 import { createTask } from "discord0/tasks";
 ```
 
-The `features/*` entry points use kebab-case names, such as
-`command-loading` and `command-sync`. Import the feature factories you select;
+The `features/*` entry points cover the eight optional runtime features, such as
+`interactions`, `commands`, and `http`. Import the feature factories you select;
 a central string/boolean registry would keep every implementation reachable.
-Bundle tests verify core-only, REST with rate limiting, HTTP commands, tasks, modal-only
+Bundle tests verify core REST with rate limiting, HTTP commands, tasks, modal-only
 routing, and Gateway selections. In particular, HTTP does not pull in filesystem
 loading, Gateway, tasks, the Bun listener, or unselected handler implementations.
 This follows the [explicit feature model used by TanStack Table](https://tanstack.com/table/latest/docs/guide/features).
@@ -301,9 +310,20 @@ factory. There is no implicit full preset or combined `login()` operation.
 | `app.router.command(...)`             | `app.register(...)` with commands selected                             |
 | `app.router.component(...)`           | `app.component(...)` with components selected                          |
 | `app.router.modal(...)`               | `app.modal(...)` with modals selected                                  |
-| `login({ commands })`                 | Select command loading, then `loadCommands(...)`                       |
-| Automatic sync/start during `login()` | Select and call `syncCommands()`, `startServer()`, or `startGateway()` |
-| Always-present APIs                   | Only the selected feature APIs                                         |
+| `login({ commands })`                 | Use the standalone `createCommandLoader(register)` utility             |
+| Automatic sync/start during `login()` | Call `syncCommands(rest, commands)`, `startServer()`, or `startGateway()` |
+| Always-present APIs                   | Core REST and only the selected optional feature APIs                  |
+
+For the previous feature-based client:
+
+| Previous API | Current API |
+| ------------ | ----------- |
+| `features: [interactionsFeature(), commandsFeature()]` | `features: { interactions: interactionsFeature(), commands: commandsFeature() }` |
+| `restFeature(options)` | Move options to `createClient({ features, rest: options })` |
+| `autocompleteFeature()` | Remove it; commands include autocomplete routing |
+| `commandLoadingFeature()` and `app.loadCommands(source)` | `createCommandLoader(command => app.register(command))(source)` |
+| `commandSyncFeature(options)` and `app.syncCommands()` | `syncCommands(app.rest, commands, options)` |
+| `app.features` as an array of names | A frozen object preserving the selection's aliases and definitions |
 
 `createCommand`, `createTask`, typed REST payloads, and response helpers remain
 available. Replace older `SlashCommand`/`defineCommand` builders with

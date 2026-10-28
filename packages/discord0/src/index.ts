@@ -1,18 +1,13 @@
 export * from "./client/index";
-export * from "./features/autocomplete-feature";
 // Explicit exports let browser builds omit the filesystem loader.
-export {
-  commandLoadingFeature,
-  type CommandLoadingFeatureAPI,
-} from "./features/command-loading-feature";
-export * from "./features/command-sync-feature";
+export { createCommandLoader } from "./commands/command-loader";
+export { syncCommands, type CommandSyncOptions } from "./commands/sync-commands";
 export * from "./features/commands-feature";
 export * from "./features/components-feature";
 export * from "./features/gateway-feature";
 export * from "./features/http-feature";
 export * from "./features/interactions-feature";
 export * from "./features/modals-feature";
-export * from "./features/rest-feature";
 export * from "./features/server-feature";
 export * from "./features/tasks-feature";
 export { Command } from "./commands/command";

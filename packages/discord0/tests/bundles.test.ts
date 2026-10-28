@@ -17,23 +17,22 @@ async function bundle(name: string): Promise<string> {
 }
 
 describe("optional feature bundles", () => {
-  test("root imports produce a core bundle without optional implementations", async () => {
+  test("root imports include core REST and omit optional implementations", async () => {
     const code = await bundle("core");
+    expect(code).toContain("Discord REST requests");
+    expect(code).toContain("Invalid rate limit options");
     for (const marker of [
-      "Discord REST requests",
-      "Invalid rate limit options",
       "Gateway handshake",
       "Unknown task",
       "Invalid signature",
       "node:fs",
       "CommandInteractionContext",
-      "openapi-fetch",
     ])
       expect(code).not.toContain(marker);
     expect(code).toContain("Duplicate feature");
   });
 
-  test("REST always includes rate limiting", async () => {
+  test("core subpath imports retain mandatory rate limiting", async () => {
     const code = await bundle("rest");
     expect(code).toContain("Discord REST requests");
     expect(code).toContain("Invalid rate limit options");
@@ -51,13 +50,13 @@ describe("optional feature bundles", () => {
     const code = await bundle("http");
     expect(code).toContain("Invalid signature");
     expect(code).toContain("CommandInteractionContext");
+    expect(code).toContain("AutocompleteContext");
     for (const marker of [
       "node:fs",
       "Gateway handshake",
       "Unknown task",
       "ComponentInteractionContext",
       "ModalInteractionContext",
-      "AutocompleteContext",
       "Bun.serve",
       "bulk-replace",
       "Discord did not return the current application",
@@ -74,6 +73,31 @@ describe("optional feature bundles", () => {
       "InteractionDispatcher",
       "CommandInteractionContext",
       "node:fs",
+    ])
+      expect(code).not.toContain(marker);
+  });
+
+  test("standalone command syncing omits routing, filesystem loading, and transports", async () => {
+    const code = await bundle("sync");
+    expect(code).toContain("/commands");
+    for (const marker of [
+      "InteractionDispatcher",
+      "CommandInteractionContext",
+      "AutocompleteContext",
+      "Invalid signature",
+      "Gateway handshake",
+      "node:fs",
+    ])
+      expect(code).not.toContain(marker);
+  });
+
+  test("command subpath imports can omit filesystem loading and syncing", async () => {
+    const code = await bundle("commands");
+    for (const marker of [
+      "node:fs",
+      "Discord did not return the current application",
+      "InteractionDispatcher",
+      "Gateway handshake",
     ])
       expect(code).not.toContain(marker);
   });

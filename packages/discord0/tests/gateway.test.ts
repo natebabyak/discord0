@@ -1,4 +1,3 @@
-import { defineFeature } from "../src/features/define";
 import { expect, test } from "bun:test";
 
 import type { GatewaySendPayload } from "discord-api-types/v10";
@@ -108,10 +107,10 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
     });
   });
   const app = createClient({
-    features: [
-      defineFeature({ name: "rest", create: () => ({ rest: api }) }),
-      interactionsFeature(),
-      commandsFeature({
+    rest: api,
+    features: {
+      interactions: interactionsFeature(),
+      commands: commandsFeature({
         commands: [
           createCommand({ name: "ping", description: "Ping" }).handler(
             async ({ ctx }) => {
@@ -120,7 +119,7 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
           ),
         ],
       }),
-      gatewayFeature({
+      gateway: gatewayFeature({
         token: "secret",
         onDispatch: (packet) => {
           if (packet.t === GatewayDispatchEvents.Resumed) resumed.resolve();
@@ -135,7 +134,7 @@ test("Gateway identifies, resumes using its session URL/sequence, and routes int
           return socket;
         },
       }),
-    ],
+    },
   });
   try {
     await app.startGateway();

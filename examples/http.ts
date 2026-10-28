@@ -1,14 +1,13 @@
 import {
   ApplicationCommandOptionType,
   commandsFeature,
-  commandSyncFeature,
   createClient,
   createCommand,
   createTask,
   httpFeature,
   interactionsFeature,
-  restFeature,
   serverFeature,
+  syncCommands,
   tasksFeature,
 } from "../packages/discord0/src";
 
@@ -43,18 +42,16 @@ const digest = createTask({
   console.log("Daily digest requested by the scheduler");
 });
 const app = createClient({
-  features: [
-    restFeature(),
-    interactionsFeature(),
-    commandsFeature({ commands: [ping, choose] }),
-    commandSyncFeature(),
-    httpFeature(),
-    serverFeature(),
-    tasksFeature({ tasks: { digest } }),
-  ],
+  features: {
+    interactions: interactionsFeature(),
+    commands: commandsFeature({ commands: [ping, choose] }),
+    http: httpFeature(),
+    server: serverFeature(),
+    tasks: tasksFeature({ tasks: { digest } }),
+  },
 });
 
 // Reads BOT_TOKEN and PUBLIC_KEY. Sync once on deployment, then serve /interactions.
-await app.syncCommands();
+await syncCommands(app.rest, app.commands);
 app.startServer();
 // An external scheduler invokes app.runTask("digest").

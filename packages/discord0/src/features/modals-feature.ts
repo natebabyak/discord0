@@ -3,7 +3,6 @@ import { InteractionType } from "discord-api-types/v10";
 import { ModalInteractionContext } from "../interactions/contexts/modal-context";
 import { handleMessage } from "../interactions/handle-message";
 import { interactionsContract } from "./contracts/interactions";
-import { restContract } from "./contracts/rest";
 import { defineFeature } from "./define";
 
 export interface ModalsFeatureAPI {
@@ -16,7 +15,7 @@ export interface ModalsFeatureAPI {
 export function modalsFeature() {
   return defineFeature({
     name: "modals",
-    requires: [restContract, interactionsContract],
+    requires: [interactionsContract],
     create: ({ rest, router }) => {
       const handlers = new Map<
         string,

@@ -1,8 +1,10 @@
 # Discord0
 
-Opt-in Discord REST, rate limiting, HTTP/Gateway interactions, commands, and tasks
-for Bun. `createClient({ features: [...] })` infers only the selected APIs and keeps
-unused implementations out of tree-shaken bundles. See the [workspace documentation](../../README.md)
+Typed Discord REST and rate limiting with opt-in HTTP/Gateway interactions,
+commands, and tasks for Bun. `createClient({ features: { ... } })` always provides
+REST and infers the selected optional APIs, keeping unused implementations out of
+tree-shaken bundles. Command autocomplete is included with commands; command loading
+and syncing are standalone utilities. See the [workspace documentation](../../README.md)
 and [HTTP example](../../examples/http.ts) for setup, usage, and migration.
 
 From this directory:

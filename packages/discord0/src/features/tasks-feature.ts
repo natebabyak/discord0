@@ -1,5 +1,4 @@
 import type { TaskDefinition } from "../tasks/types";
-import { restContract } from "./contracts/rest";
 import { defineFeature } from "./define";
 
 export interface TasksFeatureAPI {
@@ -14,7 +13,6 @@ export interface TasksFeatureOptions {
 export function tasksFeature(options: TasksFeatureOptions = {}) {
   return defineFeature({
     name: "tasks",
-    requires: [restContract],
     create: ({ rest }) => {
       const tasks = new Map<string, TaskDefinition>();
       const registerTask = (name: string, task: TaskDefinition): void => {

@@ -7,7 +7,9 @@
     "./schema": "./src/generated/discord-api.d.ts",
     "./core": "./src/client/index.ts",
     "./features/*": "./src/features/*-feature.ts",
-    "./commands": "./src/commands/create-command.ts",
+    "./commands": "./src/commands/index.ts",
+    "./commands/loading": "./src/commands/command-loader.ts",
+    "./commands/sync": "./src/commands/sync-commands.ts",
     "./tasks": "./src/tasks/create-task.ts"
   },
   "type": "module",

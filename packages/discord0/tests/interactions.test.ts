@@ -10,16 +10,15 @@ import {
 
 import {
   CommandInteractionContext,
-  commandLoadingFeature,
   commandsFeature,
-  commandSyncFeature,
   createClient,
+  createCommandLoader,
   createCommand,
   createModal,
   createREST,
   createTask,
   interactionsFeature,
-  restFeature,
+  syncCommands,
   tasksFeature,
   ValidationError,
 } from "../src";
@@ -449,16 +448,10 @@ describe("commands and interactions", () => {
 
 describe("tasks and client", () => {
   test("loads command modules deterministically and deduplicates default/named exports", async () => {
-    const features = [
-      restFeature({
-        fetch: async () => {
-          throw new Error("network");
-        },
-      }),
-      interactionsFeature(),
-      commandsFeature(),
-      commandLoadingFeature(),
-    ] as const;
+    const features = {
+      interactions: interactionsFeature(),
+      commands: commandsFeature(),
+    };
     const directory = fileURLToPath(
       new URL("./command-fixtures", import.meta.url),
     );
@@ -468,10 +461,11 @@ describe("tasks and client", () => {
       fileURLToPath(new URL("./command-fixtures/ping.ts", import.meta.url)),
     ];
     for (const source of sources) {
-      const client = createClient({ features });
-      expect(await client.loadCommands(source)).toHaveLength(1);
+      const client = createClient({ features, rest: noNetwork() });
+      const loadCommands = createCommandLoader((command) => client.register(command));
+      expect(await loadCommands(source)).toHaveLength(1);
       for (const other of sources)
-        expect(await client.loadCommands(other)).toHaveLength(0);
+        expect(await loadCommands(other)).toHaveLength(0);
       const dispatch = client.router.dispatch(slash("loaded"));
       expect(await dispatch.response).toMatchObject({
         data: { content: "loaded" },
@@ -491,14 +485,8 @@ describe("tasks and client", () => {
         expect(ctx.rest).toBeDefined();
       });
     const client = createClient({
-      features: [
-        restFeature({
-          fetch: async () => {
-            throw new Error("network");
-          },
-        }),
-        tasksFeature({ tasks: { count: task } }),
-      ],
+      rest: noNetwork(),
+      features: { tasks: tasksFeature({ tasks: { count: task } }) },
     });
     expect(task.expression).toBe("*/5 * * * *");
     expect(task.timezone).toBe("America/Toronto");
@@ -516,8 +504,8 @@ describe("tasks and client", () => {
       runs++;
     });
     const jobs = tasksFeature({ tasks: { job: task } });
-    const first = createClient({ features: [restFeature(), jobs] });
-    const second = createClient({ features: [restFeature(), jobs] });
+    const first = createClient({ features: { jobs } });
+    const second = createClient({ features: { jobs } });
     const snapshot = first.tasks;
     first.registerTask("later", task);
     expect(snapshot.has("later")).toBe(false);
@@ -535,32 +523,28 @@ describe("tasks and client", () => {
   test("syncs global/guild command definitions and resolves application ID when absent", async () => {
     const requests: string[] = [];
     const client = createClient({
-      features: [
-        restFeature({
-          token: "test",
-          fetch: async (request) => {
-            requests.push(request.url);
-            if (request.method === "GET")
-              return Response.json({ id: base.application_id });
-            expect(await request.json()).toMatchObject([
-              { name: "ping", description: "Ping", type: 1, options: [] },
-            ]);
-            return Response.json([]);
-          },
-        }),
-        interactionsFeature(),
-        commandsFeature({
-          commands: [
-            createCommand({ name: "ping", description: "Ping" }).handler(
-              () => {},
-            ),
-          ],
-        }),
-        commandSyncFeature(),
-      ],
+      features: {},
+      rest: {
+        token: "test",
+        fetch: async (request) => {
+          requests.push(request.url);
+          if (request.method === "GET")
+            return Response.json({ id: base.application_id });
+          expect(await request.json()).toMatchObject([
+            { name: "ping", description: "Ping", type: 1, options: [] },
+          ]);
+          return Response.json([]);
+        },
+      },
     });
-    await client.syncCommands();
-    await client.syncCommands({ guildId: channel.id });
+    const commands = [
+      createCommand({ name: "ping", description: "Ping" }).handler(() => {}),
+    ];
+    await syncCommands(client.rest, commands);
+    await syncCommands(client.rest, commands, {
+      applicationId: base.application_id,
+      guildId: channel.id,
+    });
     expect(requests).toEqual([
       "https://discord.com/api/v10/applications/@me",
       `https://discord.com/api/v10/applications/${base.application_id}/commands`,

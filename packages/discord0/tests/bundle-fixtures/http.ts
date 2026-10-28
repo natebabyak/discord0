@@ -4,7 +4,6 @@ import {
   createCommand,
   httpFeature,
   interactionsFeature,
-  restFeature,
 } from "discord0";
 const ping = createCommand({ name: "ping", description: "Ping" }).handler(
   async ({ ctx }) => {
@@ -12,10 +11,9 @@ const ping = createCommand({ name: "ping", description: "Ping" }).handler(
   },
 );
 export const app = createClient({
-  features: [
-    restFeature(),
-    interactionsFeature(),
-    commandsFeature({ commands: [ping] }),
-    httpFeature({ publicKey: "0".repeat(64) }),
-  ],
+  features: {
+    interactions: interactionsFeature(),
+    commands: commandsFeature({ commands: [ping] }),
+    http: httpFeature({ publicKey: "0".repeat(64) }),
+  },
 });

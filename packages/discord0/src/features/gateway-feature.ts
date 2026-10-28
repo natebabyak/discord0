@@ -1,7 +1,6 @@
 import { Gateway } from "../gateway/gateway";
 import type { GatewayOptions } from "../gateway/types";
 import { interactionsContract } from "./contracts/interactions";
-import { restContract } from "./contracts/rest";
 import { defineFeature } from "./define";
 
 export interface GatewayFeatureOptions extends GatewayOptions {
@@ -14,7 +13,7 @@ export interface GatewayFeatureAPI {
 export function gatewayFeature(options: GatewayFeatureOptions = {}) {
   return defineFeature({
     name: "gateway",
-    requires: [restContract, interactionsContract],
+    requires: [interactionsContract],
     conflicts: ["http"],
     create: ({ rest, router, onShutdown }) => {
       let gateway: Gateway | undefined;

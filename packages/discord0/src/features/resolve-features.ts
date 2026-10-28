@@ -3,22 +3,24 @@ import type { AnyFeature, FeatureInput } from "./types";
 
 /** Validate the selection and resolve required/selected optional dependencies. */
 export function resolveFeatures(input: FeatureInput): {
-  selected: readonly AnyFeature[];
+  selected: FeatureInput;
   ordered: readonly AnyFeature[];
 } {
   if (
     typeof input !== "object" ||
     input === null ||
-    (!Array.isArray(input) &&
-      Object.getPrototypeOf(input) !== Object.prototype &&
+    Array.isArray(input) ||
+    (Object.getPrototypeOf(input) !== Object.prototype &&
       Object.getPrototypeOf(input) !== null)
   )
-    throw new FeatureError("features must be an array or a plain object");
-  const selected: readonly AnyFeature[] = Array.isArray(input)
-    ? [...input]
-    : Reflect.ownKeys(input).map((key) => Reflect.get(input, key));
+    throw new FeatureError("features must be a plain object");
+  const entries = Reflect.ownKeys(input).map(
+    (key) => [key, Reflect.get(input, key)] as const,
+  );
+  const selected: FeatureInput = Object.freeze(Object.fromEntries(entries));
+  const values: readonly AnyFeature[] = entries.map(([, feature]) => feature);
   const features = new Map<string, AnyFeature>();
-  for (const feature of selected) {
+  for (const feature of values) {
     if (
       !feature ||
       typeof feature.name !== "string" ||
@@ -33,7 +35,7 @@ export function resolveFeatures(input: FeatureInput): {
       throw new FeatureError(`Duplicate feature: ${feature.name}`);
     features.set(feature.name, feature);
   }
-  for (const feature of selected) {
+  for (const feature of values) {
     for (const required of feature.requires)
       if (!features.has(required.name))
         throw new FeatureError(
@@ -63,7 +65,7 @@ export function resolveFeatures(input: FeatureInput): {
     visited.add(feature.name);
     ordered.push(feature);
   };
-  for (const feature of selected) visit(feature);
+  for (const feature of values) visit(feature);
 
   return { selected, ordered };
 }

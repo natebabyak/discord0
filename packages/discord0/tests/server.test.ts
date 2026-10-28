@@ -10,7 +10,6 @@ import {
   createREST,
   httpFeature,
   interactionsFeature,
-  restFeature,
 } from "../src";
 import { createTestApp } from "./create-test-app";
 import { base, deferred, slash } from "./fixtures";
@@ -63,9 +62,14 @@ function router() {
 describe("signed HTTP interactions", () => {
   test("selected HTTP and command features compose a signed fetch endpoint", async () => {
     const app = createClient({
-      features: [
-        httpFeature({ publicKey }),
-        commandsFeature({
+      rest: {
+        fetch: async () => {
+          throw new Error("Unexpected network call");
+        },
+      },
+      features: {
+        http: httpFeature({ publicKey }),
+        commands: commandsFeature({
           commands: [
             createCommand({ name: "ping", description: "Ping" }).handler(
               async ({ ctx }) => {
@@ -74,13 +78,8 @@ describe("signed HTTP interactions", () => {
             ),
           ],
         }),
-        interactionsFeature(),
-        restFeature({
-          fetch: async () => {
-            throw new Error("Unexpected network call");
-          },
-        }),
-      ],
+        interactions: interactionsFeature(),
+      },
     });
     const response = await app.fetch(await signed(slash()));
     expect(response.status).toBe(200);
