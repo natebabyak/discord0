@@ -1,6 +1,8 @@
-[lint]
-ignorePatterns = ["packages/discord0/src/generated/**"]
-
 [fmt]
+ignorePatterns = ["packages/discord0/src/generated/**"]
+sortPackageJson = { sortScripts = true }
 sortImports = true
+sortTailwindcss = true
+
+[lint]
 ignorePatterns = ["packages/discord0/src/generated/**"]

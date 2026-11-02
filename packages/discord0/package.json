@@ -1,0 +1,43 @@
+{
+  "name": "discord0",
+  "version": "0.0.1",
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/generated/discord-api.d.ts",
+    "./core": "./src/client/index.ts",
+    "./features/*": "./src/features/*-feature.ts",
+    "./commands": "./src/commands/index.ts",
+    "./commands/sync": "./src/commands/sync-commands.ts",
+    "./tasks": "./src/tasks/create-task.ts"
+  },
+  "type": "module",
+  "files": [
+    "src",
+    "bin",
+    "template",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "bun check",
+    "test": "bun test",
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "discord-api-types": "^0.38.57",
+    "openapi-fetch": "^0.17.0"
+  },
+  "description": "A Discord application framework for serverless deployment.",
+  "bin": {
+    "discord0": "./bin/create.mjs"
+  }
+}

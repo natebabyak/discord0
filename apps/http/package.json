@@ -1,0 +1,12 @@
+{
+  "name": "@discord0/example-http",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "bun check",
+    "sync": "bun run src/sync.ts"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  }
+}
