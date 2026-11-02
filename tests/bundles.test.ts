@@ -102,19 +102,6 @@ describe("optional feature bundles", () => {
       expect(code).not.toContain(marker);
   });
 
-  test("Gateway selection omits HTTP, server, jobs, and command handling", async () => {
-    const code = await bundle("gateway");
-    expect(code).toContain("Gateway handshake");
-    for (const marker of [
-      "Invalid signature",
-      "Bun.serve",
-      "Unknown task",
-      "node:fs",
-      "CommandInteractionContext",
-      "ModalInteractionContext",
-    ])
-      expect(code).not.toContain(marker);
-  });
 
   test("modal-only routing leaves the other handler implementations out", async () => {
     const code = await bundle("modals");

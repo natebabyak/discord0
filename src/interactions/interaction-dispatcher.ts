@@ -74,23 +74,6 @@ export class InteractionDispatcher {
     return { response, completion };
   }
 
-  async handle(interaction: APIInteraction): Promise<void> {
-    await this.#run(interaction, async (body) => {
-      await this.rest.POST(
-        "/interactions/{interaction_id}/{interaction_token}/callback",
-        {
-          params: {
-            path: {
-              interaction_id: interaction.id,
-              interaction_token: interaction.token,
-            },
-          },
-          body,
-        },
-      );
-    });
-  }
-
   async #run(interaction: APIInteraction, respond: Respond): Promise<void> {
     if (interaction.type === InteractionType.Ping) {
       await respond({ type: InteractionResponseType.Pong });

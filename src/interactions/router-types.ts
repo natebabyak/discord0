@@ -22,10 +22,6 @@ export interface InteractionDispatch {
   completion: Promise<void>;
 }
 
-export interface InteractionTransport {
-  handle(interaction: APIInteraction): Promise<void>;
-}
-
-export interface InteractionEndpoint extends InteractionTransport {
+export interface InteractionEndpoint {
   dispatch(interaction: APIInteraction): InteractionDispatch;
 }

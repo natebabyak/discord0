@@ -7,7 +7,6 @@ export function httpFeature(options: HttpFeatureOptions = {}) {
   return defineFeature({
     name: "http",
     requires: [interactionsContract],
-    conflicts: ["gateway"],
     create: ({ router }) => {
       let handler: ((request: Request) => Promise<Response>) | undefined;
       return {

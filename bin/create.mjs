@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 
 import {
   cp,
@@ -21,11 +21,11 @@ import { fileURLToPath } from "node:url";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
-const usage = `Usage: discord0 create <directory>
+const usage = `Usage: bunx discord0 create [directory]
        node bin/create.mjs <directory>
 
-Copy the bundled local template into a new or empty directory.
-Use . to initialize an empty current directory.
+Copy the bundled serverless template into a new or empty directory.
+Omit directory (or use .) to initialize an empty current directory.
 
 Options:
   -h, --help  Show this help
@@ -102,7 +102,10 @@ async function initialize(directory) {
 }
 
 const args = process.argv.slice(2);
-if (args[0] === "create") args.shift();
+if (args[0] === "create") {
+  args.shift();
+  if (args.length === 0) args.push(".");
+}
 if (args.length === 1 && (args[0] === "--help" || args[0] === "-h")) {
   console.log(usage);
 } else if (args.length !== 1 || !args[0].trim() || args[0].startsWith("-")) {
@@ -118,9 +121,8 @@ Open the new directory and run:
 
 Copy .env.example to .env and fill in your Discord credentials, then run:
   bun run sync
-  bun run dev
 
-An external scheduler can invoke the example job with: bun run task digest`);
+Deploy src/index.ts using your serverless host. See README.md for the host adapter.`);
   } catch (error) {
     console.error(
       `Could not create project: ${error instanceof Error ? error.message : String(error)}`,

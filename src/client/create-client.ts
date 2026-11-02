@@ -4,7 +4,7 @@ import { resolveFeatures } from "../features/resolve-features";
 import type { Client, ClientOptions, FeatureInput } from "../features/types";
 import { createREST } from "../rest/create-rest";
 
-/** The core provides REST without interaction, Gateway, task, or server implementations. */
+/** The core provides REST without interaction or task implementations. */
 export function createClient<const Input extends FeatureInput>(
   options: ClientOptions<Input>,
 ): Client<Input> {

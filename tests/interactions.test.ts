@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { fileURLToPath } from "node:url";
 
 import {
   ApplicationCommandOptionType,
@@ -12,7 +11,6 @@ import {
   CommandInteractionContext,
   commandsFeature,
   createClient,
-  createCommandLoader,
   createCommand,
   createModal,
   createREST,
@@ -426,53 +424,9 @@ describe("commands and interactions", () => {
     await ctx.reply({ content: "done", flags: 4 });
   });
 
-  test("uses REST callbacks for externally supplied Gateway interactions", async () => {
-    const requests: unknown[] = [];
-    const rest = createREST({
-      fetch: async (request) => {
-        requests.push(await request.json());
-        return new Response(null, { status: 204 });
-      },
-    });
-    const router = createTestApp(rest).register(
-      createCommand({ name: "ping", description: "Ping" }).handler(
-        async ({ ctx }) => {
-          await ctx.reply("Pong!");
-        },
-      ),
-    );
-    await router.router.handle(slash());
-    expect(requests).toEqual([{ type: 4, data: { content: "Pong!" } }]);
-  });
 });
 
 describe("tasks and client", () => {
-  test("loads command modules deterministically and deduplicates default/named exports", async () => {
-    const features = {
-      interactions: interactionsFeature(),
-      commands: commandsFeature(),
-    };
-    const directory = fileURLToPath(
-      new URL("./command-fixtures", import.meta.url),
-    );
-    const sources = [
-      directory,
-      `${directory.replaceAll("\\", "/")}/*.ts`,
-      fileURLToPath(new URL("./command-fixtures/ping.ts", import.meta.url)),
-    ];
-    for (const source of sources) {
-      const client = createClient({ features, rest: noNetwork() });
-      const loadCommands = createCommandLoader((command) => client.register(command));
-      expect(await loadCommands(source)).toHaveLength(1);
-      for (const other of sources)
-        expect(await loadCommands(other)).toHaveLength(0);
-      const dispatch = client.router.dispatch(slash("loaded"));
-      expect(await dispatch.response).toMatchObject({
-        data: { content: "loaded" },
-      });
-      await dispatch.completion;
-    }
-  });
   test("preserves task metadata and validates transformed input before execution", async () => {
     let count = 0;
     const task = createTask({

@@ -1,14 +1,10 @@
 export * from "./client/index";
-// Explicit exports let browser builds omit the filesystem loader.
-export { createCommandLoader } from "./commands/command-loader";
 export { syncCommands, type CommandSyncOptions } from "./commands/sync-commands";
 export * from "./features/commands-feature";
 export * from "./features/components-feature";
-export * from "./features/gateway-feature";
 export * from "./features/http-feature";
 export * from "./features/interactions-feature";
 export * from "./features/modals-feature";
-export * from "./features/server-feature";
 export * from "./features/tasks-feature";
 export { Command } from "./commands/command";
 export { ContextMenuCommand } from "./commands/context-menu-command";
@@ -21,12 +17,8 @@ export type {
   ContextMenuCommandConfig,
 } from "./commands/types";
 export { createModal, type ModalData } from "./components/create-modal";
-export { Gateway } from "./gateway/gateway";
-export { GatewayError } from "./gateway/gateway-error";
-export type { GatewayOptions, GatewaySocket } from "./gateway/types";
 export { createInteractionHandler } from "./http/create-interaction-handler";
-export { type RunningServer, serve } from "./http/serve";
-export type { ServerOptions } from "./http/types";
+export type { InteractionHandlerOptions } from "./http/types";
 export { AutocompleteContext } from "./interactions/contexts/autocomplete-context";
 export { CommandInteractionContext } from "./interactions/contexts/command-context";
 export { ComponentInteractionContext } from "./interactions/contexts/component-context";
@@ -66,15 +58,9 @@ export {
   ApplicationCommandOptionType,
   ApplicationCommandType,
   ComponentType,
-  GatewayDispatchEvents,
-  GatewayIntentBits,
-  GatewayOpcodes,
   InteractionResponseType,
   InteractionType,
   MessageFlags,
 } from "discord-api-types/v10";
-export type {
-  APIInteraction,
-  GatewayDispatchPayload,
-} from "discord-api-types/v10";
+export type { APIInteraction } from "discord-api-types/v10";
 export type { paths, components, operations } from "./generated/discord-api";

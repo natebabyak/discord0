@@ -6,6 +6,12 @@
       "sourceType": "github",
       "skillPath": "skills/ponytail/SKILL.md",
       "computedHash": "9feedbe220d039ba30720217b3fce16214817063fb54a48843d89368c86554e9"
+    },
+    "setup-pstack": {
+      "source": "cursor/plugins",
+      "sourceType": "github",
+      "skillPath": "harness/pstack/claude-code/skills/setup-pstack/SKILL.md",
+      "computedHash": "82e38a3209248df3fb0e407955518f64097b1ffac5035023d60cab1314f1515a"
     }
   }
 }

@@ -90,10 +90,7 @@ describe("project scaffolding", () => {
     );
     const manifest = await Bun.file(join(destination, "package.json")).json();
     expect(manifest.name).toBe("my-app");
-    expect(manifest.dependencies.discord0).toStartWith("file:");
-    expect(resolve(destination, manifest.dependencies.discord0.slice(5))).toBe(
-      resolve(packageDirectory),
-    );
+    expect(manifest.dependencies.discord0).toBe(`^${packageJSON.version}`);
     expect(
       (await Bun.file(join(templateDirectory, "package.json")).json()).name,
     ).toBe("discord0-app");
@@ -157,12 +154,42 @@ describe("project scaffolding", () => {
       expect(result.exitCode).toBe(0);
       expect(result.stdout.toString()).toContain("Usage:");
     }
-    for (const args of [[], [""], ["create"], ["--force"], ["one", "two"]]) {
+    for (const args of [[], [""], ["--force"], ["one", "two"]]) {
       const result = run(cwd, args);
       expect(result.exitCode).toBe(1);
       expect(result.stderr.toString()).toContain("Usage:");
     }
     expect(await readdir(cwd)).toEqual([]);
+  });
+
+  test("create without a directory initializes the current directory", async () => {
+    const cwd = await temporaryDirectory();
+    const result = run(cwd, ["create"], entrypoint, process.execPath);
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(await Bun.file(join(cwd, "src", "index.ts")).exists()).toBe(true);
+    expect(run(cwd, ["create"]).stderr.toString()).toContain("not empty");
+  });
+
+  test("the publish tarball contains a working binary and serverless template", async () => {
+    const cwd = await temporaryDirectory();
+    const archive = join(cwd, "discord0.tgz");
+    const packed = Bun.spawnSync(
+      [process.execPath, "pm", "pack", "--filename", archive, "--ignore-scripts", "--quiet"],
+      { cwd: packageDirectory, stdout: "pipe", stderr: "pipe" },
+    );
+    expect(packed.exitCode, packed.stderr.toString()).toBe(0);
+    const extracted = Bun.spawnSync(["tar", "-xf", archive, "-C", cwd], {
+      stdout: "pipe", stderr: "pipe",
+    });
+    expect(extracted.exitCode, extracted.stderr.toString()).toBe(0);
+    const manifest = await Bun.file(join(cwd, "package", "package.json")).json();
+    expect(manifest.private).not.toBe(true);
+    const result = run(cwd, ["create", "app"], resolve(cwd, "package", manifest.bin.discord0));
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(await Bun.file(join(cwd, "app", ".env.example")).exists()).toBe(true);
+    expect(await Bun.file(join(cwd, "app", ".gitignore")).exists()).toBe(true);
+    expect((await Bun.file(join(cwd, "app", "package.json")).json()).dependencies.discord0)
+      .toBe(`^${manifest.version}`);
   });
 
   test("cannot copy the template into itself", async () => {
@@ -183,7 +210,7 @@ describe("project scaffolding", () => {
     await expect(lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
   });
 
-  test("the generated source type-checks and its example task runs without installing", async () => {
+  test("the generated source type-checks and serves signed interactions without installing", async () => {
     const cwd = await temporaryDirectory();
     const result = run(cwd, ["app"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
@@ -215,20 +242,41 @@ describe("project scaffolding", () => {
       check.exitCode,
       check.stdout.toString() + check.stderr.toString(),
     ).toBe(0);
-    const task = Bun.spawnSync(
-      [
-        process.execPath,
-        "run",
-        "--tsconfig-override",
-        config,
-        "src/run-task.ts",
-        "digest",
-      ],
+    await writeFile(join(project, "verify.ts"), `
+      import assert from "node:assert/strict";
+      import worker from "./src/index";
+      globalThis.fetch = async () => { throw new Error("Unexpected network request"); };
+      const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
+      const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
+      const completions = [];
+      const execution = { waitUntil(promise) { completions.push(promise); } };
+      for (const [payload, expected] of [
+        [{ type: 1 }, { type: 1 }],
+        [{ type: 2, id: "1", application_id: "2", token: "test", version: 1,
+          data: { name: "ping", type: 1 } }, { type: 4, data: { content: "Pong!" } }],
+      ]) {
+        const body = JSON.stringify(payload);
+        const timestamp = Math.floor(Date.now() / 1000).toString();
+        const signature = Buffer.from(await crypto.subtle.sign("Ed25519", keys.privateKey,
+          new TextEncoder().encode(timestamp + body))).toString("hex");
+        const request = new Request("https://example.com/interactions", {
+          method: "POST", body, headers: {
+            "x-signature-ed25519": signature, "x-signature-timestamp": timestamp,
+          },
+        });
+        const response = await worker.fetch(request, { PUBLIC_KEY: publicKey }, execution);
+        assert.equal(response.status, 200);
+        assert.deepEqual(await response.json(), expected);
+      }
+      assert.equal(completions.length, 2);
+      await Promise.all(completions);
+      console.log("Signed interactions passed");
+    `);
+    const smoke = Bun.spawnSync(
+      [process.execPath, "run", "--tsconfig-override", config, "verify.ts"],
       { cwd: project, stdout: "pipe", stderr: "pipe" },
     );
-    expect(task.exitCode, task.stdout.toString() + task.stderr.toString()).toBe(
-      0,
-    );
-    expect(task.stdout.toString()).toContain("Build the daily digest here.");
+    expect(smoke.exitCode, smoke.stdout.toString() + smoke.stderr.toString()).toBe(0);
+    expect(smoke.stdout.toString()).toContain("Signed interactions passed");
   });
 });

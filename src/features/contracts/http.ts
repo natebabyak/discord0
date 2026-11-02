@@ -1,10 +1,8 @@
-import type { ServerOptions } from "../../http/types";
-import { featureContract } from "../define";
+import type { InteractionHandlerOptions } from "../../http/types";
 
 export interface HttpFeatureAPI {
   fetch(request: Request): Promise<Response>;
 }
-export type HttpFeatureOptions = Omit<ServerOptions, "publicKey" | "port"> & {
+export type HttpFeatureOptions = Omit<InteractionHandlerOptions, "publicKey"> & {
   publicKey?: string;
 };
-export const httpContract = featureContract<"http", HttpFeatureAPI>("http");

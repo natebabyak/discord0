@@ -1,345 +1,270 @@
 # Discord0
 
-A progressive Discord framework for Bun. Every client includes typed REST and rate
-limiting. Pass optional capabilities to `createClient` through a `features` object;
-the returned type exposes their APIs, and unused implementations can be removed by
-your bundler. Commands and jobs use `createCommand` and `createTask`.
+A Discord application framework for serverless deployment. Handle signed HTTP
+interactions with a Fetch-compatible endpoint, call Discord through typed REST,
+and run tasks from an external scheduler or queue.
+
+The host owns HTTP serving, invocation lifetime, scheduling, and scaling. Discord0
+includes no Gateway connections, WebSocket sessions, sharding, persistent server
+listeners, or in-process scheduler. Commands are imported explicitly so deployment
+bundles do not depend on filesystem discovery. Bun is used for development and tests;
+the interaction endpoint uses Web APIs.
 
 ## Create a project
 
-From this checkout:
+After publishing to npm:
 
 ```sh
-bun packages/discord0/bin/create.mjs my-bot
+bunx discord0 create my-app
+cd my-app
+bun install
+cp .env.example .env
+# Fill in BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+bun run typecheck
+bun run sync
 ```
 
-Or run `node packages/discord0/bin/create.mjs my-bot` directly. The package also exposes
-the `discord0 create <directory>` binary when installed. Use `--help` for usage or
-`.` to initialize an empty current directory.
+Run `bunx discord0 create` in an empty directory to initialize it directly, or
+pass a directory name to create a new project. Use `--help` for usage. The CLI
+refuses to overwrite files or non-empty directories. It copies the starter
+without installing dependencies or contacting Discord.
 
-The CLI copies the package's local `template/`, sets the package name,
-and refuses to overwrite non-empty directories or files. The starter includes
-`/ping`, explicit HTTP features, a separate command-sync script, and an example
-scheduled task. It does not install dependencies, initialize Git, or call Discord.
+From this checkout, run `bun bin/create.mjs create my-app` instead.
 
-Open the generated directory and run `bun install`, copy `.env.example` to `.env`,
-fill in your credentials, then run `bun run sync` and `bun run dev`. An external
-scheduler can invoke `bun run task digest`; no cron timer starts automatically.
-See the generated README for setup details.
+The [starter](template/README.md) includes `/ping`, explicit command imports,
+a worker-style `src/index.ts`, invocation-scoped `waitUntil`, and a separate sync
+script. Configure your serverless host to bundle that entry point, set `PUBLIC_KEY`
+as an environment binding, and add `BOT_TOKEN` as a secret for bot REST calls.
+Adapt the Fetch entry point to your host's API and set the Discord Interactions
+Endpoint URL to `https://YOUR-HOST/interactions`. Deployment configuration and
+local emulation belong to your chosen host.
 
-This private/unversioned workspace produces a local `file:` dependency on the
-Discord0 checkout. A published, versioned package produces a matching registry
-dependency instead.
+The generated project depends on the CLI's matching published framework version.
+For local framework development before publishing, replace that dependency with
+a `file:` path to your checkout.
 
-## Select your features
+## HTTP interactions
+
+```ts
+import {
+  commandsFeature,
+  createClient,
+  createCommand,
+  createInteractionHandler,
+  interactionsFeature,
+} from "discord0";
+
+const ping = createCommand({ name: "ping", description: "Ping" })
+  .handler(async ({ ctx }) => {
+    await ctx.reply("Pong!");
+  });
+
+// Define the application once per worker instance.
+const app = createClient({
+  features: {
+    interactions: interactionsFeature(),
+    commands: commandsFeature({ commands: [ping] }),
+  },
+});
+
+// Example worker entry point; adapt the signature to your host.
+export default {
+  fetch(
+    request: Request,
+    env: { PUBLIC_KEY: string },
+    execution: { waitUntil(completion: Promise<void>): void },
+  ) {
+    return createInteractionHandler(app.router, {
+      publicKey: env.PUBLIC_KEY,
+      waitUntil: completion => execution.waitUntil(completion),
+    })(request);
+  },
+};
+```
+
+Set the application's public HTTPS Interactions Endpoint URL to `/interactions`.
+HTTP requests are checked for Ed25519 signatures, timestamp freshness, body size,
+and payload shape. Initial responses are returned inline.
+
+Slow message handlers defer after two seconds; a later `reply` edits the original
+message through REST. Pass the host's lifetime hook as `waitUntil` so work can
+finish after the initial response. Bind it to the current invocation as above.
+Hosts without that hook must keep the invocation alive until the dispatch's
+`completion` settles. Configure `autoDeferAfterMs` and `autoDeferEphemeral` on
+`interactionsFeature()`. Automatic deferrals are ephemeral by default.
+
+For hosts with a lifetime hook available when creating the application, select
+`httpFeature({ publicKey, waitUntil })` alongside interactions and mount `app.fetch`.
+`createInteractionHandler` supports invocation-specific credentials and hooks.
+Its `InteractionHandlerOptions` also accepts `path`, `maxBodyBytes` (default:
+1,048,576), and `maxTimestampAge` in seconds (default: 300).
+
+## Select features
+
+Every client includes typed REST and rate limiting. Select optional APIs explicitly:
+
+| Feature | Adds | Requires |
+| --- | --- | --- |
+| `interactionsFeature(options)` | `router.dispatch`, `router.route` | None |
+| `commandsFeature({ commands })` | `register`, `commands`, command and autocomplete routing | Interactions |
+| `componentsFeature()` | `component(id, handler)` and component routing | Interactions |
+| `modalsFeature()` | `modal(id, handler)` and modal submission routing | Interactions |
+| `httpFeature(options)` | Signed HTTP `fetch` handler | Interactions |
+| `tasksFeature({ tasks })` | `registerTask`, `runTask`, `tasks` | None |
 
 ```ts
 import { createClient } from "discord0";
 
 const app = createClient({
   features: {},
+  rest: { token: "your-bot-token" },
+});
+await app.rest.GET("/users/@me");
+```
+
+An empty selection exposes only `rest`, `features`, and `shutdown()`. Features
+never start a listener, sync commands, or schedule jobs. `shutdown()` runs selected
+features' cleanup hooks in reverse dependency order; it is not required after
+every invocation.
+
+Use `clientFeatures({...})` to preserve inference for shared selections and
+`Client<typeof features>` to name the resulting client type. Selection keys may
+be aliases; each feature's `name` identifies it. `app.features` is a frozen
+snapshot. Dependencies must be selected explicitly. TypeScript checks dependency
+contracts; runtime checks reject missing dependencies, duplicates, cycles,
+conflicts, and API collisions before initialization.
+
+## Commands and interaction handlers
+
+`createCommand({ name, description }).options([...]).handler(({ ctx, input }) => ...)`
+infers required and optional options, choice literals, and nested subcommands.
+Entity options contain IDs; resolved entities are on
+`ctx.interaction.data.resolved`. Context menus use `createCommand({ name, type: 2 })`
+for users or `type: 3` for messages.
+
+`.validator(schema)` accepts Standard Schema v1 validators, including asynchronous
+validators, and passes transformed output to the handler as `input`.
+`.autocomplete(ctx => ctx.choices([...]))` callbacks run with `commandsFeature()`;
+autocomplete without a callback returns an empty result.
+
+Message contexts provide `reply`, `replyEphemeral`, `defer`, `editReply`, `getReply`,
+`deleteReply`, and `followUp`. Commands and components can open a modal with
+`showModal(createModal(...))`; select `modalsFeature()` to handle submissions.
+Register exact IDs through `app.component(id, handler)` or `app.modal(id, handler)`.
+Component contexts provide `update` and `deferUpdate`; modal submissions support
+those methods when opened from a message. `ctx.text(id)` reads submitted text.
+
+Handlers and registrations live in each worker instance. Keep durable application
+state in host-provided storage and encode any routing state needed by later
+component or modal invocations in their custom IDs or durable storage.
+
+## Command deployment
+
+Sync command definitions in a separate deployment script:
+
+```ts
+import { createClient, syncCommands } from "discord0";
+import { commands } from "./commands";
+
+const app = createClient({
+  features: {},
   rest: { token: process.env.BOT_TOKEN },
 });
-
-await app.rest.GET("/users/@me");
-// app.runTask, app.fetch, and app.startGateway are not part of this type.
+await syncCommands(app.rest, commands, {
+  applicationId: process.env.APPLICATION_ID,
+  // guildId: "development-guild-id",
+});
 ```
 
-An empty selection has `rest`, `features`, and `shutdown()`:
+Sync bulk-replaces definitions in the chosen global or guild scope. It accepts an
+explicit application ID, reads environment aliases, or fetches the current
+application when needed. Do not sync during interaction requests.
+
+REST accepts an explicit token or reads `BOT_TOKEN` / `DISCORD_TOKEN` where
+`process.env` exists. `httpFeature` accepts an explicit public key or reads
+`PUBLIC_KEY` / `DISCORD_PUBLIC_KEY`; command sync also recognizes
+`APPLICATION_ID` / `DISCORD_APPLICATION_ID`. Pass credentials explicitly on hosts
+that use environment bindings.
+
+## Externally invoked tasks
 
 ```ts
-const app = createClient({ features: {} });
-```
-
-Feature selections must be objects. Use `clientFeatures` to preserve inference
-when sharing a selection, and `Client<typeof features>` when naming its client type:
-
-```ts
-import {
-  type Client,
-  clientFeatures,
-  createClient,
-  createTask,
-  tasksFeature,
-} from "discord0";
+import { createClient, createTask, tasksFeature } from "discord0";
 
 const digest = createTask({
   expression: "0 9 * * *",
   timezone: "America/Toronto",
-}).handler(({ ctx }) => {
-  // ctx.rest is the typed Discord REST client.
-  console.log("Build the daily digest");
+}).handler(async ({ ctx }) => {
+  // Use ctx.rest to deliver the digest.
 });
 
-const features = clientFeatures({
-  jobs: tasksFeature({ tasks: { digest } }),
+const app = createClient({
+  features: { tasks: tasksFeature({ tasks: { digest } }) },
+  rest: { token: "your-bot-token" },
 });
-type App = Client<typeof features>;
-const app: App = createClient({ features });
+
+// Await this from your host's scheduled or queue invocation.
 await app.runTask("digest");
 ```
 
-Object keys can be aliases; a feature's `name` identifies it. `app.features` is a
-frozen snapshot of that object, preserving its keys and feature definitions.
-Dependencies must also be selected. TypeScript checks required and optional
-dependency contracts and conflicting transports. Initialization follows dependency
-order, independently of object key order. Runtime checks reject arrays, missing
-dependencies, duplicate names, cycles, and colliding APIs before they can silently
-overwrite another API.
+Cron expressions and timezones are metadata for deployment tooling. Configure
+your external scheduler separately; Discord0 starts no timers for scheduling.
+Add `.validator(schema)` to validate and transform task payloads. Without a
+validator, only undefined input is accepted. Errors propagate to the caller.
+Use durable storage for deduplication when your host can retry invocations.
 
-Use literal selections or `clientFeatures(...)` for precise inference. Widened
-objects such as `Record<string, AnyFeature>` expose only the core APIs because
-their contents cannot be guaranteed statically. Features use explicit types without
-global interface augmentation.
+## REST and rate limits
 
-## Built-in features
-
-The dependency column lists direct requirements; their requirements must also be
-selected. Nothing starts a socket, syncs commands, or schedules jobs automatically.
-
-| Feature                         | Adds                                                      | Requires     |
-| ------------------------------- | --------------------------------------------------------- | ------------ |
-| `interactionsFeature(options)`  | `router.dispatch`, `router.handle`, `router.route`          | None         |
-| `commandsFeature({ commands })` | `register`, `commands`, command and autocomplete routing   | Interactions |
-| `componentsFeature()`           | `component(id, handler)` and component routing             | Interactions |
-| `modalsFeature()`               | `modal(id, handler)` and modal submission routing          | Interactions |
-| `httpFeature(options)`          | Signed HTTP `fetch` handler                                | Interactions |
-| `serverFeature({ port })`       | `startServer()` for a Bun listener                         | HTTP         |
-| `gatewayFeature(options)`       | `startGateway()` with automatic sharding and resume        | Interactions |
-| `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                         | None         |
-
-REST is part of core. Command loading and syncing are standalone utilities.
-
-`httpFeature` and `gatewayFeature` are mutually exclusive. `shutdown()` stops the
-resources started by selected features in reverse dependency order. Cleanup keeps
-running when a hook fails and reports the failures together.
-
-## Commands and HTTP
-
-```ts
-import {
-  ApplicationCommandOptionType,
-  commandsFeature,
-  createClient,
-  createCommand,
-  httpFeature,
-  interactionsFeature,
-  serverFeature,
-  syncCommands,
-} from "discord0";
-
-const choose = createCommand({ name: "choose", description: "Choose a move" })
-  .options([
-    {
-      type: ApplicationCommandOptionType.String,
-      name: "move",
-      description: "Your move",
-      required: true,
-      choices: [
-        { name: "Rock", value: "rock" },
-        { name: "Paper", value: "paper" },
-      ],
-    },
-  ])
-  .handler(async ({ ctx, input }) => {
-    // input.move is "rock" | "paper".
-    await ctx.reply(`You chose ${input.move}.`);
-  });
-
-const app = createClient({
-  features: {
-    interactions: interactionsFeature(),
-    commands: commandsFeature({ commands: [choose] }),
-    http: httpFeature(),
-    server: serverFeature({ port: 3000 }),
-  },
-});
-
-// Sync explicitly on deployment; omit this utility from interaction workers.
-await syncCommands(app.rest, app.commands);
-app.startServer();
-```
-
-Set `BOT_TOKEN`, `PUBLIC_KEY`, and optionally `APPLICATION_ID`. Their old
-`DISCORD_TOKEN`, `DISCORD_PUBLIC_KEY`, and `DISCORD_APPLICATION_ID` aliases are also
-accepted. Set the application's public HTTPS Interactions Endpoint URL to
-`/interactions`. The [runnable example](examples/http.ts) includes commands and a task.
-
-Command options infer required fields, optional fields, choice literals, and nested
-subcommand objects. Entity options contain IDs; resolved entities are available on
-`ctx.interaction.data.resolved`. Context menus use the same factory with `type: 2`
-(user) or `type: 3` (message) and infer the corresponding interaction.
-
-`.validator(schema)` accepts Standard Schema v1 validators, including asynchronous
-validators. Handlers receive the validated/transformed output as `input`.
-
-Import `createCommandLoader` from `discord0/commands/loading` for filesystem loading:
-
-```ts
-const loadCommands = createCommandLoader(command => app.register(command));
-await loadCommands("src/commands/**/*.ts");
-```
-
-Each loader remembers loaded files and deduplicates default/named exports of the
-same definition. Import `syncCommands` from `discord0/commands/sync` and call
-`await syncCommands(app.rest, app.commands, { guildId })` to sync a guild. It accepts
-an explicit `applicationId`, reads the environment aliases, or fetches the current
-application when needed. Sync bulk-replaces that scope's definitions. A deployment
-script can use `createClient({ features: {} })` and pass command definitions
-directly, with no interaction or command routing features. These utilities can be
-omitted from workers that receive definitions directly.
-
-## Interaction handlers
-
-Message contexts provide `reply`, `replyEphemeral`, `defer`, `editReply`, `getReply`,
-`deleteReply`, and `followUp`. Commands and components can open a modal with
-`showModal(createModal(...))`; select `modalsFeature()` to handle its submission.
-
-With `componentsFeature()` or `modalsFeature()`, register exact IDs through
-`app.component(id, handler)` or `app.modal(id, handler)`. Component contexts provide
-`update` and `deferUpdate`. Modal submissions support those methods when opened
-from a message, and `ctx.text(id)` reads action-row or label text inputs. Other
-submitted fields remain available in the official interaction data types.
-
-Command `.autocomplete(ctx => ctx.choices([...]))` callbacks run automatically with
-`commandsFeature()`. Autocomplete without a callback receives an empty result.
-Component and modal handlers remain separate implementations, so selecting commands
-alone does not import those handlers.
-
-HTTP requests are checked for Ed25519 signatures, timestamp freshness, body size,
-and payload shape. Responses are returned inline. Slow message handlers defer
-after two seconds, and a later `reply` edits the original message. Configure
-`autoDeferAfterMs` and `autoDeferEphemeral` on `interactionsFeature`. Automatic
-messages are ephemeral by default; `ctx.defer(false)` explicitly creates a public
-reply. Its privacy cannot change afterward.
-
-For a serverless host, select `httpFeature({ publicKey, waitUntil })` and mount
-`app.fetch`. Supply the host's lifetime hook so deferred work continues after the
-initial response. For request-specific hooks, the lower-level
-`createInteractionHandler(app.router, { publicKey, waitUntil })` is also available.
-A Bun listener is included only with `serverFeature()`.
-
-See Discord's [interaction response documentation](https://docs.discord.com/developers/interactions/receiving-and-responding).
-
-## REST and rate limiting
-
-`app.rest.GET`, `POST`, `PUT`, `PATCH`, and `DELETE` infer paths, parameters, request
-bodies, and response types from the generated Discord OpenAPI schema. API failures
-throw `DiscordAPIError` with `status`, `code`, `message`, and `errors`. Empty 204
+`app.rest.GET`, `POST`, `PUT`, `PATCH`, and `DELETE` infer paths, parameters,
+request bodies, and responses from the generated Discord OpenAPI schema.
+`DiscordAPIError` exposes `status`, `code`, `message`, and `errors`. Empty 204
 responses return no data. Pass `signal` to cancel a request.
 
-Rate limiting is built into every created REST client, including the core client
-and `createREST()`. Requests use shared bucket queues, major-resource isolation,
-Discord's default global cap of 50 bot requests per second, and bounded HTTP 429
-retries. The limiter follows Discord's bucket and retry headers. Configure
-`maxRetries` and `offsetMs` through `createClient({ features, rest: { maxRetries,
-offsetMs } })` or the standalone REST options. An existing `DiscordREST` can also
-be passed as `rest`, for example when sharing a client or injecting a test double.
-
-Limits are stored in memory per REST client and shared by all its Gateway shards.
-Multiple processes or clients using the same token need external coordination.
+Every REST client has bucket queues, major-resource isolation, a default global
+cap of 50 bot requests per second, and bounded HTTP 429 retries. Configure
+`maxRetries` and `offsetMs` in `rest` options. Limits are in memory per client;
+concurrent serverless instances using the same token need external coordination
+to enforce a shared limit. An existing `DiscordREST` can be injected as `rest`.
 Other failures propagate without replaying potentially non-idempotent operations.
-Bot credentials are omitted from interaction and webhook
-token routes. File uploads use a per-request `bodySerializer` returning `FormData`
-with `payload_json` and `files[n]` fields, including across rate limit retries.
 
-See Discord's [rate limit documentation](https://docs.discord.com/developers/topics/rate-limits).
+Bot credentials are omitted from interaction and webhook token routes. Upload
+files with a per-request `bodySerializer` returning `FormData` containing
+`payload_json` and `files[n]`, including across rate limit retries.
 
-## Tasks and Gateway
+## Package entry points
 
-`createTask` retains its five-field cron expression and IANA timezone. An external
-scheduler invokes `app.runTask(name, payload)`; Discord0 does not start a cron timer.
-Add `.validator(schema)` to accept a payload and infer its transformed handler
-input. Without a validator, only undefined input is accepted. Task errors propagate
-to the invoking worker. Task-only clients select only tasks; core supplies REST,
-with no interaction transport or command modules.
-
-Select `gatewayFeature({ token, intents, onDispatch, onError })` with interactions
-to use the Gateway. Sharding is built in: `startGateway()` discovers
-Discord's recommended shard count and starts every shard with its `[id, count]`
-Identify payload. It resolves after all shards reach READY. Identify requests share
-the session-start budget and the five-second concurrency buckets returned by
-`/gateway/bot`. Exhausted budgets wait for reset and refresh before starting again.
-Each shard maintains its own heartbeat, sequence, resumable session, and reconnect
-loop. Outbound traffic is capped at 120 events per connection per minute; a shard
-reconnects if this cap would be exceeded. A fatal shard error stops every shard.
-Call `await app.shutdown()` to stop active shards and cancel queued starts.
-
-Gateway and REST each accept an explicit token or use `BOT_TOKEN`. Disable the
-application's Interactions Endpoint URL to receive interactions via the Gateway.
-Run one Gateway manager per bot token; coordination between processes is external.
-
-Remove previous `rateLimitsFeature()` selections and move their options into
-`createClient({ features, rest: { maxRetries, offsetMs } })`. The manual Gateway `shard` option is
-replaced by automatic discovery and management.
-
-Existing integrations can pass typed Gateway interactions to
-`app.router.handle(interaction)`. See Discord's [Gateway documentation](https://docs.discord.com/developers/events/gateway).
-
-## Bundle boundaries
-
-Root named imports are tree-shakeable. Individual entry points are also available:
+Root named imports are tree-shakeable. Narrow entry points are also available:
 
 ```ts
-import { createCommand } from "discord0/commands";
 import { clientFeatures, createClient } from "discord0/core";
-import { createCommandLoader } from "discord0/commands/loading";
+import { createCommand } from "discord0/commands";
 import { syncCommands } from "discord0/commands/sync";
+import { httpFeature } from "discord0/features/http";
 import { tasksFeature } from "discord0/features/tasks";
 import { createTask } from "discord0/tasks";
 ```
 
-The `features/*` entry points cover the eight optional runtime features, such as
-`interactions`, `commands`, and `http`. Import the feature factories you select;
-a central string/boolean registry would keep every implementation reachable.
-Bundle tests verify core REST with rate limiting, HTTP commands, tasks, modal-only
-routing, and Gateway selections. In particular, HTTP does not pull in filesystem
-loading, Gateway, tasks, the Bun listener, or unselected handler implementations.
-This follows the [explicit feature model used by TanStack Table](https://tanstack.com/table/latest/docs/guide/features).
+The six `features/*` entry points correspond to the table above. Bundle tests
+verify that unselected routing, tasks, and command sync implementations are
+omitted from interaction workers.
 
-## Migrating from the previous client
+## Scope migration
 
-`new Client(options)` is replaced by `createClient({ features })`; `Client` is now
-a type parameterized by the selection. Move configuration into the relevant feature
-factory. There is no implicit full preset or combined `login()` operation.
+Gateway classes, types, constants, `gatewayFeature`, `serverFeature`, `serve`,
+`RunningServer`, and `router.handle` have been removed. Deploy the signed HTTP
+endpoint through your serverless host. `ServerOptions` is now
+`InteractionHandlerOptions` and has no listener port option.
 
-| Previous API                          | Progressive API                                                        |
-| ------------------------------------- | ---------------------------------------------------------------------- |
-| Constructor `commands` option         | `commandsFeature({ commands })`                                        |
-| Constructor `tasks` option            | `tasksFeature({ tasks })`                                              |
-| `app.router.command(...)`             | `app.register(...)` with commands selected                             |
-| `app.router.component(...)`           | `app.component(...)` with components selected                          |
-| `app.router.modal(...)`               | `app.modal(...)` with modals selected                                  |
-| `login({ commands })`                 | Use the standalone `createCommandLoader(register)` utility             |
-| Automatic sync/start during `login()` | Call `syncCommands(rest, commands)`, `startServer()`, or `startGateway()` |
-| Always-present APIs                   | Core REST and only the selected optional feature APIs                  |
+Filesystem command loading and `discord0/commands/loading` have been removed;
+import definitions explicitly. `discord0 create` now generates a serverless
+Fetch entry point; configure its deployment through your chosen host.
 
-For the previous feature-based client:
-
-| Previous API | Current API |
-| ------------ | ----------- |
-| `features: [interactionsFeature(), commandsFeature()]` | `features: { interactions: interactionsFeature(), commands: commandsFeature() }` |
-| `restFeature(options)` | Move options to `createClient({ features, rest: options })` |
-| `autocompleteFeature()` | Remove it; commands include autocomplete routing |
-| `commandLoadingFeature()` and `app.loadCommands(source)` | `createCommandLoader(command => app.register(command))(source)` |
-| `commandSyncFeature(options)` and `app.syncCommands()` | `syncCommands(app.rest, commands, options)` |
-| `app.features` as an array of names | A frozen object preserving the selection's aliases and definitions |
-
-`createCommand`, `createTask`, typed REST payloads, and response helpers remain
-available. Replace older `SlashCommand`/`defineCommand` builders with
-`createCommand({...}).options([...]).handler(({ ctx, input }) => ...)`.
-
-## Development and layout
+## Development
 
 ```sh
 bun install --frozen-lockfile
 bun run typecheck
 bun test
-bun run examples/http.ts
 ```
 
-The source remains split into single-purpose files under `client`, `features`,
-`commands`, `tasks`, `interactions/contexts`, `http`, `gateway`, `rest/rate-limits`,
-`components`, `utils`, and `validation`. `features/contracts` contains dependency
-API descriptors; `src/index.ts` defines public exports. Regenerate
-`src/generated/discord-api.d.ts` with `bun run --cwd packages/discord0 schema`.
+Regenerate `src/generated/discord-api.d.ts` with `bun run schema`.

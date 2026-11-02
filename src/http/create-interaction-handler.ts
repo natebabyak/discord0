@@ -1,13 +1,13 @@
 import type { InteractionEndpoint } from "../interactions/router-types";
 import { parseInteraction } from "./parse-interaction";
 import { readBody } from "./read-body";
-import type { ServerOptions } from "./types";
+import type { InteractionHandlerOptions } from "./types";
 import { createSignatureVerifier } from "./verify-signature";
 
-/** Fetch-compatible, signed interactions endpoint for Bun or serverless hosts. */
+/** Fetch-compatible, signed interactions endpoint for serverless hosts. */
 export function createInteractionHandler(
   router: InteractionEndpoint,
-  options: ServerOptions,
+  options: InteractionHandlerOptions,
 ): (request: Request) => Promise<Response> {
   const limit = options.maxBodyBytes ?? 1_048_576;
   const age = options.maxTimestampAge ?? 300;

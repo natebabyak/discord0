@@ -3,17 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --watch src/index.ts",
-    "start": "bun run src/index.ts",
-    "sync": "bun run src/sync.ts",
-    "task": "bun run src/run-task.ts",
-    "typecheck": "bun check"
+    "typecheck": "bun check",
+    "sync": "bun run src/sync.ts"
   },
   "dependencies": {
-    "discord0": "latest"
+    "discord0": "*"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
-    "typescript": "^7.0.2"
+    "@types/bun": "latest",
+    "typescript": "^7"
   }
 }

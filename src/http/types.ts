@@ -1,7 +1,6 @@
-export interface ServerOptions {
+export interface InteractionHandlerOptions {
   publicKey: string;
   path?: string;
-  port?: number;
   /** Host lifecycle hook, required to finish deferred work on serverless hosts. */
   waitUntil?: (completion: Promise<void>) => void;
   maxBodyBytes?: number;

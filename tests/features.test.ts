@@ -188,7 +188,7 @@ describe("feature composition", () => {
       "requires feature: interactions",
     );
     const incompatible = defineFeature({
-      name: "gateway",
+      name: "incompatible",
       conflicts: ["http"],
       create: () => ({}),
     });
@@ -197,7 +197,7 @@ describe("feature composition", () => {
         sentinel,
         interactions: interactionsFeature(),
         http: httpFeature(),
-        gateway: incompatible,
+        incompatible,
       }),
     ).toThrow("Conflicting features");
     expect(initialized).toBe(false);

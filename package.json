@@ -9,14 +9,10 @@
     "./core": "./src/client/index.ts",
     "./features/*": "./src/features/*-feature.ts",
     "./commands": "./src/commands/index.ts",
-    "./commands/loading": "./src/commands/command-loader.ts",
     "./commands/sync": "./src/commands/sync-commands.ts",
     "./tasks": "./src/tasks/create-task.ts"
   },
   "type": "module",
-  "bin": {
-    "discord0": "./bin/create.mjs"
-  },
   "files": [
     "src",
     "bin",
@@ -40,5 +36,9 @@
     "@standard-schema/spec": "^1.1.0",
     "discord-api-types": "^0.38.57",
     "openapi-fetch": "^0.17.0"
+  },
+  "description": "A Discord application framework for serverless deployment.",
+  "bin": {
+    "discord0": "./bin/create.mjs"
   }
 }

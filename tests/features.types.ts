@@ -6,17 +6,23 @@ import { featureContract as publicFeatureContract } from "../src/client";
 import { restFeature } from "../src";
 // @ts-expect-error Autocomplete is included with commands and has no feature factory.
 import { autocompleteFeature } from "../src";
-// @ts-expect-error Loading commands is a standalone utility.
+// @ts-expect-error Filesystem loading is outside the serverless API.
 import { commandLoadingFeature } from "../src";
 // @ts-expect-error Syncing commands is a standalone utility.
 import { commandSyncFeature } from "../src";
 // @ts-expect-error Rate limiting is built in and has no feature factory.
 import { rateLimitsFeature } from "../src";
+// @ts-expect-error Persistent Gateway connections are outside the serverless API.
+import { Gateway, gatewayFeature, GatewayIntentBits } from "../src";
+// @ts-expect-error The deployment host owns HTTP serving.
+import { serve, serverFeature, type RunningServer } from "../src";
+// @ts-expect-error Commands must be imported explicitly.
+import { createCommandLoader } from "../src";
+import type { InteractionHandlerOptions } from "../src";
 import { createClient } from "../src/client/create-client";
 import { clientFeatures } from "../src/features/client-features";
 import { commandsFeature } from "../src/features/commands-feature";
 import { defineFeature } from "../src/features/define";
-import { gatewayFeature } from "../src/features/gateway-feature";
 import { httpFeature } from "../src/features/http-feature";
 import { interactionsFeature } from "../src/features/interactions-feature";
 import { tasksFeature } from "../src/features/tasks-feature";
@@ -33,10 +39,6 @@ export function featureTypeContracts() {
   // @ts-expect-error The feature helper also rejects arrays.
   clientFeatures([tasksFeature()]);
 
-  gatewayFeature({
-    // @ts-expect-error Shards are discovered and managed automatically.
-    shard: [0, 1],
-  });
 
   // @ts-expect-error Interactions were not selected.
   core.router;
@@ -113,9 +115,13 @@ export function featureTypeContracts() {
     },
   });
   void http.fetch(new Request("https://example.com"));
-  // @ts-expect-error A Bun listener requires serverFeature, not just HTTP.
+  // @ts-expect-error The host owns the HTTP listener.
   http.startServer();
-  // @ts-expect-error File loading is a standalone utility.
+  // @ts-expect-error Gateway sessions are outside the serverless API.
+  http.startGateway();
+  // @ts-expect-error HTTP interactions return their initial response inline.
+  http.router.handle({});
+  // @ts-expect-error Commands must be imported explicitly.
   http.loadCommands("commands");
   // @ts-expect-error Syncing is a standalone utility.
   http.syncCommands();
@@ -123,16 +129,15 @@ export function featureTypeContracts() {
   http.component("id", () => {});
   // @ts-expect-error Modal routing is not selected.
   http.modal("id", () => {});
-  createClient({
-    // @ts-expect-error HTTP and Gateway are mutually exclusive transports.
-    features: {
-      interactions: interactionsFeature(),
-      http: httpFeature(),
-      gateway: gatewayFeature(),
-    },
-  });
   createClient({ features: {}, rest: { maxRetries: 2, offsetMs: 25 } });
   createClient({ features: {}, rest: core.rest });
+
+  const endpointOptions: InteractionHandlerOptions = {
+    publicKey: "public-key",
+    // @ts-expect-error The deployment host configures listener ports.
+    port: 3000,
+  };
+  void endpointOptions;
 
   const key = Symbol("tasks");
   const symbolApp = createClient({ features: { [key]: tasksFeature() } });
