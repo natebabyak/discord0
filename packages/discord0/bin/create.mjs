@@ -18,10 +18,14 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
 const usage = `Usage: bunx discord0 create [directory]
+       discord0 dev [entrypoint]
+       discord0 sync [entrypoint]
        node bin/create.mjs <directory>
 
 Copy the bundled serverless template into a new or empty directory.
@@ -102,6 +106,41 @@ async function initialize(directory) {
 }
 
 const args = process.argv.slice(2);
+if (args[0] === "dev" || args[0] === "sync") {
+  if (args.length > 2 || args[1]?.startsWith("-")) {
+    console.error(usage);
+    process.exit(1);
+  }
+  const [command, entry = "src/index.ts"] = args;
+  const projectDirectory = process.cwd();
+  // Bun watches only files below its startup directory, including linked packages.
+  let watchDirectory = projectDirectory;
+  while (true) {
+    const path = relative(watchDirectory, packageDirectory);
+    if (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`)) break;
+    const parent = dirname(watchDirectory);
+    if (parent === watchDirectory) break;
+    watchDirectory = parent;
+  }
+  const result = spawnSync(
+    process.versions.bun ? process.execPath : "bun",
+    [
+      ...(command === "dev" ? ["--hot"] : []),
+      "--no-env-file",
+      ...[".env", ".env.local"].flatMap(name => {
+        const path = join(projectDirectory, name);
+        return existsSync(path) ? [`--env-file=${path}`] : [];
+      }),
+      join(packageDirectory, "bin", "run.ts"),
+      command,
+      resolve(entry),
+      projectDirectory,
+    ],
+    { stdio: "inherit", cwd: watchDirectory },
+  );
+  if (result.error) console.error(result.error.message);
+  process.exit(result.status ?? 1);
+}
 if (args[0] === "create") {
   args.shift();
   if (args.length === 0) args.push(".");

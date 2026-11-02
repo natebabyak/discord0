@@ -9,8 +9,8 @@
         "typescript": "^7",
       },
     },
-    "apps/http": {
-      "name": "@discord0/example-http",
+    "apps/ping": {
+      "name": "@discord0/example-ping",
       "dependencies": {
         "discord0": "workspace:*",
       },
@@ -35,7 +35,7 @@
     },
   },
   "packages": {
-    "@discord0/example-http": ["@discord0/example-http@workspace:apps/http"],
+    "@discord0/example-ping": ["@discord0/example-ping@workspace:apps/ping"],
 
     "@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
 

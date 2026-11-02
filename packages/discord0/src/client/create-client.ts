@@ -21,6 +21,7 @@ export function createClient<const Input extends FeatureInput>(
             ...restOptions,
             token:
               restOptions?.token ??
+              globalThis.process?.env.DISCORD_BOT_TOKEN ??
               globalThis.process?.env.BOT_TOKEN ??
               globalThis.process?.env.DISCORD_TOKEN,
           }),

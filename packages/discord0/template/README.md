@@ -1,20 +1,20 @@
 # Discord application
 
 A serverless Discord0 starter with `/ping`, a signed HTTP interaction endpoint,
-and a separate command deployment script.
+and one bot entry point in `src/index.ts`.
 
 ## Setup
 
 ```sh
 bun install
 cp .env.example .env
-# Fill in PUBLIC_KEY, BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
 bun run typecheck
 bun run sync
 bun dev
 ```
 
-Bun loads `.env` for the sync script. Sync bulk-replaces the command definitions
+The package CLI loads `.env` for command sync. Sync bulk-replaces the command definitions
 in the global scope, or the development guild when `GUILD_ID` is set. Run it when
 command definitions change, separately from interaction requests.
 
@@ -22,40 +22,49 @@ command definitions change, separately from interaction requests.
 `http://127.0.0.1:3000/interactions` with hot reload. Set `PORT` to use another
 port. Expose it through an HTTPS tunnel and set the Discord application's
 Interactions Endpoint URL to the tunnel's `/interactions` URL, then try `/ping`.
-Bun loads credentials from `.env` automatically.
+Bun loads credentials from `.env` automatically. The `dev` and `sync` scripts run
+`discord0 dev src/index.ts` and `discord0 sync src/index.ts`. The package owns
+the development server and sync tooling; no extra app files are needed. Sync
+uses the exported `app` and its registered commands.
 
 ## Deploy
 
-Use `src/index.ts` as your serverless entry point. It exports a worker-style
-`fetch(request, env, execution)` method using Web `Request` and `Response` objects.
-Configure your host's bundler to resolve TypeScript and the `discord0` package.
-Add the deployment configuration required by your chosen host; this starter does
-not select a provider or install a deployment CLI.
+The entry point exports `app = createApp({ botToken, commands })`. Import `app`
+in your host adapter and forward Web requests to `app.fetch(request, execution)`.
+The optional `execution` argument supplies the current invocation's `waitUntil`
+hook, keeping deferred command work alive after the response. Forward each
+invocation's own hook; do not capture an earlier invocation's context.
 
-Set `PUBLIC_KEY` in the host's environment bindings to your application's Discord
-public key. Set `BOT_TOKEN` as a secret binding if handlers need bot-authenticated
-REST calls. Interaction replies use the interaction token. `.env` is local setup
-only; it is not deployed as host bindings.
+Configure your host's bundler to resolve TypeScript and `discord0`. Expose
+`DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` through the host's environment.
+For hosts with bindings instead of `process.env`, pass `publicKey` and `botToken`
+to `createApp` from the adapter. The public key is required for signature
+verification; the bot token authenticates outgoing bot REST calls and command sync.
+Interaction replies use the interaction token. Local `.env` files are not deployed.
 
-The host adapter must pass a current invocation's `waitUntil` hook. This keeps
-handlers alive after an automatic deferred response. For a host with a different
-invocation API, adapt the exported entry point and forward its lifetime hook to
-`createInteractionHandler`. Do not capture an earlier invocation's context.
+This starter does not select a hosting provider or install a deployment CLI.
+Configure the host to invoke the adapter; a named `app` export alone is not a
+universal deployment format. For a Fetch-compatible host the adapter calls:
+
+```ts
+return app.fetch(request, {
+  waitUntil: completion => execution.waitUntil(completion),
+});
+```
 
 After deployment, set the Discord application's Interactions Endpoint URL to
 `https://YOUR-HOST/interactions`. Install the application with application command
 access, then try `/ping`. The endpoint also responds to Discord's signed PING
-verification request. The local `src/dev.ts` server is separate from the deployed
-worker entry point.
+verification request. Local development serves the same app.
 
 ## Edit
 
 - Add commands to `src/commands/` and explicitly export them in its `index.ts`.
-- Select additional routing features in `src/app.ts` when needed.
+- Configure the bot in `src/index.ts`. Use `createClient` for custom feature composition.
 - Sync command definitions again after changing their public shape.
 
-The entry point creates an application per invocation. Rate limits are local to
-that client; coordinate bot REST traffic externally across concurrent invocations.
+The exported app shares a client and rate limiter within its running instance.
+Coordinate bot REST traffic externally across multiple instances.
 Keep durable state in your host's storage. Scheduled tasks can be added with
 Discord0's task APIs and invoked by an external scheduler.
 

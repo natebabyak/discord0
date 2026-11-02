@@ -25,8 +25,8 @@ const bunTypeRoots = dirname(
 const runtime = Bun.which("node") ?? process.execPath;
 const temporaryDirectories: string[] = [];
 
-async function temporaryDirectory() {
-  const directory = await mkdtemp(join(tmpdir(), "discord0-create-"));
+async function temporaryDirectory(root = tmpdir()) {
+  const directory = await mkdtemp(join(root, "discord0-create-"));
   temporaryDirectories.push(directory);
   return directory;
 }
@@ -36,7 +36,7 @@ afterEach(async () => {
     // Only recursively remove the exact temporary root owned by this test.
     const absolute = resolve(directory);
     if (
-      dirname(absolute) !== resolve(tmpdir()) ||
+      ![resolve(tmpdir()), resolve(packageDirectory, "../..")].includes(dirname(absolute)) ||
       !basename(absolute).startsWith("discord0-create-")
     )
       throw new Error(`Unexpected cleanup target: ${absolute}`);
@@ -91,7 +91,11 @@ describe("project scaffolding", () => {
     );
     const manifest = await Bun.file(join(destination, "package.json")).json();
     expect(manifest.name).toBe("my-app");
-    expect(manifest.scripts.dev).toBe("bun --hot src/dev.ts");
+    expect(manifest.scripts.dev).toBe("discord0 dev src/index.ts");
+    expect(manifest.scripts.sync).toBe("discord0 sync src/index.ts");
+    expect((await readdir(join(destination, "src"))).sort()).toEqual([
+      "commands", "index.ts",
+    ]);
     expect(manifest.dependencies.discord0).toBe(`^${packageJSON.version}`);
     expect(
       (await Bun.file(join(templateDirectory, "package.json")).json()).name,
@@ -244,14 +248,15 @@ describe("project scaffolding", () => {
     ).toBe(0);
     await writeFile(join(project, "verify.ts"), `
       import assert from "node:assert/strict";
-      import worker from "./src/index";
+      import { app } from "./src/index";
       const localFetch = globalThis.fetch;
       globalThis.fetch = async () => { throw new Error("Unexpected network request"); };
       const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
       const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
       process.env.PUBLIC_KEY = publicKey;
       process.env.PORT = "0";
-      const { default: server } = await import("./src/dev");
+      const { serve } = await import(${JSON.stringify(join(packageDirectory, "bin", "run.ts").replaceAll("\\", "/"))});
+      const server = serve(app);
       const completions = [];
       const execution = { waitUntil(promise) { completions.push(promise); } };
       try {
@@ -273,7 +278,7 @@ describe("project scaffolding", () => {
         const localResponse = await localFetch(localRequest);
         assert.equal(localResponse.status, 200);
         assert.deepEqual(await localResponse.json(), expected);
-        const response = await worker.fetch(request, { PUBLIC_KEY: publicKey }, execution);
+        const response = await app.fetch(request, execution);
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), expected);
       }
@@ -290,5 +295,73 @@ describe("project scaffolding", () => {
     );
     expect(smoke.exitCode, smoke.stdout.toString() + smoke.stderr.toString()).toBe(0);
     expect(smoke.stdout.toString()).toContain("Signed interactions passed");
+  });
+
+  test("sync CLI reads the exported app and preserves the selected command scope", async () => {
+    const cwd = await temporaryDirectory();
+    await mkdir(join(cwd, "src"));
+    await writeFile(join(cwd, "src", "index.ts"), `
+      import assert from "node:assert/strict";
+      export const app = {
+          fetch() { return new Response(); },
+          commands: [{ data: { name: "ping", description: "Ping" } }],
+          rest: { async PUT(path, options) {
+            assert.equal(path, "/applications/{application_id}/guilds/{guild_id}/commands");
+            assert.deepEqual(options.params.path, { application_id: "123", guild_id: "456" });
+            assert.deepEqual(options.body, [{ name: "ping", description: "Ping" }]);
+            return { data: options.body };
+          } },
+        };
+    `);
+    await writeFile(join(cwd, ".env"), "BOT_TOKEN=test-token\nAPPLICATION_ID=123\nGUILD_ID=456\n");
+    const result = Bun.spawnSync([process.execPath, entrypoint, "sync"], {
+      cwd, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, BOT_TOKEN: "test-token", APPLICATION_ID: "123", GUILD_ID: "456" },
+    });
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    expect(result.stdout.toString()).toContain("Synced 1 commands.");
+  });
+
+  test("the dev CLI hot-reloads a workspace project without watcher warnings", async () => {
+    const cwd = await temporaryDirectory(resolve(packageDirectory, "../.."));
+    const entry = join(cwd, "index.ts");
+    const source = (message: string) => `
+    setTimeout(() => process.exit(0), 1200);
+    export const app = {
+      fetch(request, execution) {
+        execution.waitUntil(Promise.resolve());
+        return new Response(${JSON.stringify(message)} + process.env.PUBLIC_KEY);
+      }
+    };`;
+    await writeFile(entry, source("before:"));
+    const child = Bun.spawn([
+      process.execPath, entrypoint, "dev", entry,
+    ], {
+      cwd, stdout: "pipe", stderr: "pipe",
+      env: { ...process.env, PUBLIC_KEY: "test-key", PORT: "0" },
+    });
+    const errors = new Response(child.stderr).text();
+    try {
+      const reader = child.stdout.getReader();
+      const first = await reader.read();
+      const output = new TextDecoder().decode(first.value);
+      const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/interactions/)?.[0];
+      expect(url, output || await errors).toBeDefined();
+      expect(await (await fetch(url!)).text()).toBe("before:test-key");
+      await writeFile(entry, source("after:"));
+      let body = "";
+      const deadline = Date.now() + 3000;
+      while (Date.now() < deadline) {
+        body = await (await fetch(url!)).text();
+        if (body === "after:test-key") break;
+        await Bun.sleep(25);
+      }
+      expect(body).toBe("after:test-key");
+      reader.releaseLock();
+    } finally {
+      await child.exited;
+    }
+    expect(await errors).not.toContain("will not be watched");
+    expect(child.exitCode).toBe(0);
   });
 });

@@ -4,6 +4,7 @@ import { InteractionType } from "discord-api-types/v10";
 
 import {
   commandsFeature,
+  createApp,
   createClient,
   createCommand,
   createInteractionHandler,
@@ -60,6 +61,34 @@ function router() {
 }
 
 describe("signed HTTP interactions", () => {
+  test("createApp routes commands, verifies signatures, and keeps invocation hooks separate", async () => {
+    const app = createApp({
+      publicKey,
+      botToken: "test-token",
+      commands: [createCommand({ name: "ping", description: "Ping" }).handler(
+        async ({ ctx }) => { await ctx.reply("Pong!"); },
+      )],
+    });
+    const first: Promise<void>[] = [];
+    const second: Promise<void>[] = [];
+    const responses = await Promise.all([
+      app.fetch(await signed(slash()), { waitUntil: promise => { first.push(promise); } }),
+      app.fetch(await signed(slash()), { waitUntil: promise => { second.push(promise); } }),
+    ]);
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ type: 4, data: { content: "Pong!" } });
+    }
+    expect(first).toHaveLength(1);
+    expect(second).toHaveLength(1);
+    expect(first[0]).not.toBe(second[0]);
+    await Promise.all([...first, ...second]);
+    expect((await app.fetch(new Request("https://example.com/interactions", {
+      method: "POST", body: "{}",
+    }))).status).toBe(401);
+    expect(app.commands.map(command => command.data.name)).toEqual(["ping"]);
+    await app.shutdown();
+  });
   test("selected HTTP and command features compose a signed fetch endpoint", async () => {
     const app = createClient({
       rest: {

@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun --hot src/dev.ts",
+    "dev": "discord0 dev src/index.ts",
     "typecheck": "bun check",
-    "sync": "bun run src/sync.ts"
+    "sync": "discord0 sync src/index.ts"
   },
   "dependencies": {
     "discord0": "*"

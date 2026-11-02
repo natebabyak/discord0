@@ -1,4 +1,5 @@
 export * from "./client/index";
+export { createApp, type AppOptions, type AppExecutionContext } from "./create-app";
 export { syncCommands, type CommandSyncOptions } from "./commands/sync-commands";
 export * from "./features/commands-feature";
 export * from "./features/components-feature";

@@ -19,7 +19,7 @@ bunx discord0 create my-app
 cd my-app
 bun install
 cp .env.example .env
-# Fill in PUBLIC_KEY, BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
 bun run typecheck
 bun run sync
 bun dev
@@ -33,16 +33,27 @@ without installing dependencies or contacting Discord.
 From the repository root, run
 `bun packages/discord0/bin/create.mjs create my-app` instead.
 
-The [starter](template/README.md) includes `/ping`, explicit command imports,
-a worker-style `src/index.ts`, invocation-scoped `waitUntil`, and a separate sync
-script. Configure your serverless host to bundle that entry point, set `PUBLIC_KEY`
-as an environment binding, and add `BOT_TOKEN` as a secret for bot REST calls.
-Adapt the Fetch entry point to your host's API and set the Discord Interactions
-Endpoint URL to `https://YOUR-HOST/interactions`. Deployment configuration and
-local emulation belong to your chosen host.
+The [starter](template/README.md) includes `/ping` and a single `src/index.ts`:
+
+```ts
+import { createApp } from "discord0";
+import { commands } from "./commands";
+
+const botToken = process.env.DISCORD_BOT_TOKEN;
+export const app = createApp({ botToken, commands });
+```
+
+`createApp` configures command routing and a signed HTTP endpoint. It reads
+`DISCORD_PUBLIC_KEY` (or `PUBLIC_KEY`), or accepts an explicit `publicKey` option.
+Importing the app starts no server and does not sync commands. Production hosts
+forward requests to `app.fetch(request, execution)`, passing their current
+invocation's `waitUntil` hook. See the starter guide for host configuration.
 
 For local development, `bun dev` serves `/interactions` on port 3000 with hot
-reload (`PORT` overrides the port). Use an HTTPS tunnel to let Discord reach it.
+reload (`PORT` overrides the port). The scripts use `discord0 dev src/index.ts`
+and `discord0 sync src/index.ts`; no `dev.ts` or `sync.ts` is needed. Sync reads
+the commands from the entry point's exported `app`. Use an HTTPS
+tunnel to let Discord reach the local endpoint.
 
 The generated project depends on the CLI's matching published framework version.
 For local framework development before publishing, replace that dependency with
@@ -185,7 +196,7 @@ Sync bulk-replaces definitions in the chosen global or guild scope. It accepts a
 explicit application ID, reads environment aliases, or fetches the current
 application when needed. Do not sync during interaction requests.
 
-REST accepts an explicit token or reads `BOT_TOKEN` / `DISCORD_TOKEN` where
+REST accepts an explicit token or reads `DISCORD_BOT_TOKEN` / `BOT_TOKEN` / `DISCORD_TOKEN` where
 `process.env` exists. `httpFeature` accepts an explicit public key or reads
 `PUBLIC_KEY` / `DISCORD_PUBLIC_KEY`; command sync also recognizes
 `APPLICATION_ID` / `DISCORD_APPLICATION_ID`. Pass credentials explicitly on hosts
