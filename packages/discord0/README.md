@@ -19,9 +19,10 @@ bunx discord0 create my-app
 cd my-app
 bun install
 cp .env.example .env
-# Fill in BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in PUBLIC_KEY, BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
 bun run typecheck
 bun run sync
+bun dev
 ```
 
 Run `bunx discord0 create` in an empty directory to initialize it directly, or
@@ -39,6 +40,9 @@ as an environment binding, and add `BOT_TOKEN` as a secret for bot REST calls.
 Adapt the Fetch entry point to your host's API and set the Discord Interactions
 Endpoint URL to `https://YOUR-HOST/interactions`. Deployment configuration and
 local emulation belong to your chosen host.
+
+For local development, `bun dev` serves `/interactions` on port 3000 with hot
+reload (`PORT` overrides the port). Use an HTTPS tunnel to let Discord reach it.
 
 The generated project depends on the CLI's matching published framework version.
 For local framework development before publishing, replace that dependency with
@@ -234,20 +238,28 @@ files with a per-request `bodySerializer` returning `FormData` containing
 
 ## Package entry points
 
-Root named imports are tree-shakeable. Narrow entry points are also available:
+Import the public API and generated schema types from the package root:
 
 ```ts
-import { clientFeatures, createClient } from "discord0/core";
-import { createCommand } from "discord0/commands";
-import { syncCommands } from "discord0/commands/sync";
-import { httpFeature } from "discord0/features/http";
-import { tasksFeature } from "discord0/features/tasks";
-import { createTask } from "discord0/tasks";
+import {
+  clientFeatures,
+  createClient,
+  createCommand,
+  createTask,
+  httpFeature,
+  syncCommands,
+  tasksFeature,
+  type components,
+  type paths,
+} from "discord0";
 ```
 
-The six `features/*` entry points correspond to the table above. Bundle tests
-verify that unselected routing, tasks, and command sync implementations are
-omitted from interaction workers.
+Root named imports are tree-shakeable with a bundler that honors `sideEffects`.
+Schema imports are type-only and add no runtime code. Bundle tests compare root
+imports with the existing subpaths and verify that unselected routing, tasks,
+and command sync implementations are omitted from interaction workers.
+The `core`, `commands`, `commands/sync`, `features/*`, `tasks`, and `schema`
+subpaths remain available for compatibility.
 
 ## Scope migration
 

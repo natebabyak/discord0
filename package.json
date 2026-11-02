@@ -7,6 +7,7 @@
     "apps/*"
   ],
   "scripts": {
+    "dev": "bun run --cwd apps/ping dev",
     "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck",
     "test": "bun test packages apps",
     "schema": "bun run --cwd packages/discord0 schema"

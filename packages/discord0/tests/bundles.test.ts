@@ -1,13 +1,36 @@
 import { describe, expect, test } from "bun:test";
 import { fileURLToPath } from "node:url";
 
-async function bundle(name: string): Promise<string> {
+async function bundle(
+  name: string,
+  rootImports = true,
+  minify = false,
+): Promise<string> {
   const result = await Bun.build({
     entrypoints: [
       fileURLToPath(new URL(`./bundle-fixtures/${name}.ts`, import.meta.url)),
     ],
     target: "browser",
-    minify: false,
+    // Identifier allocation can vary with traversal order; compare retained code.
+    minify: minify ? { syntax: true, whitespace: true, identifiers: false } : false,
+    plugins: rootImports
+      ? [{
+          name: "root-imports",
+          setup(build) {
+            // Keep the subpath fixtures as a baseline for the same root imports.
+            build.onLoad(
+              { filter: /bundle-fixtures[/\\].*\.ts$/ },
+              async ({ path }) => ({
+                contents: (await Bun.file(path).text()).replace(
+                  /from "discord0\/[^"]+"/g,
+                  'from "discord0"',
+                ),
+                loader: "ts",
+              }),
+            );
+          },
+        }]
+      : [],
   });
   if (!result.success)
     throw new AggregateError(result.logs, `Failed to bundle ${name}`);
@@ -17,6 +40,14 @@ async function bundle(name: string): Promise<string> {
 }
 
 describe("optional feature bundles", () => {
+  for (const name of ["rest", "commands", "sync", "tasks"]) {
+    test(`${name} root imports have no bundle size overhead`, async () => {
+      const root = await bundle(name, true, true);
+      const subpath = await bundle(name, false, true);
+      expect(root.length).toBeLessThanOrEqual(subpath.length);
+    });
+  }
+
   test("root imports include core REST and omit optional implementations", async () => {
     const code = await bundle("core");
     expect(code).toContain("Discord REST requests");
@@ -32,7 +63,7 @@ describe("optional feature bundles", () => {
     expect(code).toContain("Duplicate feature");
   });
 
-  test("core subpath imports retain mandatory rate limiting", async () => {
+  test("root REST imports retain mandatory rate limiting", async () => {
     const code = await bundle("rest");
     expect(code).toContain("Discord REST requests");
     expect(code).toContain("Invalid rate limit options");
@@ -64,7 +95,7 @@ describe("optional feature bundles", () => {
       expect(code).not.toContain(marker);
   });
 
-  test("subpath task imports omit every interaction transport", async () => {
+  test("root task imports omit every interaction transport", async () => {
     const code = await bundle("tasks");
     expect(code).toContain("Unknown task");
     for (const marker of [
@@ -91,7 +122,7 @@ describe("optional feature bundles", () => {
       expect(code).not.toContain(marker);
   });
 
-  test("command subpath imports can omit filesystem loading and syncing", async () => {
+  test("root command imports can omit filesystem loading and syncing", async () => {
     const code = await bundle("commands");
     for (const marker of [
       "node:fs",

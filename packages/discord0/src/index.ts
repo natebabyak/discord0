@@ -63,4 +63,10 @@ export {
   MessageFlags,
 } from "discord-api-types/v10";
 export type { APIInteraction } from "discord-api-types/v10";
-export type { paths, components, operations } from "./generated/discord-api";
+export type {
+  paths,
+  webhooks,
+  components,
+  $defs,
+  operations,
+} from "./generated/discord-api";

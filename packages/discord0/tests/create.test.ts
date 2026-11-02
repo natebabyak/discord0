@@ -77,6 +77,7 @@ describe("project scaffolding", () => {
     const result = run(cwd, ["my-app"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(result.stdout.toString()).toContain("bun install");
+    expect(result.stdout.toString()).toContain("bun dev");
     const destination = join(cwd, "my-app");
     for (const source of await templateFiles(templateDirectory)) {
       if (source === "package.json") continue;
@@ -90,6 +91,7 @@ describe("project scaffolding", () => {
     );
     const manifest = await Bun.file(join(destination, "package.json")).json();
     expect(manifest.name).toBe("my-app");
+    expect(manifest.scripts.dev).toBe("bun --hot src/dev.ts");
     expect(manifest.dependencies.discord0).toBe(`^${packageJSON.version}`);
     expect(
       (await Bun.file(join(templateDirectory, "package.json")).json()).name,
@@ -225,8 +227,6 @@ describe("project scaffolding", () => {
         compilerOptions: {
           paths: {
             discord0: [join(packageDirectory, "src", "index.ts")],
-            "discord0/core": [join(packageDirectory, "src", "client", "index.ts")],
-            "discord0/commands/sync": [join(packageDirectory, "src", "commands", "sync-commands.ts")],
           },
           typeRoots: [bunTypeRoots],
         },
@@ -245,11 +245,16 @@ describe("project scaffolding", () => {
     await writeFile(join(project, "verify.ts"), `
       import assert from "node:assert/strict";
       import worker from "./src/index";
+      const localFetch = globalThis.fetch;
       globalThis.fetch = async () => { throw new Error("Unexpected network request"); };
       const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
       const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
+      process.env.PUBLIC_KEY = publicKey;
+      process.env.PORT = "0";
+      const { default: server } = await import("./src/dev");
       const completions = [];
       const execution = { waitUntil(promise) { completions.push(promise); } };
+      try {
       for (const [payload, expected] of [
         [{ type: 1 }, { type: 1 }],
         [{ type: 2, id: "1", application_id: "2", token: "test", version: 1,
@@ -264,12 +269,19 @@ describe("project scaffolding", () => {
             "x-signature-ed25519": signature, "x-signature-timestamp": timestamp,
           },
         });
+        const localRequest = new Request(new URL("/interactions", server.url), request.clone());
+        const localResponse = await localFetch(localRequest);
+        assert.equal(localResponse.status, 200);
+        assert.deepEqual(await localResponse.json(), expected);
         const response = await worker.fetch(request, { PUBLIC_KEY: publicKey }, execution);
         assert.equal(response.status, 200);
         assert.deepEqual(await response.json(), expected);
       }
       assert.equal(completions.length, 2);
       await Promise.all(completions);
+      } finally {
+        await server.stop(true);
+      }
       console.log("Signed interactions passed");
     `);
     const smoke = Bun.spawnSync(

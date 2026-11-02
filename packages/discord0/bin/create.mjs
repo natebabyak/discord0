@@ -121,8 +121,10 @@ Open the new directory and run:
 
 Copy .env.example to .env and fill in your Discord credentials, then run:
   bun run sync
+  bun dev
 
-Deploy src/index.ts using your serverless host. See README.md for the host adapter.`);
+Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
+Deploy src/index.ts using your serverless host. See README.md for details.`);
   } catch (error) {
     console.error(
       `Could not create project: ${error instanceof Error ? error.message : String(error)}`,

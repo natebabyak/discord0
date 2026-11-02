@@ -7,7 +7,7 @@ workspace.
   starter template, and tests. This is the package published as `discord0`.
 - [apps](apps/README.md): example applications using the local framework through
   `workspace:*` dependencies.
-- [apps/http](apps/http/README.md): a serverless signed HTTP endpoint with `/ping`.
+- [apps/ping](apps/ping/README.md): a signed HTTP endpoint with `/ping`.
 
 ## Development
 
@@ -20,6 +20,12 @@ bun test
 Install dependencies at the root; the workspace shares one `bun.lock`. Examples
 resolve `discord0` to `packages/discord0`, so edits to the framework are immediately
 available to them. The repository root and examples are private packages.
+
+To run the ping bot locally, copy `apps/ping/.env.example` to `apps/ping/.env`,
+fill in the credentials, and run `bun run --cwd apps/ping sync` once to register
+commands. Then run `bun dev` from the root. The endpoint listens at
+`http://127.0.0.1:3000/interactions`; expose it through an HTTPS tunnel and set
+Discord's Interactions Endpoint URL to that tunnel's `/interactions` URL.
 
 Regenerate the Discord API schema with `bun run schema`.
 

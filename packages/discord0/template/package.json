@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "dev": "bun --hot src/dev.ts",
     "typecheck": "bun check",
     "sync": "bun run src/sync.ts"
   },

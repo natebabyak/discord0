@@ -1,5 +1,4 @@
-import { createClient } from "discord0/core";
-import { syncCommands } from "discord0/commands/sync";
+import { createClient, syncCommands } from "discord0";
 import { commands } from "./commands";
 
 const token = process.env.BOT_TOKEN;
