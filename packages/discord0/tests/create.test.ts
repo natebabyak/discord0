@@ -253,7 +253,7 @@ describe("project scaffolding", () => {
       globalThis.fetch = async () => { throw new Error("Unexpected network request"); };
       const keys = await crypto.subtle.generateKey("Ed25519", true, ["sign", "verify"]);
       const publicKey = Buffer.from(await crypto.subtle.exportKey("raw", keys.publicKey)).toString("hex");
-      process.env.PUBLIC_KEY = publicKey;
+      process.env.DISCORD_PUBLIC_KEY = publicKey;
       process.env.PORT = "0";
       const { serve } = await import(${JSON.stringify(join(packageDirectory, "bin", "run.ts").replaceAll("\\", "/"))});
       const server = serve(app);
@@ -297,7 +297,12 @@ describe("project scaffolding", () => {
     expect(smoke.stdout.toString()).toContain("Signed interactions passed");
   });
 
-  test("sync CLI reads the exported app and preserves the selected command scope", async () => {
+  test.each([
+    { args: ["--global"], guildId: undefined },
+    { args: ["src/index.ts", "--global"], guildId: undefined },
+    { args: ["--guild", "100000000000000456", "src/index.ts"], guildId: "100000000000000456" },
+    { args: ["src/index.ts", "--guild=100000000000000456"], guildId: "100000000000000456" },
+  ])("sync CLI selects scope explicitly: %j", async ({ args, guildId }) => {
     const cwd = await temporaryDirectory();
     await mkdir(join(cwd, "src"));
     await writeFile(join(cwd, "src", "index.ts"), `
@@ -306,20 +311,49 @@ describe("project scaffolding", () => {
           fetch() { return new Response(); },
           commands: [{ data: { name: "ping", description: "Ping" } }],
           rest: { async PUT(path, options) {
-            assert.equal(path, "/applications/{application_id}/guilds/{guild_id}/commands");
-            assert.deepEqual(options.params.path, { application_id: "123", guild_id: "456" });
+            assert.equal(path, ${JSON.stringify(guildId
+              ? "/applications/{application_id}/guilds/{guild_id}/commands"
+              : "/applications/{application_id}/commands")});
+            assert.deepEqual(options.params.path, ${JSON.stringify({ application_id: "123", ...(guildId ? { guild_id: guildId } : {}) })});
             assert.deepEqual(options.body, [{ name: "ping", description: "Ping" }]);
             return { data: options.body };
           } },
         };
     `);
-    await writeFile(join(cwd, ".env"), "BOT_TOKEN=test-token\nAPPLICATION_ID=123\nGUILD_ID=456\n");
-    const result = Bun.spawnSync([process.execPath, entrypoint, "sync"], {
-      cwd, stdout: "pipe", stderr: "pipe",
-      env: { ...process.env, BOT_TOKEN: "test-token", APPLICATION_ID: "123", GUILD_ID: "456" },
-    });
-    expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect(result.stdout.toString()).toContain("Synced 1 commands.");
+    await writeFile(join(cwd, ".env"), "BOT_TOKEN=test-token\nAPPLICATION_ID=123\nGUILD_ID=100000000000000999\nDISCORD_GUILD_ID=100000000000000999\n");
+    for (const executable of [runtime, process.execPath]) {
+      const result = Bun.spawnSync([executable, entrypoint, "sync", ...args], {
+        cwd, stdout: "pipe", stderr: "pipe",
+        env: { ...process.env, BOT_TOKEN: "test-token", APPLICATION_ID: "123", GUILD_ID: "100000000000000999", DISCORD_GUILD_ID: "100000000000000999" },
+      });
+      expect(result.exitCode, result.stderr.toString()).toBe(0);
+      expect(result.stdout.toString()).toContain(`Synced 1 commands (${guildId ? `guild ${guildId}` : "global"}).`);
+    }
+  });
+
+  test("sync CLI rejects missing, conflicting, and invalid scope arguments before loading the app", async () => {
+    const cwd = await temporaryDirectory();
+    await mkdir(join(cwd, "src"));
+    await writeFile(join(cwd, "src", "index.ts"), 'throw new Error("App must not be loaded");');
+    for (const args of [
+      [],
+      ["--global", "--guild", "100000000000000456"],
+      ["--guild"],
+      ["--guild", ""],
+      ["--guild", "not-an-id"],
+      ["--guild", "123"],
+      ["--guild", "100000000000000000000"],
+      ["--gloabl"],
+      ["--global", "one.ts", "two.ts"],
+    ]) {
+      const result = run(cwd, ["sync", ...args], entrypoint, process.execPath);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("Usage:");
+      expect(result.stderr.toString()).not.toContain("App must not be loaded");
+    }
+    const help = run(cwd, ["sync", "--help"], entrypoint, process.execPath);
+    expect(help.exitCode).toBe(0);
+    expect(help.stdout.toString()).toContain("--global | --guild <id>");
   });
 
   test("the dev CLI hot-reloads a workspace project without watcher warnings", async () => {

@@ -12,13 +12,18 @@ From the repository root:
 bun install
 cd apps/ping
 cp .env.example .env
-# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and DISCORD_APPLICATION_ID.
 bun run typecheck
-bun run sync
+bun run sync --global
 bun dev
 ```
 
-After setup, `bun dev` also works from the repository root. It starts
+Use `bun run sync --guild YOUR_SERVER_ID` to register commands in a development
+server. Every sync requires `--global` or `--guild <id>`; guild environment
+variables do not select the scope. Sync bulk-replaces the selected scope,
+deleting definitions removed from the app.
+
+After setup, `bun dev` and `bun run sync --global` also work from the repository root. Dev starts
 `http://127.0.0.1:3000/interactions` with hot reload; set `PORT` to change the port.
 Expose that endpoint through an HTTPS tunnel and set Discord's Interactions
 Endpoint URL to the tunnel's `/interactions` URL to use `/ping` locally.

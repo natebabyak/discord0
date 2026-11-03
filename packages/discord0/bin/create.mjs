@@ -20,19 +20,22 @@ import {
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
+import { parseArgs } from "node:util";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
 const usage = `Usage: bunx discord0 create [directory]
        discord0 dev [entrypoint]
-       discord0 sync [entrypoint]
+       discord0 sync [entrypoint] (--global | --guild <id>)
        node bin/create.mjs <directory>
 
 Copy the bundled serverless template into a new or empty directory.
 Omit directory (or use .) to initialize an empty current directory.
 
 Options:
-  -h, --help  Show this help
+  --global      Sync global commands
+  --guild <id>  Sync commands to one server
+  -h, --help    Show this help
 `;
 
 async function initialize(directory) {
@@ -107,11 +110,38 @@ async function initialize(directory) {
 
 const args = process.argv.slice(2);
 if (args[0] === "dev" || args[0] === "sync") {
-  if (args.length > 2 || args[1]?.startsWith("-")) {
+  const command = args[0];
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: args.slice(1),
+      allowPositionals: true,
+      options: {
+        help: { type: "boolean", short: "h" },
+        ...(command === "sync" ? {
+          global: { type: "boolean" },
+          guild: { type: "string" },
+        } : {}),
+      },
+    });
+    if (parsed.values.help) {
+      console.log(usage);
+      process.exit(0);
+    }
+    if (parsed.positionals.length > 1)
+      throw new Error("Pass at most one entry point.");
+    if (command === "sync") {
+      if (Number(parsed.values.global === true) + Number(parsed.values.guild !== undefined) !== 1)
+        throw new Error("Choose exactly one scope: --global or --guild <id>.");
+      if (parsed.values.guild !== undefined && !/^\d{17,20}$/.test(parsed.values.guild))
+        throw new Error("--guild requires a Discord server ID (17–20 digits).");
+    }
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
     console.error(usage);
     process.exit(1);
   }
-  const [command, entry = "src/index.ts"] = args;
+  const entry = parsed.positionals[0] ?? "src/index.ts";
   const projectDirectory = process.cwd();
   // Bun watches only files below its startup directory, including linked packages.
   let watchDirectory = projectDirectory;
@@ -135,6 +165,7 @@ if (args[0] === "dev" || args[0] === "sync") {
       command,
       resolve(entry),
       projectDirectory,
+      ...(command === "sync" && parsed.values.guild ? [parsed.values.guild] : []),
     ],
     { stdio: "inherit", cwd: watchDirectory },
   );
@@ -159,7 +190,7 @@ Open the new directory and run:
   bun install
 
 Copy .env.example to .env and fill in your Discord credentials, then run:
-  bun run sync
+  bun run sync --global
   bun dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.

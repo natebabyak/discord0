@@ -8,22 +8,24 @@ and one bot entry point in `src/index.ts`.
 ```sh
 bun install
 cp .env.example .env
-# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID.
 bun run typecheck
-bun run sync
+bun run sync --global
 bun dev
 ```
 
-The package CLI loads `.env` for command sync. Sync bulk-replaces the command definitions
-in the global scope, or the development guild when `GUILD_ID` is set. Run it when
-command definitions change, separately from interaction requests.
+The package CLI loads credentials from `.env` for command sync. Choose exactly
+one scope: `bun run sync --global` or `bun run sync --guild YOUR_SERVER_ID`.
+The CLI ignores `GUILD_ID` and `DISCORD_GUILD_ID`. Sync bulk-replaces the command
+definitions in the selected scope, deleting definitions removed from the app.
+Run it when command definitions change, separately from interaction requests.
 
 `bun dev` starts the signed interaction endpoint at
 `http://127.0.0.1:3000/interactions` with hot reload. Set `PORT` to use another
 port. Expose it through an HTTPS tunnel and set the Discord application's
 Interactions Endpoint URL to the tunnel's `/interactions` URL, then try `/ping`.
 Bun loads credentials from `.env` automatically. The `dev` and `sync` scripts run
-`discord0 dev src/index.ts` and `discord0 sync src/index.ts`. The package owns
+`discord0 dev src/index.ts` and `discord0 sync src/index.ts --global`. The package owns
 the development server and sync tooling; no extra app files are needed. Sync
 uses the exported `app` and its registered commands.
 

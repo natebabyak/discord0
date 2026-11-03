@@ -8,6 +8,7 @@
   ],
   "scripts": {
     "dev": "bun run --cwd apps/ping dev",
+    "sync": "bun run --cwd apps/ping sync",
     "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck",
     "test": "bun test packages apps",
     "schema": "bun run --cwd packages/discord0 schema"

@@ -19,9 +19,9 @@ bunx discord0 create my-app
 cd my-app
 bun install
 cp .env.example .env
-# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID; optionally set GUILD_ID.
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID.
 bun run typecheck
-bun run sync
+bun run sync --global
 bun dev
 ```
 
@@ -51,8 +51,10 @@ invocation's `waitUntil` hook. See the starter guide for host configuration.
 
 For local development, `bun dev` serves `/interactions` on port 3000 with hot
 reload (`PORT` overrides the port). The scripts use `discord0 dev src/index.ts`
-and `discord0 sync src/index.ts`; no `dev.ts` or `sync.ts` is needed. Sync reads
-the commands from the entry point's exported `app`. Use an HTTPS
+and `discord0 sync src/index.ts --global`; no `dev.ts` or `sync.ts` is needed. Sync reads
+the commands from the entry point's exported `app`. Choose exactly one scope:
+`bun run sync --global` or `bun run sync --guild YOUR_SERVER_ID`.
+The CLI ignores `GUILD_ID` and `DISCORD_GUILD_ID`. Use an HTTPS
 tunnel to let Discord reach the local endpoint.
 
 The generated project depends on the CLI's matching published framework version.

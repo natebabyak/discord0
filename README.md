@@ -22,10 +22,20 @@ resolve `discord0` to `packages/discord0`, so edits to the framework are immedia
 available to them. The repository root and examples are private packages.
 
 To run the ping bot locally, copy `apps/ping/.env.example` to `apps/ping/.env`,
-fill in the credentials, and run `bun run --cwd apps/ping sync` once to register
+fill in the credentials, and run `bun run sync --global` once to register
 commands. Then run `bun dev` from the root. The endpoint listens at
 `http://127.0.0.1:3000/interactions`; expose it through an HTTPS tunnel and set
 Discord's Interactions Endpoint URL to that tunnel's `/interactions` URL.
+
+Choose the command scope explicitly on each sync:
+
+```sh
+bun run sync --global
+bun run sync --guild YOUR_SERVER_ID
+```
+
+Sync bulk-replaces commands in the selected scope, deleting definitions removed
+from the app. `GUILD_ID` and `DISCORD_GUILD_ID` do not select the scope.
 
 Regenerate the Discord API schema with `bun run schema`.
 

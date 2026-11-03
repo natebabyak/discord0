@@ -494,7 +494,17 @@ describe("tasks and client", () => {
     const commands = [
       createCommand({ name: "ping", description: "Ping" }).handler(() => {}),
     ];
-    await syncCommands(client.rest, commands);
+    const applicationId = process.env.APPLICATION_ID;
+    const discordApplicationId = process.env.DISCORD_APPLICATION_ID;
+    delete process.env.APPLICATION_ID;
+    delete process.env.DISCORD_APPLICATION_ID;
+    try {
+      await syncCommands(client.rest, commands);
+    } finally {
+      if (applicationId !== undefined) process.env.APPLICATION_ID = applicationId;
+      if (discordApplicationId !== undefined)
+        process.env.DISCORD_APPLICATION_ID = discordApplicationId;
+    }
     await syncCommands(client.rest, commands, {
       applicationId: base.application_id,
       guildId: channel.id,

@@ -17,7 +17,7 @@ export function serve(app: Pick<ReturnType<typeof createApp>, "fetch">) {
 }
 
 if (import.meta.main) {
-  const [command, entry, projectDirectory] = process.argv.slice(2);
+  const [command, entry, projectDirectory, guildId] = process.argv.slice(2);
   if (!entry) throw new Error("Pass the bot entry point");
   if (projectDirectory) process.chdir(projectDirectory);
   const module = await import(pathToFileURL(entry).href);
@@ -31,9 +31,9 @@ if (import.meta.main) {
       throw new Error("The exported app must have registered commands");
     const registered = await syncCommands(app.rest, app.commands, {
       applicationId: process.env.APPLICATION_ID || undefined,
-      guildId: process.env.GUILD_ID || undefined,
+      guildId,
     });
-    console.log(`Synced ${registered?.length ?? 0} commands.`);
+    console.log(`Synced ${registered?.length ?? 0} commands (${guildId ? `guild ${guildId}` : "global"}).`);
   } else {
     throw new Error("Expected dev or sync");
   }
