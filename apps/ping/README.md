@@ -28,12 +28,21 @@ After setup, `bun dev` and `bun run sync --global` also work from the repository
 Expose that endpoint through an HTTPS tunnel and set Discord's Interactions
 Endpoint URL to the tunnel's `/interactions` URL to use `/ping` locally.
 
-The entry point exports `app = createApp({ botToken, commands })`. A production
-host adapter imports `app` and forwards requests to `app.fetch(request, execution)`,
-passing the current invocation's `waitUntil` hook. Configure `DISCORD_PUBLIC_KEY`
-and `DISCORD_BOT_TOKEN` in the host environment, then set Discord's Interactions
-Endpoint URL to `https://YOUR-HOST/interactions`. See the starter guide for hosts
-that expose credentials as bindings rather than `process.env`.
+The entry point exports `app = createApp({ commands })`. From `apps/ping`, build
+or deploy it using one of the platform adapters:
+
+```sh
+bun run deploy cloudflare --dry-run
+bun run deploy cloudflare
+bun run deploy vercel -- --prod
+bun run deploy netlify -- --prod
+```
+
+Configure `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` in the host environment,
+then set Discord's Interactions Endpoint URL to `https://YOUR-HOST/interactions`.
+The CLI bundles the workspace dependency and generates provider files under
+`.discord0/<provider>`. Each adapter forwards requests and the current invocation's
+`waitUntil` hook to the app. See the starter guide for login and secret commands.
 
 The host owns production serving and deployment configuration. Keep this
 example's `discord0` dependency as `workspace:*` to use framework changes directly.

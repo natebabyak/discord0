@@ -31,28 +31,74 @@ uses the exported `app` and its registered commands.
 
 ## Deploy
 
-The entry point exports `app = createApp({ botToken, commands })`. Import `app`
-in your host adapter and forward Web requests to `app.fetch(request, execution)`.
-The optional `execution` argument supplies the current invocation's `waitUntil`
-hook, keeping deferred command work alive after the response. Forward each
-invocation's own hook; do not capture an earlier invocation's context.
+Run from the application directory with Bun installed:
 
-Configure your host's bundler to resolve TypeScript and `discord0`. Expose
-`DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` through the host's environment.
-For hosts with bindings instead of `process.env`, pass `publicKey` and `botToken`
-to `createApp` from the adapter. The public key is required for signature
-verification; the bot token authenticates outgoing bot REST calls and command sync.
-Interaction replies use the interaction token. Local `.env` files are not deployed.
-
-This starter does not select a hosting provider or install a deployment CLI.
-Configure the host to invoke the adapter; a named `app` export alone is not a
-universal deployment format. For a Fetch-compatible host the adapter calls:
-
-```ts
-return app.fetch(request, {
-  waitUntil: completion => execution.waitUntil(completion),
-});
+```sh
+bun run deploy cloudflare --dry-run
+bun run deploy vercel --dry-run
+bun run deploy netlify --dry-run
 ```
+
+Each command bundles the named `app` export from `src/index.ts` and generates
+provider files in `.discord0/<provider>`. An optional entry path follows the
+provider name. Dry runs build locally without contacting a provider or importing
+the app. Builds bundle TypeScript dependencies (including workspace packages);
+asset imports and native addons are not supported. Local `.env` files are neither
+copied nor inlined. Keep credentials in runtime environment variables.
+
+Remove `--dry-run` to deploy. Discord0 runs `bun x wrangler deploy`,
+`bun x vercel deploy`, or `bun x netlify-cli deploy` from the generated directory.
+Bun downloads a provider CLI if needed. Its login/project prompts remain interactive;
+CI can use that provider's usual authentication environment variables. Flags after
+`--` pass directly to the provider. Relative provider paths resolve inside the
+generated directory. Vercel and Netlify create preview/draft deployments by default;
+Cloudflare deploys the Worker immediately.
+
+```sh
+bun run deploy cloudflare
+bun run deploy vercel -- --prod
+bun run deploy netlify -- --prod
+```
+
+Set `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` in the chosen provider before
+using the endpoint. Command sync remains a separate local step; it also needs
+`APPLICATION_ID` (or `DISCORD_APPLICATION_ID`). To configure secrets from the CLI
+after building, run the relevant commands from the generated directory:
+
+```sh
+# Cloudflare: secret put prompts for the value and can create the Worker.
+cd .discord0/cloudflare
+bun x wrangler login
+bun x wrangler secret put DISCORD_PUBLIC_KEY
+bun x wrangler secret put DISCORD_BOT_TOKEN
+
+# Vercel: link first, then enter each value when prompted.
+cd .discord0/vercel
+bun x vercel link
+bun x vercel env add DISCORD_PUBLIC_KEY production
+bun x vercel env add DISCORD_BOT_TOKEN production
+
+# Netlify: link an existing project, then set its function environment.
+cd .discord0/netlify
+bun x netlify-cli login
+bun x netlify-cli link
+bun x netlify-cli env:set DISCORD_PUBLIC_KEY YOUR_PUBLIC_KEY --scope functions
+bun x netlify-cli env:set DISCORD_BOT_TOKEN YOUR_BOT_TOKEN --scope functions
+```
+
+The three `cd` paths above are relative to the application directory; choose one
+provider's block. Configure Vercel's `preview` environment too when using previews.
+Return to the application directory and run its deploy command after setting secrets.
+Use your provider dashboard to enter secrets if you prefer to avoid shell history.
+The generated Cloudflare configuration enables `nodejs_compat` with a compatibility
+date that exposes bindings through `process.env`. Vercel uses `@vercel/functions`
+for `waitUntil`; Netlify uses its invocation context. All adapters preserve the
+standard Request/Response contract and keep deferred replies alive within the
+provider's execution time limit.
+
+Generated bundles and configs are replaced on each build; provider project links
+inside those directories are retained. For custom domains, bindings, or provider
+configuration, use the exported adapters with your own provider project instead.
 
 After deployment, set the Discord application's Interactions Endpoint URL to
 `https://YOUR-HOST/interactions`. Install the application with application command

@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./schema": "./src/generated/discord-api.d.ts",
     "./core": "./src/client/index.ts",
+    "./adapters/*": "./src/adapters/*.ts",
     "./features/*": "./src/features/*-feature.ts",
     "./commands": "./src/commands/index.ts",
     "./commands/sync": "./src/commands/sync-commands.ts",

@@ -1,9 +1,9 @@
 import { pathToFileURL } from "node:url";
 import { syncCommands } from "../src/commands/sync-commands";
 
-import type { createApp } from "../src/create-app";
+import type { FetchApplication } from "../src/http/types";
 
-export function serve(app: Pick<ReturnType<typeof createApp>, "fetch">) {
+export function serve(app: FetchApplication) {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: Number(process.env.PORT ?? 3000),

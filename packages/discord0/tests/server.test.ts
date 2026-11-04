@@ -4,6 +4,7 @@ import { InteractionType } from "discord-api-types/v10";
 
 import {
   commandsFeature,
+  cloudflareAdapter,
   createApp,
   createClient,
   createCommand,
@@ -11,6 +12,8 @@ import {
   createREST,
   httpFeature,
   interactionsFeature,
+  netlifyAdapter,
+  vercelAdapter,
 } from "../src";
 import { createTestApp } from "./create-test-app";
 import { base, deferred, slash } from "./fixtures";
@@ -189,7 +192,7 @@ describe("signed HTTP interactions", () => {
     ).toBe(405);
   });
 
-  test("acknowledges slow work before completion and exposes a host lifetime promise", async () => {
+  test.each(["fetch", "cloudflare", "vercel", "netlify"])("%s acknowledges slow work and keeps the invocation alive", async (provider) => {
     const release = deferred<void>();
     const edited = deferred<void>();
     const lifetimes: Promise<void>[] = [];
@@ -211,12 +214,19 @@ describe("signed HTTP interactions", () => {
         },
       ),
     );
-    const handler = createInteractionHandler(instance.router, {
-      publicKey,
-      waitUntil: (completion) => {
+    const app = { fetch: createInteractionHandler(instance.router, { publicKey }) };
+    const execution = {
+      waitUntil(completion: Promise<void>) {
+        expect(this).toBe(execution);
         lifetimes.push(completion);
       },
-    });
+    };
+    const handler = (request: Request) => {
+      if (provider === "cloudflare") return cloudflareAdapter(app).fetch(request, {}, execution);
+      if (provider === "netlify") return netlifyAdapter(app)(request, execution);
+      if (provider === "vercel") return vercelAdapter(app, promise => execution.waitUntil(promise)).fetch(request);
+      return app.fetch(request, execution);
+    };
     const response = await handler(await signed(slash()));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });

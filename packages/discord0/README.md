@@ -39,15 +39,74 @@ The [starter](template/README.md) includes `/ping` and a single `src/index.ts`:
 import { createApp } from "discord0";
 import { commands } from "./commands";
 
-const botToken = process.env.DISCORD_BOT_TOKEN;
-export const app = createApp({ botToken, commands });
+export const app = createApp({ commands });
 ```
 
 `createApp` configures command routing and a signed HTTP endpoint. It reads
 `DISCORD_PUBLIC_KEY` (or `PUBLIC_KEY`), or accepts an explicit `publicKey` option.
 Importing the app starts no server and does not sync commands. Production hosts
-forward requests to `app.fetch(request, execution)`, passing their current
-invocation's `waitUntil` hook. See the starter guide for host configuration.
+forward standard `Request` objects to `app.fetch(request, execution)` and receive
+standard `Response` objects. The optional execution context contains only the
+current invocation's `waitUntil` hook. Both `createApp` and `httpFeature` use the
+same HTTP implementation; `createInteractionHandler` accepts this context too.
+
+## Deploy from the command line
+
+From your application directory:
+
+```sh
+bunx discord0 deploy cloudflare --dry-run
+bunx discord0 deploy cloudflare
+bunx discord0 deploy vercel -- --prod
+bunx discord0 deploy netlify -- --prod
+```
+
+`deploy <provider> [entrypoint]` bundles the named `app` export (default:
+`src/index.ts`) into `.discord0/<provider>`, generates the provider entry point
+and configuration, and invokes the official CLI through `bun x`. `--dry-run`
+builds without uploading. Provider flags go after `--`. Vercel and Netlify default
+to previews/drafts without `--prod`; Cloudflare deploys immediately. Runtime
+credentials must be configured in the provider; local `.env` files are not copied
+or inlined. See the [starter guide](template/README.md#deploy) for authentication,
+secrets, generated files, and deployment limits.
+
+For existing provider projects, import the adapters directly:
+
+```ts
+// Cloudflare module Worker (with process.env enabled in the provider config)
+import { cloudflareAdapter } from "discord0/adapters/cloudflare";
+import { app } from "./src/index";
+export default cloudflareAdapter(app);
+```
+
+```ts
+// Vercel api/interactions.ts; install @vercel/functions in your project.
+import { waitUntil } from "@vercel/functions";
+import { vercelAdapter } from "discord0/adapters/vercel";
+import { app } from "../src/index";
+export default vercelAdapter(app, waitUntil);
+// Configure a rewrite from /interactions to /api/interactions.
+```
+
+```ts
+// Netlify functions/interactions.ts
+import { netlifyAdapter } from "discord0/adapters/netlify";
+import { app } from "../src/index";
+export default netlifyAdapter(app);
+export const config = { path: "/interactions" };
+```
+
+Adapters accept any `FetchApplication`, including an app composed with
+`createClient` and `httpFeature`. They are also exported from `discord0`.
+`cloudflareAdapter` additionally accepts a factory `(env) => app` for explicit
+Worker bindings; the factory runs for each request, so cache clients yourself
+when sharing rate limits within a Worker instance.
+
+The adapters follow the [Cloudflare Worker environment API](https://developers.cloudflare.com/workers/configuration/environment-variables/),
+[Vercel Fetch handler API](https://vercel.com/docs/functions), and
+[Netlify Functions API](https://docs.netlify.com/build/functions/api/).
+
+## Local development
 
 For local development, `bun dev` serves `/interactions` on port 3000 with hot
 reload (`PORT` overrides the port). The scripts use `discord0 dev src/index.ts`
@@ -111,8 +170,9 @@ Hosts without that hook must keep the invocation alive until the dispatch's
 `completion` settles. Configure `autoDeferAfterMs` and `autoDeferEphemeral` on
 `interactionsFeature()`. Automatic deferrals are ephemeral by default.
 
-For hosts with a lifetime hook available when creating the application, select
-`httpFeature({ publicKey, waitUntil })` alongside interactions and mount `app.fetch`.
+Select `httpFeature({ publicKey })` alongside interactions and mount `app.fetch`,
+passing the current invocation's execution context. A creation-time `waitUntil`
+remains supported; an invocation context takes precedence when both are supplied.
 `createInteractionHandler` supports invocation-specific credentials and hooks.
 Its `InteractionHandlerOptions` also accepts `path`, `maxBodyBytes` (default:
 1,048,576), and `maxTimestampAge` in seconds (default: 300).
@@ -271,7 +331,7 @@ Root named imports are tree-shakeable with a bundler that honors `sideEffects`.
 Schema imports are type-only and add no runtime code. Bundle tests compare root
 imports with the existing subpaths and verify that unselected routing, tasks,
 and command sync implementations are omitted from interaction workers.
-The `core`, `commands`, `commands/sync`, `features/*`, `tasks`, and `schema`
+The `core`, `commands`, `commands/sync`, `features/*`, `adapters/*`, `tasks`, and `schema`
 subpaths remain available for compatibility.
 
 ## Scope migration
@@ -283,7 +343,7 @@ endpoint through your serverless host. `ServerOptions` is now
 
 Filesystem command loading and `discord0/commands/loading` have been removed;
 import definitions explicitly. `discord0 create` now generates a serverless
-Fetch entry point; configure its deployment through your chosen host.
+Fetch entry point; deploy it with `discord0 deploy <cloudflare|vercel|netlify>`.
 
 ## Development
 

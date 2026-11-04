@@ -1,21 +1,21 @@
 import type { InteractionEndpoint } from "../interactions/router-types";
 import { parseInteraction } from "./parse-interaction";
 import { readBody } from "./read-body";
-import type { InteractionHandlerOptions } from "./types";
+import type { AppExecutionContext, InteractionHandlerOptions } from "./types";
 import { createSignatureVerifier } from "./verify-signature";
 
 /** Fetch-compatible, signed interactions endpoint for serverless hosts. */
 export function createInteractionHandler(
   router: InteractionEndpoint,
   options: InteractionHandlerOptions,
-): (request: Request) => Promise<Response> {
+): (request: Request, execution?: AppExecutionContext) => Promise<Response> {
   const limit = options.maxBodyBytes ?? 1_048_576;
   const age = options.maxTimestampAge ?? 300;
   if (!Number.isFinite(limit) || limit < 1 || !Number.isFinite(age) || age <= 0)
     throw new RangeError("Invalid interaction request limits");
   const verifier = createSignatureVerifier(options.publicKey, age);
 
-  return async (request) => {
+  return async (request, execution) => {
     if (new URL(request.url).pathname !== (options.path ?? "/interactions"))
       return new Response("Not Found", { status: 404 });
     if (request.method !== "POST")
@@ -41,7 +41,8 @@ export function createInteractionHandler(
     if (!interaction)
       return new Response("Invalid interaction", { status: 400 });
     const dispatch = router.dispatch(interaction);
-    options.waitUntil?.(dispatch.completion);
+    if (execution) execution.waitUntil(dispatch.completion);
+    else options.waitUntil?.(dispatch.completion);
     try {
       return Response.json(await dispatch.response);
     } catch {

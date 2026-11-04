@@ -27,6 +27,7 @@ const templateDirectory = join(packageDirectory, "template");
 const usage = `Usage: bunx discord0 create [directory]
        discord0 dev [entrypoint]
        discord0 sync [entrypoint] (--global | --guild <id>)
+       discord0 deploy <cloudflare|vercel|netlify> [entrypoint] [--dry-run] [-- <provider flags>]
        node bin/create.mjs <directory>
 
 Copy the bundled serverless template into a new or empty directory.
@@ -35,6 +36,7 @@ Omit directory (or use .) to initialize an empty current directory.
 Options:
   --global      Sync global commands
   --guild <id>  Sync commands to one server
+  --dry-run     Build deployment files without invoking the provider CLI
   -h, --help    Show this help
 `;
 
@@ -109,6 +111,15 @@ async function initialize(directory) {
 }
 
 const args = process.argv.slice(2);
+if (args[0] === "deploy") {
+  const result = spawnSync(
+    process.versions.bun ? process.execPath : "bun",
+    ["--no-env-file", join(packageDirectory, "bin", "deploy.ts"), ...args.slice(1)],
+    { stdio: "inherit" },
+  );
+  if (result.error) console.error(result.error.message);
+  process.exit(result.status ?? 1);
+}
 if (args[0] === "dev" || args[0] === "sync") {
   const command = args[0];
   let parsed;
@@ -194,7 +205,7 @@ Copy .env.example to .env and fill in your Discord credentials, then run:
   bun dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
-Deploy src/index.ts using your serverless host. See README.md for details.`);
+Deploy with bunx discord0 deploy <cloudflare|vercel|netlify>. See README.md for details.`);
   } catch (error) {
     console.error(
       `Could not create project: ${error instanceof Error ? error.message : String(error)}`,

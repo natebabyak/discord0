@@ -39,6 +39,11 @@ from the app. `GUILD_ID` and `DISCORD_GUILD_ID` do not select the scope.
 
 Regenerate the Discord API schema with `bun run schema`.
 
+Deploy the example from `apps/ping` with `bun run deploy cloudflare`,
+`bun run deploy vercel -- --prod`, or `bun run deploy netlify -- --prod`.
+Add `--dry-run` before `--` to build without uploading. Configure the provider's
+runtime credentials as described in the [deployment guide](packages/discord0/template/README.md#deploy).
+
 ## Create an application
 
 After publishing the framework:

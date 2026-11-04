@@ -196,6 +196,11 @@ describe("project scaffolding", () => {
     expect(await Bun.file(join(cwd, "app", ".gitignore")).exists()).toBe(true);
     expect((await Bun.file(join(cwd, "app", "package.json")).json()).dependencies.discord0)
       .toBe(`^${manifest.version}`);
+    const deployHelp = run(cwd, ["deploy", "--help"], resolve(cwd, "package", manifest.bin.discord0));
+    expect(deployHelp.exitCode, deployHelp.stderr.toString()).toBe(0);
+    expect(deployHelp.stdout.toString()).toContain("cloudflare|vercel|netlify");
+    for (const provider of ["cloudflare", "vercel", "netlify"])
+      expect(await Bun.file(join(cwd, "package", "src", "adapters", `${provider}.ts`)).exists()).toBe(true);
   });
 
   test("cannot copy the template into itself", async () => {

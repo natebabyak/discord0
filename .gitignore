@@ -4,6 +4,7 @@ node_modules
 # output
 out
 dist
+.discord0/
 *.tgz
 
 # code coverage
