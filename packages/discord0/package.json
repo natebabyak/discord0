@@ -10,6 +10,7 @@
     "./adapters/*": "./src/adapters/*.ts",
     "./features/*": "./src/features/*-feature.ts",
     "./commands": "./src/commands/index.ts",
+    "./components": "./src/components/index.ts",
     "./commands/sync": "./src/commands/sync-commands.ts",
     "./tasks": "./src/tasks/create-task.ts"
   },

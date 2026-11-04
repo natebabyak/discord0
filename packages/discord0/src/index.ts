@@ -22,6 +22,7 @@ export type {
   ContextMenuCommandConfig,
 } from "./commands/types";
 export { createModal, type ModalData } from "./components/create-modal";
+export * from "./components/message-components";
 export { createInteractionHandler } from "./http/create-interaction-handler";
 export type { InteractionHandlerOptions } from "./http/types";
 export { AutocompleteContext } from "./interactions/contexts/autocomplete-context";
@@ -62,10 +63,12 @@ export { ValidationError } from "./validation/validation-error";
 export {
   ApplicationCommandOptionType,
   ApplicationCommandType,
+  ButtonStyle,
   ComponentType,
   InteractionResponseType,
   InteractionType,
   MessageFlags,
+  SeparatorSpacingSize,
 } from "discord-api-types/v10";
 export type { APIInteraction } from "discord-api-types/v10";
 export type {

@@ -236,6 +236,97 @@ Handlers and registrations live in each worker instance. Keep durable applicatio
 state in host-provided storage and encode any routing state needed by later
 component or modal invocations in their custom IDs or durable storage.
 
+## Reusable message components
+
+Compose [Discord Components v2](https://docs.discord.com/developers/components/overview)
+with plain-data factories from `discord0` or `discord0/components`. No client or
+feature registration is needed to build messages.
+
+```ts
+import {
+  ButtonStyle,
+  createActionRow,
+  createButton,
+  createComponentMessage,
+  createContainer,
+  createSection,
+  createSeparator,
+  createTextDisplay,
+  createThumbnail,
+} from "discord0";
+
+const helpLink = createButton({
+  style: ButtonStyle.Link,
+  label: "Help",
+  url: "https://example.com/help",
+});
+
+// Reuse ordinary functions for layouts with dynamic content and routing IDs.
+export function reviewMessage(item: { id: string; title: string; image: string }) {
+  return createComponentMessage([
+    createContainer([
+      createSection(
+        [createTextDisplay(`## ${item.title}\nReady for review.`)],
+        createThumbnail(item.image, { description: item.title }),
+      ),
+      createSeparator(),
+      createActionRow([
+        createButton({ custom_id: `approve:${item.id}`, label: "Approve" }),
+        helpLink,
+      ]),
+    ], { accent_color: 0x5865f2 }),
+  ], { allowed_mentions: { parse: [] } });
+}
+
+// Inside a command handler:
+// await ctx.reply(reviewMessage(item));
+// await ctx.replyEphemeral(reviewMessage(item));
+// await ctx.editReply(reviewMessage(item));
+// await ctx.followUp(reviewMessage(item));
+// Inside a component handler: await ctx.update(reviewMessage(item));
+```
+
+`createComponentMessage(components, options?)` sets `MessageFlags.IsComponentsV2`
+while preserving other flags. Its result also works as the body of a typed
+`rest.POST("/channels/{channel_id}/messages", ...)` call. All factories copy their
+inputs, including nested arrays and objects, so editing a message cannot change
+a shared component or another message. Results are ordinary JSON-compatible
+objects; no serialization method or builder lifecycle is required.
+
+| Factory | Arguments |
+| --- | --- |
+| `createTextDisplay` | Markdown content, optional `id` |
+| `createButton` | Options with `custom_id` (primary by default), or explicit link/premium style with `url`/`sku_id` |
+| `createActionRow` | Array of 1–5 buttons or one select, optional `id` |
+| `createSection` | Array of 1–3 text displays, a button or thumbnail accessory, optional `id` |
+| `createContainer` | Array of child components, optional `accent_color`, `spoiler`, `id` |
+| `createThumbnail` | Media URL, optional `description`, `spoiler`, `id` |
+| `createMediaGallery` | Array of 1–10 URLs or `{ media: { url }, description?, spoiler? }` items, optional `id` |
+| `createFile` | `attachment://filename`, optional `spoiler`, `id` |
+| `createSeparator` | Optional `divider`, `spacing` (`SeparatorSpacingSize.Small`/`Large`), `id` |
+| `createStringSelect` | Custom ID, array of `{ label, value, ... }` options, optional select settings |
+| `createUserSelect`, `createRoleSelect`, `createMentionableSelect`, `createChannelSelect` | Custom ID, optional select settings |
+
+Options use Discord's field names, such as `min_values`, `max_values`,
+`default_values`, `channel_types`, and `disabled`. Place selects inside an action
+row. Register interactive custom IDs using `app.component(id, handler)` with
+`componentsFeature()` selected; registration matches exact IDs. Link and premium
+buttons do not invoke handlers. File and attachment media references require
+uploading the corresponding files through REST's multipart support.
+
+The factories check field and layout limits. The message helper also checks the
+40-component total (including nested components), 4,000 characters across text
+displays, and unique nonzero numeric IDs and interactive custom IDs. Raw typed
+components can be mixed with factory results and are validated on composition.
+Discord generates numeric IDs when omitted or zero.
+
+V2 messages cannot include legacy `content`, `embeds`, polls, or stickers; the
+message helper rejects these fields. Use text displays and containers instead.
+The v2 flag cannot be removed after sending. To convert an existing legacy
+message, explicitly clear its legacy fields in the edit payload, for example
+`ctx.editReply({ ...reviewMessage(item), content: null, embeds: [] })`.
+Existing string replies and raw message payloads continue to work as before.
+
 ## Command deployment
 
 Sync command definitions in a separate deployment script:
@@ -331,7 +422,7 @@ Root named imports are tree-shakeable with a bundler that honors `sideEffects`.
 Schema imports are type-only and add no runtime code. Bundle tests compare root
 imports with the existing subpaths and verify that unselected routing, tasks,
 and command sync implementations are omitted from interaction workers.
-The `core`, `commands`, `commands/sync`, `features/*`, `adapters/*`, `tasks`, and `schema`
+The `core`, `commands`, `commands/sync`, `components`, `features/*`, `adapters/*`, `tasks`, and `schema`
 subpaths remain available for compatibility.
 
 ## Scope migration
