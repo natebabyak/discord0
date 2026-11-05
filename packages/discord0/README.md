@@ -37,6 +37,7 @@ The [starter](template/README.md) includes `/ping` and a single `src/index.ts`:
 
 ```ts
 import { createApp } from "discord0";
+
 import { commands } from "./commands";
 
 export const app = createApp({ commands });
@@ -75,6 +76,7 @@ For existing provider projects, import the adapters directly:
 ```ts
 // Cloudflare module Worker (with process.env enabled in the provider config)
 import { cloudflareAdapter } from "discord0/adapters/cloudflare";
+
 import { app } from "./src/index";
 export default cloudflareAdapter(app);
 ```
@@ -83,6 +85,7 @@ export default cloudflareAdapter(app);
 // Vercel api/interactions.ts; install @vercel/functions in your project.
 import { waitUntil } from "@vercel/functions";
 import { vercelAdapter } from "discord0/adapters/vercel";
+
 import { app } from "../src/index";
 export default vercelAdapter(app, waitUntil);
 // Configure a rewrite from /interactions to /api/interactions.
@@ -91,6 +94,7 @@ export default vercelAdapter(app, waitUntil);
 ```ts
 // Netlify functions/interactions.ts
 import { netlifyAdapter } from "discord0/adapters/netlify";
+
 import { app } from "../src/index";
 export default netlifyAdapter(app);
 export const config = { path: "/interactions" };
@@ -131,10 +135,11 @@ import {
   interactionsFeature,
 } from "discord0";
 
-const ping = createCommand({ name: "ping", description: "Ping" })
-  .handler(async ({ ctx }) => {
+const ping = createCommand({ name: "ping", description: "Ping" }).handler(
+  async ({ ctx }) => {
     await ctx.reply("Pong!");
-  });
+  },
+);
 
 // Define the application once per worker instance.
 const app = createClient({
@@ -153,7 +158,7 @@ export default {
   ) {
     return createInteractionHandler(app.router, {
       publicKey: env.PUBLIC_KEY,
-      waitUntil: completion => execution.waitUntil(completion),
+      waitUntil: (completion) => execution.waitUntil(completion),
     })(request);
   },
 };
@@ -181,14 +186,14 @@ Its `InteractionHandlerOptions` also accepts `path`, `maxBodyBytes` (default:
 
 Every client includes typed REST and rate limiting. Select optional APIs explicitly:
 
-| Feature | Adds | Requires |
-| --- | --- | --- |
-| `interactionsFeature(options)` | `router.dispatch`, `router.route` | None |
+| Feature                         | Adds                                                     | Requires     |
+| ------------------------------- | -------------------------------------------------------- | ------------ |
+| `interactionsFeature(options)`  | `router.dispatch`, `router.route`                        | None         |
 | `commandsFeature({ commands })` | `register`, `commands`, command and autocomplete routing | Interactions |
-| `componentsFeature()` | `component(id, handler)` and component routing | Interactions |
-| `modalsFeature()` | `modal(id, handler)` and modal submission routing | Interactions |
-| `httpFeature(options)` | Signed HTTP `fetch` handler | Interactions |
-| `tasksFeature({ tasks })` | `registerTask`, `runTask`, `tasks` | None |
+| `componentsFeature()`           | `component(id, handler)` and component routing           | Interactions |
+| `modalsFeature()`               | `modal(id, handler)` and modal submission routing        | Interactions |
+| `httpFeature(options)`          | Signed HTTP `fetch` handler                              | Interactions |
+| `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                       | None         |
 
 ```ts
 import { createClient } from "discord0";
@@ -262,20 +267,30 @@ const helpLink = createButton({
 });
 
 // Reuse ordinary functions for layouts with dynamic content and routing IDs.
-export function reviewMessage(item: { id: string; title: string; image: string }) {
-  return createComponentMessage([
-    createContainer([
-      createSection(
-        [createTextDisplay(`## ${item.title}\nReady for review.`)],
-        createThumbnail(item.image, { description: item.title }),
+export function reviewMessage(item: {
+  id: string;
+  title: string;
+  image: string;
+}) {
+  return createComponentMessage(
+    [
+      createContainer(
+        [
+          createSection(
+            [createTextDisplay(`## ${item.title}\nReady for review.`)],
+            createThumbnail(item.image, { description: item.title }),
+          ),
+          createSeparator(),
+          createActionRow([
+            createButton({ custom_id: `approve:${item.id}`, label: "Approve" }),
+            helpLink,
+          ]),
+        ],
+        { accent_color: 0x5865f2 },
       ),
-      createSeparator(),
-      createActionRow([
-        createButton({ custom_id: `approve:${item.id}`, label: "Approve" }),
-        helpLink,
-      ]),
-    ], { accent_color: 0x5865f2 }),
-  ], { allowed_mentions: { parse: [] } });
+    ],
+    { allowed_mentions: { parse: [] } },
+  );
 }
 
 // Inside a command handler:
@@ -293,19 +308,19 @@ inputs, including nested arrays and objects, so editing a message cannot change
 a shared component or another message. Results are ordinary JSON-compatible
 objects; no serialization method or builder lifecycle is required.
 
-| Factory | Arguments |
-| --- | --- |
-| `createTextDisplay` | Markdown content, optional `id` |
-| `createButton` | Options with `custom_id` (primary by default), or explicit link/premium style with `url`/`sku_id` |
-| `createActionRow` | Array of 1–5 buttons or one select, optional `id` |
-| `createSection` | Array of 1–3 text displays, a button or thumbnail accessory, optional `id` |
-| `createContainer` | Array of child components, optional `accent_color`, `spoiler`, `id` |
-| `createThumbnail` | Media URL, optional `description`, `spoiler`, `id` |
-| `createMediaGallery` | Array of 1–10 URLs or `{ media: { url }, description?, spoiler? }` items, optional `id` |
-| `createFile` | `attachment://filename`, optional `spoiler`, `id` |
-| `createSeparator` | Optional `divider`, `spacing` (`SeparatorSpacingSize.Small`/`Large`), `id` |
-| `createStringSelect` | Custom ID, array of `{ label, value, ... }` options, optional select settings |
-| `createUserSelect`, `createRoleSelect`, `createMentionableSelect`, `createChannelSelect` | Custom ID, optional select settings |
+| Factory                                                                                  | Arguments                                                                                         |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `createTextDisplay`                                                                      | Markdown content, optional `id`                                                                   |
+| `createButton`                                                                           | Options with `custom_id` (primary by default), or explicit link/premium style with `url`/`sku_id` |
+| `createActionRow`                                                                        | Array of 1–5 buttons or one select, optional `id`                                                 |
+| `createSection`                                                                          | Array of 1–3 text displays, a button or thumbnail accessory, optional `id`                        |
+| `createContainer`                                                                        | Array of child components, optional `accent_color`, `spoiler`, `id`                               |
+| `createThumbnail`                                                                        | Media URL, optional `description`, `spoiler`, `id`                                                |
+| `createMediaGallery`                                                                     | Array of 1–10 URLs or `{ media: { url }, description?, spoiler? }` items, optional `id`           |
+| `createFile`                                                                             | `attachment://filename`, optional `spoiler`, `id`                                                 |
+| `createSeparator`                                                                        | Optional `divider`, `spacing` (`SeparatorSpacingSize.Small`/`Large`), `id`                        |
+| `createStringSelect`                                                                     | Custom ID, array of `{ label, value, ... }` options, optional select settings                     |
+| `createUserSelect`, `createRoleSelect`, `createMentionableSelect`, `createChannelSelect` | Custom ID, optional select settings                                                               |
 
 Options use Discord's field names, such as `min_values`, `max_values`,
 `default_values`, `channel_types`, and `disabled`. Place selects inside an action
@@ -333,6 +348,7 @@ Sync command definitions in a separate deployment script:
 
 ```ts
 import { createClient, syncCommands } from "discord0";
+
 import { commands } from "./commands";
 
 const app = createClient({
@@ -407,14 +423,14 @@ Import the public API and generated schema types from the package root:
 ```ts
 import {
   clientFeatures,
+  type components,
   createClient,
   createCommand,
   createTask,
   httpFeature,
+  type paths,
   syncCommands,
   tasksFeature,
-  type components,
-  type paths,
 } from "discord0";
 ```
 

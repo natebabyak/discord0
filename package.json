@@ -1,17 +1,19 @@
 {
   "name": "discord0-workspace",
   "private": true,
-  "type": "module",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
+  "type": "module",
   "scripts": {
     "dev": "bun run --cwd apps/ping dev",
+    "format": "bun run --cwd packages/discord0 format",
+    "format:check": "bun run --cwd packages/discord0 format --check",
+    "schema": "bun run --cwd packages/discord0 schema",
     "sync": "bun run --cwd apps/ping sync",
-    "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck",
     "test": "bun test packages apps",
-    "schema": "bun run --cwd packages/discord0 schema"
+    "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck"
   },
   "devDependencies": {
     "@types/bun": "latest",

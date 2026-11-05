@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
 
+import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import {
   cp,
   lstat,
@@ -18,8 +20,6 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
@@ -114,7 +114,11 @@ const args = process.argv.slice(2);
 if (args[0] === "deploy") {
   const result = spawnSync(
     process.versions.bun ? process.execPath : "bun",
-    ["--no-env-file", join(packageDirectory, "bin", "deploy.ts"), ...args.slice(1)],
+    [
+      "--no-env-file",
+      join(packageDirectory, "bin", "deploy.ts"),
+      ...args.slice(1),
+    ],
     { stdio: "inherit" },
   );
   if (result.error) console.error(result.error.message);
@@ -129,10 +133,12 @@ if (args[0] === "dev" || args[0] === "sync") {
       allowPositionals: true,
       options: {
         help: { type: "boolean", short: "h" },
-        ...(command === "sync" ? {
-          global: { type: "boolean" },
-          guild: { type: "string" },
-        } : {}),
+        ...(command === "sync"
+          ? {
+              global: { type: "boolean" },
+              guild: { type: "string" },
+            }
+          : {}),
       },
     });
     if (parsed.values.help) {
@@ -142,9 +148,16 @@ if (args[0] === "dev" || args[0] === "sync") {
     if (parsed.positionals.length > 1)
       throw new Error("Pass at most one entry point.");
     if (command === "sync") {
-      if (Number(parsed.values.global === true) + Number(parsed.values.guild !== undefined) !== 1)
+      if (
+        Number(parsed.values.global === true) +
+          Number(parsed.values.guild !== undefined) !==
+        1
+      )
         throw new Error("Choose exactly one scope: --global or --guild <id>.");
-      if (parsed.values.guild !== undefined && !/^\d{17,20}$/.test(parsed.values.guild))
+      if (
+        parsed.values.guild !== undefined &&
+        !/^\d{17,20}$/.test(parsed.values.guild)
+      )
         throw new Error("--guild requires a Discord server ID (17–20 digits).");
     }
   } catch (error) {
@@ -158,7 +171,8 @@ if (args[0] === "dev" || args[0] === "sync") {
   let watchDirectory = projectDirectory;
   while (true) {
     const path = relative(watchDirectory, packageDirectory);
-    if (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`)) break;
+    if (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`))
+      break;
     const parent = dirname(watchDirectory);
     if (parent === watchDirectory) break;
     watchDirectory = parent;
@@ -168,7 +182,7 @@ if (args[0] === "dev" || args[0] === "sync") {
     [
       ...(command === "dev" ? ["--hot"] : []),
       "--no-env-file",
-      ...[".env", ".env.local"].flatMap(name => {
+      ...[".env", ".env.local"].flatMap((name) => {
         const path = join(projectDirectory, name);
         return existsSync(path) ? [`--env-file=${path}`] : [];
       }),
@@ -176,7 +190,9 @@ if (args[0] === "dev" || args[0] === "sync") {
       command,
       resolve(entry),
       projectDirectory,
-      ...(command === "sync" && parsed.values.guild ? [parsed.values.guild] : []),
+      ...(command === "sync" && parsed.values.guild
+        ? [parsed.values.guild]
+        : []),
     ],
     { stdio: "inherit", cwd: watchDirectory },
   );

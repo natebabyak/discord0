@@ -6,8 +6,11 @@ export function cloudflareAdapter<Env = unknown>(
 ) {
   return {
     fetch(request: Request, env: Env, execution: AppExecutionContext) {
-      const app = typeof application === "function" ? application(env) : application;
-      return app.fetch(request, { waitUntil: promise => execution.waitUntil(promise) });
+      const app =
+        typeof application === "function" ? application(env) : application;
+      return app.fetch(request, {
+        waitUntil: (promise) => execution.waitUntil(promise),
+      });
     },
   };
 }

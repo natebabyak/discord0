@@ -11,7 +11,10 @@ export function httpFeature(options: HttpFeatureOptions = {}) {
     create: ({ router }) => {
       let handler: ReturnType<typeof createInteractionHandler> | undefined;
       return {
-        fetch(request: Request, execution?: AppExecutionContext): Promise<Response> {
+        fetch(
+          request: Request,
+          execution?: AppExecutionContext,
+        ): Promise<Response> {
           if (!handler) {
             const publicKey =
               options.publicKey ??

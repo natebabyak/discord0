@@ -1,4 +1,3 @@
-import { defineFeature, featureContract } from "../src/features/define";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -13,6 +12,7 @@ import {
   interactionsFeature,
   tasksFeature,
 } from "../src";
+import { defineFeature, featureContract } from "../src/features/define";
 import type { FeatureInput } from "../src/features/types";
 import { slash } from "./fixtures";
 
@@ -32,9 +32,9 @@ describe("feature composition", () => {
 
   test("feature selections must be plain objects, including at runtime", () => {
     for (const input of [[], [tasksFeature()], null, new Map(), "tasks"])
-      expect(() => createClient({ features: input as unknown as FeatureInput })).toThrow(
-        "features must be a plain object",
-      );
+      expect(() =>
+        createClient({ features: input as unknown as FeatureInput }),
+      ).toThrow("features must be a plain object");
   });
 
   test("selected APIs and frozen feature snapshots preserve aliases", async () => {
@@ -104,12 +104,16 @@ describe("feature composition", () => {
         },
       },
     });
-    await expect(app.rest.GET("/users/@me")).rejects.toMatchObject({ status: 429 });
+    await expect(app.rest.GET("/users/@me")).rejects.toMatchObject({
+      status: 429,
+    });
     expect(attempts).toBe(2);
   });
 
   test("an initialized REST client is shared with selected features", async () => {
-    const rest = createREST({ fetch: async () => Response.json({ id: "shared" }) });
+    const rest = createREST({
+      fetch: async () => Response.json({ id: "shared" }),
+    });
     const observer = defineFeature({
       name: "observer",
       create: (ctx) => ({ readREST: () => ctx.rest }),
@@ -171,7 +175,9 @@ describe("feature composition", () => {
     expect(first.commands).toHaveLength(1);
     expect(second.commands).toHaveLength(0);
     const dispatch = first.router.dispatch(slash());
-    expect(await dispatch.response).toMatchObject({ data: { content: "late" } });
+    expect(await dispatch.response).toMatchObject({
+      data: { content: "late" },
+    });
     await dispatch.completion;
   });
 
@@ -217,11 +223,16 @@ describe("feature composition", () => {
       requires: [first],
       create: () => ({}),
     });
-    expect(() => runtime({ first, second })).toThrow("Cyclic feature dependency");
+    expect(() => runtime({ first, second })).toThrow(
+      "Cyclic feature dependency",
+    );
     for (const key of ["shutdown", "rest"])
       expect(() =>
         runtime({
-          bad: defineFeature({ name: "bad", create: () => ({ [key]: () => {} }) }),
+          bad: defineFeature({
+            name: "bad",
+            create: () => ({ [key]: () => {} }),
+          }),
         }),
       ).toThrow(`Feature API collision: ${key}`);
     expect(() =>

@@ -4,7 +4,10 @@ export interface AppExecutionContext {
 }
 
 export interface FetchApplication {
-  fetch(request: Request, execution?: AppExecutionContext): Response | Promise<Response>;
+  fetch(
+    request: Request,
+    execution?: AppExecutionContext,
+  ): Response | Promise<Response>;
 }
 
 export interface InteractionHandlerOptions {

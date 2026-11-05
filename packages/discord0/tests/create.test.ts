@@ -36,7 +36,9 @@ afterEach(async () => {
     // Only recursively remove the exact temporary root owned by this test.
     const absolute = resolve(directory);
     if (
-      ![resolve(tmpdir()), resolve(packageDirectory, "../..")].includes(dirname(absolute)) ||
+      ![resolve(tmpdir()), resolve(packageDirectory, "../..")].includes(
+        dirname(absolute),
+      ) ||
       !basename(absolute).startsWith("discord0-create-")
     )
       throw new Error(`Unexpected cleanup target: ${absolute}`);
@@ -94,7 +96,8 @@ describe("project scaffolding", () => {
     expect(manifest.scripts.dev).toBe("discord0 dev src/index.ts");
     expect(manifest.scripts.sync).toBe("discord0 sync src/index.ts");
     expect((await readdir(join(destination, "src"))).sort()).toEqual([
-      "commands", "index.ts",
+      "commands",
+      "index.ts",
     ]);
     expect(manifest.dependencies.discord0).toBe(`^${packageJSON.version}`);
     expect(
@@ -180,27 +183,54 @@ describe("project scaffolding", () => {
     const cwd = await temporaryDirectory();
     const archive = join(cwd, "discord0.tgz");
     const packed = Bun.spawnSync(
-      [process.execPath, "pm", "pack", "--filename", archive, "--ignore-scripts", "--quiet"],
+      [
+        process.execPath,
+        "pm",
+        "pack",
+        "--filename",
+        archive,
+        "--ignore-scripts",
+        "--quiet",
+      ],
       { cwd: packageDirectory, stdout: "pipe", stderr: "pipe" },
     );
     expect(packed.exitCode, packed.stderr.toString()).toBe(0);
     const extracted = Bun.spawnSync(["tar", "-xf", archive, "-C", cwd], {
-      stdout: "pipe", stderr: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
     });
     expect(extracted.exitCode, extracted.stderr.toString()).toBe(0);
-    const manifest = await Bun.file(join(cwd, "package", "package.json")).json();
+    const manifest = await Bun.file(
+      join(cwd, "package", "package.json"),
+    ).json();
     expect(manifest.private).not.toBe(true);
-    const result = run(cwd, ["create", "app"], resolve(cwd, "package", manifest.bin.discord0));
+    const result = run(
+      cwd,
+      ["create", "app"],
+      resolve(cwd, "package", manifest.bin.discord0),
+    );
     expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect(await Bun.file(join(cwd, "app", ".env.example")).exists()).toBe(true);
+    expect(await Bun.file(join(cwd, "app", ".env.example")).exists()).toBe(
+      true,
+    );
     expect(await Bun.file(join(cwd, "app", ".gitignore")).exists()).toBe(true);
-    expect((await Bun.file(join(cwd, "app", "package.json")).json()).dependencies.discord0)
-      .toBe(`^${manifest.version}`);
-    const deployHelp = run(cwd, ["deploy", "--help"], resolve(cwd, "package", manifest.bin.discord0));
+    expect(
+      (await Bun.file(join(cwd, "app", "package.json")).json()).dependencies
+        .discord0,
+    ).toBe(`^${manifest.version}`);
+    const deployHelp = run(
+      cwd,
+      ["deploy", "--help"],
+      resolve(cwd, "package", manifest.bin.discord0),
+    );
     expect(deployHelp.exitCode, deployHelp.stderr.toString()).toBe(0);
     expect(deployHelp.stdout.toString()).toContain("cloudflare|vercel|netlify");
     for (const provider of ["cloudflare", "vercel", "netlify"])
-      expect(await Bun.file(join(cwd, "package", "src", "adapters", `${provider}.ts`)).exists()).toBe(true);
+      expect(
+        await Bun.file(
+          join(cwd, "package", "src", "adapters", `${provider}.ts`),
+        ).exists(),
+      ).toBe(true);
   });
 
   test("cannot copy the template into itself", async () => {
@@ -251,7 +281,9 @@ describe("project scaffolding", () => {
       check.exitCode,
       check.stdout.toString() + check.stderr.toString(),
     ).toBe(0);
-    await writeFile(join(project, "verify.ts"), `
+    await writeFile(
+      join(project, "verify.ts"),
+      `
       import assert from "node:assert/strict";
       import { app } from "./src/index";
       const localFetch = globalThis.fetch;
@@ -293,53 +325,84 @@ describe("project scaffolding", () => {
         await server.stop(true);
       }
       console.log("Signed interactions passed");
-    `);
+    `,
+    );
     const smoke = Bun.spawnSync(
       [process.execPath, "run", "--tsconfig-override", config, "verify.ts"],
       { cwd: project, stdout: "pipe", stderr: "pipe" },
     );
-    expect(smoke.exitCode, smoke.stdout.toString() + smoke.stderr.toString()).toBe(0);
+    expect(
+      smoke.exitCode,
+      smoke.stdout.toString() + smoke.stderr.toString(),
+    ).toBe(0);
     expect(smoke.stdout.toString()).toContain("Signed interactions passed");
   });
 
   test.each([
     { args: ["--global"], guildId: undefined },
     { args: ["src/index.ts", "--global"], guildId: undefined },
-    { args: ["--guild", "100000000000000456", "src/index.ts"], guildId: "100000000000000456" },
-    { args: ["src/index.ts", "--guild=100000000000000456"], guildId: "100000000000000456" },
+    {
+      args: ["--guild", "100000000000000456", "src/index.ts"],
+      guildId: "100000000000000456",
+    },
+    {
+      args: ["src/index.ts", "--guild=100000000000000456"],
+      guildId: "100000000000000456",
+    },
   ])("sync CLI selects scope explicitly: %j", async ({ args, guildId }) => {
     const cwd = await temporaryDirectory();
     await mkdir(join(cwd, "src"));
-    await writeFile(join(cwd, "src", "index.ts"), `
+    await writeFile(
+      join(cwd, "src", "index.ts"),
+      `
       import assert from "node:assert/strict";
       export const app = {
           fetch() { return new Response(); },
           commands: [{ data: { name: "ping", description: "Ping" } }],
           rest: { async PUT(path, options) {
-            assert.equal(path, ${JSON.stringify(guildId
-              ? "/applications/{application_id}/guilds/{guild_id}/commands"
-              : "/applications/{application_id}/commands")});
+            assert.equal(path, ${JSON.stringify(
+              guildId
+                ? "/applications/{application_id}/guilds/{guild_id}/commands"
+                : "/applications/{application_id}/commands",
+            )});
             assert.deepEqual(options.params.path, ${JSON.stringify({ application_id: "123", ...(guildId ? { guild_id: guildId } : {}) })});
             assert.deepEqual(options.body, [{ name: "ping", description: "Ping" }]);
             return { data: options.body };
           } },
         };
-    `);
-    await writeFile(join(cwd, ".env"), "BOT_TOKEN=test-token\nAPPLICATION_ID=123\nGUILD_ID=100000000000000999\nDISCORD_GUILD_ID=100000000000000999\n");
+    `,
+    );
+    await writeFile(
+      join(cwd, ".env"),
+      "BOT_TOKEN=test-token\nAPPLICATION_ID=123\nGUILD_ID=100000000000000999\nDISCORD_GUILD_ID=100000000000000999\n",
+    );
     for (const executable of [runtime, process.execPath]) {
       const result = Bun.spawnSync([executable, entrypoint, "sync", ...args], {
-        cwd, stdout: "pipe", stderr: "pipe",
-        env: { ...process.env, BOT_TOKEN: "test-token", APPLICATION_ID: "123", GUILD_ID: "100000000000000999", DISCORD_GUILD_ID: "100000000000000999" },
+        cwd,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: {
+          ...process.env,
+          BOT_TOKEN: "test-token",
+          APPLICATION_ID: "123",
+          GUILD_ID: "100000000000000999",
+          DISCORD_GUILD_ID: "100000000000000999",
+        },
       });
       expect(result.exitCode, result.stderr.toString()).toBe(0);
-      expect(result.stdout.toString()).toContain(`Synced 1 commands (${guildId ? `guild ${guildId}` : "global"}).`);
+      expect(result.stdout.toString()).toContain(
+        `Synced 1 commands (${guildId ? `guild ${guildId}` : "global"}).`,
+      );
     }
   });
 
   test("sync CLI rejects missing, conflicting, and invalid scope arguments before loading the app", async () => {
     const cwd = await temporaryDirectory();
     await mkdir(join(cwd, "src"));
-    await writeFile(join(cwd, "src", "index.ts"), 'throw new Error("App must not be loaded");');
+    await writeFile(
+      join(cwd, "src", "index.ts"),
+      'throw new Error("App must not be loaded");',
+    );
     for (const args of [
       [],
       ["--global", "--guild", "100000000000000456"],
@@ -373,10 +436,10 @@ describe("project scaffolding", () => {
       }
     };`;
     await writeFile(entry, source("before:"));
-    const child = Bun.spawn([
-      process.execPath, entrypoint, "dev", entry,
-    ], {
-      cwd, stdout: "pipe", stderr: "pipe",
+    const child = Bun.spawn([process.execPath, entrypoint, "dev", entry], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
       env: { ...process.env, PUBLIC_KEY: "test-key", PORT: "0" },
     });
     const errors = new Response(child.stderr).text();
@@ -385,7 +448,7 @@ describe("project scaffolding", () => {
       const first = await reader.read();
       const output = new TextDecoder().decode(first.value);
       const url = output.match(/http:\/\/127\.0\.0\.1:\d+\/interactions/)?.[0];
-      expect(url, output || await errors).toBeDefined();
+      expect(url, output || (await errors)).toBeDefined();
       expect(await (await fetch(url!)).text()).toBe("before:test-key");
       await writeFile(entry, source("after:"));
       let body = "";

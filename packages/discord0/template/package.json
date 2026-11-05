@@ -3,10 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "discord0 dev src/index.ts",
     "deploy": "discord0 deploy",
-    "typecheck": "bun check",
-    "sync": "discord0 sync src/index.ts"
+    "dev": "discord0 dev src/index.ts",
+    "sync": "discord0 sync src/index.ts",
+    "typecheck": "bun check"
   },
   "dependencies": {
     "discord0": "*"

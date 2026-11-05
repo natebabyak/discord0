@@ -1,9 +1,9 @@
 import { createClient } from "./client/create-client";
 import type { CommandDefinition } from "./commands/types";
 import { commandsFeature } from "./features/commands-feature";
-import { interactionsFeature } from "./features/interactions-feature";
-import { httpFeature } from "./features/http-feature";
 import type { HttpFeatureOptions } from "./features/contracts/http";
+import { httpFeature } from "./features/http-feature";
+import { interactionsFeature } from "./features/interactions-feature";
 
 export type { AppExecutionContext } from "./http/types";
 

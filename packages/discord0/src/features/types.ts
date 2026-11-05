@@ -29,9 +29,9 @@ export interface FeatureLifecycle {
 export type FeatureContext<
   Required extends readonly FeatureContract[],
   Optional extends readonly FeatureContract[],
-> = FeatureLifecycle &
-  { readonly rest: DiscordREST } &
-  FeatureAPIs<Required[number]> &
+> = FeatureLifecycle & { readonly rest: DiscordREST } & FeatureAPIs<
+    Required[number]
+  > &
   Partial<FeatureAPIs<Optional[number]>>;
 
 export interface Feature<
@@ -90,15 +90,16 @@ export interface ClientCore<Input extends FeatureInput = FeatureInput> {
 }
 
 /** Widened/dynamic collections cannot promise that any optional API is present. */
-type GuaranteedAPIs<Input extends FeatureInput> =
-  string extends keyof Input ? object : FeatureAPIs<Input[keyof Input]>;
+type GuaranteedAPIs<Input extends FeatureInput> = string extends keyof Input
+  ? object
+  : FeatureAPIs<Input[keyof Input]>;
 
 export type Client<Input extends FeatureInput = Record<never, never>> =
-  Input extends unknown
-    ? ClientCore<Input> & GuaranteedAPIs<Input>
-    : never;
+  Input extends unknown ? ClientCore<Input> & GuaranteedAPIs<Input> : never;
 
-export interface ClientOptions<Input extends FeatureInput = Record<never, never>> {
+export interface ClientOptions<
+  Input extends FeatureInput = Record<never, never>,
+> {
   features: Input & ValidateFeatures<Input>;
   rest?: RESTOptions | DiscordREST;
 }

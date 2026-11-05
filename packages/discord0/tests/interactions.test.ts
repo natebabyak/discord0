@@ -423,7 +423,6 @@ describe("commands and interactions", () => {
     await ctx.defer(true);
     await ctx.reply({ content: "done", flags: 4 });
   });
-
 });
 
 describe("tasks and client", () => {
@@ -501,7 +500,8 @@ describe("tasks and client", () => {
     try {
       await syncCommands(client.rest, commands);
     } finally {
-      if (applicationId !== undefined) process.env.APPLICATION_ID = applicationId;
+      if (applicationId !== undefined)
+        process.env.APPLICATION_ID = applicationId;
       if (discordApplicationId !== undefined)
         process.env.DISCORD_APPLICATION_ID = discordApplicationId;
     }

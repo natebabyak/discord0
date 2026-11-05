@@ -12,24 +12,28 @@ async function bundle(
     ],
     target: "browser",
     // Identifier allocation can vary with traversal order; compare retained code.
-    minify: minify ? { syntax: true, whitespace: true, identifiers: false } : false,
+    minify: minify
+      ? { syntax: true, whitespace: true, identifiers: false }
+      : false,
     plugins: rootImports
-      ? [{
-          name: "root-imports",
-          setup(build) {
-            // Keep the subpath fixtures as a baseline for the same root imports.
-            build.onLoad(
-              { filter: /bundle-fixtures[/\\].*\.ts$/ },
-              async ({ path }) => ({
-                contents: (await Bun.file(path).text()).replace(
-                  /from "discord0\/[^"]+"/g,
-                  'from "discord0"',
-                ),
-                loader: "ts",
-              }),
-            );
+      ? [
+          {
+            name: "root-imports",
+            setup(build) {
+              // Keep the subpath fixtures as a baseline for the same root imports.
+              build.onLoad(
+                { filter: /bundle-fixtures[/\\].*\.ts$/ },
+                async ({ path }) => ({
+                  contents: (await Bun.file(path).text()).replace(
+                    /from "discord0\/[^"]+"/g,
+                    'from "discord0"',
+                  ),
+                  loader: "ts",
+                }),
+              );
+            },
           },
-        }]
+        ]
       : [],
   });
   if (!result.success)
@@ -132,7 +136,6 @@ describe("optional feature bundles", () => {
     ])
       expect(code).not.toContain(marker);
   });
-
 
   test("modal-only routing leaves the other handler implementations out", async () => {
     const code = await bundle("modals");

@@ -295,14 +295,15 @@ describe("Discord REST", () => {
   });
 });
 
-
 test("REST proactively limits bot requests globally while allowing interaction callbacks", async () => {
   const times: number[] = [];
   const firstBatch = deferred<void>();
   const rest = createREST({
-    token: "secret", offsetMs: 0,
+    token: "secret",
+    offsetMs: 0,
     fetch: async (request) => {
-      if (request.url.endsWith("/callback")) return new Response(null, { status: 204 });
+      if (request.url.endsWith("/callback"))
+        return new Response(null, { status: 204 });
       times.push(Date.now());
       if (times.length === 50) firstBatch.resolve();
       return Response.json({ id: "ok" });
@@ -315,10 +316,13 @@ test("REST proactively limits bot requests globally while allowing interaction c
   );
   await firstBatch.promise;
   expect(times).toHaveLength(50);
-  await rest.POST("/interactions/{interaction_id}/{interaction_token}/callback", {
-    params: { path: { interaction_id: channel, interaction_token: "token" } },
-    body: { type: 4, data: { content: "hello" } },
-  });
+  await rest.POST(
+    "/interactions/{interaction_id}/{interaction_token}/callback",
+    {
+      params: { path: { interaction_id: channel, interaction_token: "token" } },
+      body: { type: 4, data: { content: "hello" } },
+    },
+  );
   expect(times).toHaveLength(50);
   await Promise.all(requests);
   expect(times).toHaveLength(51);

@@ -1,7 +1,5 @@
 // @ts-expect-error Custom feature creation is not part of the public API.
 import { defineFeature as publicDefineFeature } from "../src";
-// @ts-expect-error Custom feature contracts are not part of the core API.
-import { featureContract as publicFeatureContract } from "../src/client";
 // @ts-expect-error REST is core and has no feature factory.
 import { restFeature } from "../src";
 // @ts-expect-error Autocomplete is included with commands and has no feature factory.
@@ -15,10 +13,12 @@ import { rateLimitsFeature } from "../src";
 // @ts-expect-error Persistent Gateway connections are outside the serverless API.
 import { Gateway, gatewayFeature, GatewayIntentBits } from "../src";
 // @ts-expect-error The deployment host owns HTTP serving.
-import { serve, serverFeature, type RunningServer } from "../src";
+import { type RunningServer, serve, serverFeature } from "../src";
 // @ts-expect-error Commands must be imported explicitly.
 import { createCommandLoader } from "../src";
 import type { InteractionHandlerOptions } from "../src";
+// @ts-expect-error Custom feature contracts are not part of the core API.
+import { featureContract as publicFeatureContract } from "../src/client";
 import { createClient } from "../src/client/create-client";
 import { clientFeatures } from "../src/features/client-features";
 import { commandsFeature } from "../src/features/commands-feature";
@@ -38,7 +38,6 @@ export function featureTypeContracts() {
   createClient({ features: [] });
   // @ts-expect-error The feature helper also rejects arrays.
   clientFeatures([tasksFeature()]);
-
 
   // @ts-expect-error Interactions were not selected.
   core.router;

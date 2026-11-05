@@ -1,3 +1,6 @@
+import type * as RootSchema from "discord0";
+import type * as SubpathSchema from "discord0/schema";
+
 // Compile-only contract checks: bun check must reject each marked invalid use.
 import {
   ApplicationCommandOptionType,
@@ -7,13 +10,13 @@ import {
   type InferOptions,
 } from "../src";
 import { countSchema } from "./fixtures";
-import type * as RootSchema from "discord0";
-import type * as SubpathSchema from "discord0/schema";
 
 // Every schema export remains available from the root without runtime imports.
 type Assert<Value extends true> = Value;
 type Same<Left, Right> = [Left] extends [Right]
-  ? [Right] extends [Left] ? true : false
+  ? [Right] extends [Left]
+    ? true
+    : false
   : false;
 type SchemaContracts = [
   Assert<Same<RootSchema.paths, SubpathSchema.paths>>,

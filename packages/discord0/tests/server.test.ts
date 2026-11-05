@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { InteractionType } from "discord-api-types/v10";
 
 import {
-  commandsFeature,
   cloudflareAdapter,
+  commandsFeature,
   createApp,
   createClient,
   createCommand,
@@ -68,28 +68,50 @@ describe("signed HTTP interactions", () => {
     const app = createApp({
       publicKey,
       botToken: "test-token",
-      commands: [createCommand({ name: "ping", description: "Ping" }).handler(
-        async ({ ctx }) => { await ctx.reply("Pong!"); },
-      )],
+      commands: [
+        createCommand({ name: "ping", description: "Ping" }).handler(
+          async ({ ctx }) => {
+            await ctx.reply("Pong!");
+          },
+        ),
+      ],
     });
     const first: Promise<void>[] = [];
     const second: Promise<void>[] = [];
     const responses = await Promise.all([
-      app.fetch(await signed(slash()), { waitUntil: promise => { first.push(promise); } }),
-      app.fetch(await signed(slash()), { waitUntil: promise => { second.push(promise); } }),
+      app.fetch(await signed(slash()), {
+        waitUntil: (promise) => {
+          first.push(promise);
+        },
+      }),
+      app.fetch(await signed(slash()), {
+        waitUntil: (promise) => {
+          second.push(promise);
+        },
+      }),
     ]);
     for (const response of responses) {
       expect(response.status).toBe(200);
-      expect(await response.json()).toMatchObject({ type: 4, data: { content: "Pong!" } });
+      expect(await response.json()).toMatchObject({
+        type: 4,
+        data: { content: "Pong!" },
+      });
     }
     expect(first).toHaveLength(1);
     expect(second).toHaveLength(1);
     expect(first[0]).not.toBe(second[0]);
     await Promise.all([...first, ...second]);
-    expect((await app.fetch(new Request("https://example.com/interactions", {
-      method: "POST", body: "{}",
-    }))).status).toBe(401);
-    expect(app.commands.map(command => command.data.name)).toEqual(["ping"]);
+    expect(
+      (
+        await app.fetch(
+          new Request("https://example.com/interactions", {
+            method: "POST",
+            body: "{}",
+          }),
+        )
+      ).status,
+    ).toBe(401);
+    expect(app.commands.map((command) => command.data.name)).toEqual(["ping"]);
     await app.shutdown();
   });
   test("selected HTTP and command features compose a signed fetch endpoint", async () => {
@@ -192,47 +214,57 @@ describe("signed HTTP interactions", () => {
     ).toBe(405);
   });
 
-  test.each(["fetch", "cloudflare", "vercel", "netlify"])("%s acknowledges slow work and keeps the invocation alive", async (provider) => {
-    const release = deferred<void>();
-    const edited = deferred<void>();
-    const lifetimes: Promise<void>[] = [];
-    const rest = createREST({
-      fetch: async (request) => {
-        expect(request.method).toBe("PATCH");
-        expect(await request.json()).toEqual({ content: "done" });
-        edited.resolve();
-        return Response.json({ id: "message" });
-      },
-    });
-    const instance = createTestApp(rest, {
-      autoDeferAfterMs: 5,
-    }).register(
-      createCommand({ name: "ping", description: "Ping" }).handler(
-        async ({ ctx }) => {
-          await release.promise;
-          await ctx.reply("done");
+  test.each(["fetch", "cloudflare", "vercel", "netlify"])(
+    "%s acknowledges slow work and keeps the invocation alive",
+    async (provider) => {
+      const release = deferred<void>();
+      const edited = deferred<void>();
+      const lifetimes: Promise<void>[] = [];
+      const rest = createREST({
+        fetch: async (request) => {
+          expect(request.method).toBe("PATCH");
+          expect(await request.json()).toEqual({ content: "done" });
+          edited.resolve();
+          return Response.json({ id: "message" });
         },
-      ),
-    );
-    const app = { fetch: createInteractionHandler(instance.router, { publicKey }) };
-    const execution = {
-      waitUntil(completion: Promise<void>) {
-        expect(this).toBe(execution);
-        lifetimes.push(completion);
-      },
-    };
-    const handler = (request: Request) => {
-      if (provider === "cloudflare") return cloudflareAdapter(app).fetch(request, {}, execution);
-      if (provider === "netlify") return netlifyAdapter(app)(request, execution);
-      if (provider === "vercel") return vercelAdapter(app, promise => execution.waitUntil(promise)).fetch(request);
-      return app.fetch(request, execution);
-    };
-    const response = await handler(await signed(slash()));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });
-    expect(lifetimes).toHaveLength(1);
-    release.resolve();
-    await Promise.all(lifetimes);
-    await edited.promise;
-  });
+      });
+      const instance = createTestApp(rest, {
+        autoDeferAfterMs: 5,
+      }).register(
+        createCommand({ name: "ping", description: "Ping" }).handler(
+          async ({ ctx }) => {
+            await release.promise;
+            await ctx.reply("done");
+          },
+        ),
+      );
+      const app = {
+        fetch: createInteractionHandler(instance.router, { publicKey }),
+      };
+      const execution = {
+        waitUntil(completion: Promise<void>) {
+          expect(this).toBe(execution);
+          lifetimes.push(completion);
+        },
+      };
+      const handler = (request: Request) => {
+        if (provider === "cloudflare")
+          return cloudflareAdapter(app).fetch(request, {}, execution);
+        if (provider === "netlify")
+          return netlifyAdapter(app)(request, execution);
+        if (provider === "vercel")
+          return vercelAdapter(app, (promise) =>
+            execution.waitUntil(promise),
+          ).fetch(request);
+        return app.fetch(request, execution);
+      };
+      const response = await handler(await signed(slash()));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ type: 5, data: { flags: 64 } });
+      expect(lifetimes).toHaveLength(1);
+      release.resolve();
+      await Promise.all(lifetimes);
+      await edited.promise;
+    },
+  );
 });
