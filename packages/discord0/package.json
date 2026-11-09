@@ -1,8 +1,8 @@
 {
   "name": "discord0",
   "version": "0.0.1",
-  "license": "MIT",
   "description": "A Discord application framework for serverless deployment.",
+  "license": "MIT",
   "bin": {
     "discord0": "./bin/create.mjs"
   },
