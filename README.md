@@ -3,6 +3,8 @@
 A Discord application framework for serverless deployment, developed in a Bun
 workspace.
 
+Licensed under the [MIT License](LICENSE), copyright 2026 Nate Babyak.
+
 - [packages/discord0](packages/discord0/README.md): framework, public API, CLI,
   starter template, and tests. This is the package published as `discord0`.
 - [apps](apps/README.md): example applications using the local framework through

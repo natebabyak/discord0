@@ -120,3 +120,9 @@ Generate this starter with `bunx discord0 create` in an empty directory, or
 `bunx discord0 create my-app` to create a new directory. The generated project
 depends on the matching published version of Discord0. For development before
 publishing, replace that dependency with a `file:` path to your checkout.
+
+## License
+
+The starter code uses the [MIT License](LICENSE), copyright 2026 Nate Babyak.
+Retain the copyright and permission notice when redistributing the starter code
+or substantial portions of it.

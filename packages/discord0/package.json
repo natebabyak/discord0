@@ -1,6 +1,7 @@
 {
   "name": "discord0",
   "version": "0.0.1",
+  "license": "MIT",
   "description": "A Discord application framework for serverless deployment.",
   "bin": {
     "discord0": "./bin/create.mjs"
@@ -9,7 +10,8 @@
     "src",
     "bin",
     "template",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
   "sideEffects": false,

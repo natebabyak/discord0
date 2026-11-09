@@ -463,3 +463,8 @@ bun test
 Run these commands from the workspace root. The package lives in
 `packages/discord0`; example applications live in `apps/*` and depend on it via
 `workspace:*`. Regenerate `src/generated/discord-api.d.ts` with `bun run schema`.
+
+## License
+
+Discord0 and its bundled starter code use the [MIT License](LICENSE),
+copyright 2026 Nate Babyak. Generated projects include the starter's license.
