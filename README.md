@@ -1,15 +1,455 @@
 # Discord0
 
-A Discord application framework for serverless deployment, developed in a Bun
-workspace.
+A Discord application framework for serverless deployment. Handle signed HTTP
+interactions with a Fetch-compatible endpoint, call Discord through typed REST,
+and run tasks from an external scheduler or queue.
 
-Licensed under the [MIT License](LICENSE), copyright 2026 Nate Babyak.
+The host owns HTTP serving, invocation lifetime, scheduling, and scaling. Discord0
+includes no Gateway connections, WebSocket sessions, sharding, persistent server
+listeners, or in-process scheduler. Commands are imported explicitly so deployment
+bundles do not depend on filesystem discovery. Bun is used for development and tests;
+the interaction endpoint uses Web APIs.
 
-- [packages/discord0](packages/discord0/README.md): framework, public API, CLI,
-  starter template, and tests. This is the package published as `discord0`.
-- [apps](apps/README.md): example applications using the local framework through
-  `workspace:*` dependencies.
-- [apps/ping](apps/ping/README.md): a signed HTTP endpoint with `/ping`.
+## Create a project
+
+After publishing to npm:
+
+```sh
+bunx discord0 create my-app
+cd my-app
+bun install
+cp .env.example .env
+# Fill in DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN and APPLICATION_ID.
+bun run typecheck
+bun run sync --global
+bun dev
+```
+
+Run `bunx discord0 create` in an empty directory to initialize it directly, or
+pass a directory name to create a new project. Use `--help` for usage. The CLI
+refuses to overwrite files or non-empty directories. It copies the starter
+without installing dependencies or contacting Discord.
+
+From the repository root, run
+`bun bin/create.mjs create my-app` instead.
+
+The [starter](template/README.md) includes `/ping` and a single `src/index.ts`:
+
+```ts
+import { createApp } from "discord0";
+
+import { commands } from "./commands";
+
+export const app = createApp({ commands });
+```
+
+`createApp` configures command routing and a signed HTTP endpoint. It reads
+`DISCORD_PUBLIC_KEY` (or `PUBLIC_KEY`), or accepts an explicit `publicKey` option.
+Importing the app starts no server and does not sync commands. Production hosts
+forward standard `Request` objects to `app.fetch(request, execution)` and receive
+standard `Response` objects. The optional execution context contains only the
+current invocation's `waitUntil` hook. Both `createApp` and `httpFeature` use the
+same HTTP implementation; `createInteractionHandler` accepts this context too.
+
+## Deploy from the command line
+
+From your application directory:
+
+```sh
+bunx discord0 deploy cloudflare --dry-run
+bunx discord0 deploy cloudflare
+bunx discord0 deploy vercel -- --prod
+bunx discord0 deploy netlify -- --prod
+```
+
+`deploy <provider> [entrypoint]` bundles the named `app` export (default:
+`src/index.ts`) into `.discord0/<provider>`, generates the provider entry point
+and configuration, and invokes the official CLI through `bun x`. `--dry-run`
+builds without uploading. Provider flags go after `--`. Vercel and Netlify default
+to previews/drafts without `--prod`; Cloudflare deploys immediately. Runtime
+credentials must be configured in the provider; local `.env` files are not copied
+or inlined. See the [starter guide](template/README.md#deploy) for authentication,
+secrets, generated files, and deployment limits.
+
+For existing provider projects, import the adapters directly:
+
+```ts
+// Cloudflare module Worker (with process.env enabled in the provider config)
+import { cloudflareAdapter } from "discord0/adapters/cloudflare";
+
+import { app } from "./src/index";
+export default cloudflareAdapter(app);
+```
+
+```ts
+// Vercel api/interactions.ts; install @vercel/functions in your project.
+import { waitUntil } from "@vercel/functions";
+import { vercelAdapter } from "discord0/adapters/vercel";
+
+import { app } from "../src/index";
+export default vercelAdapter(app, waitUntil);
+// Configure a rewrite from /interactions to /api/interactions.
+```
+
+```ts
+// Netlify functions/interactions.ts
+import { netlifyAdapter } from "discord0/adapters/netlify";
+
+import { app } from "../src/index";
+export default netlifyAdapter(app);
+export const config = { path: "/interactions" };
+```
+
+Adapters accept any `FetchApplication`, including an app composed with
+`createClient` and `httpFeature`. They are also exported from `discord0`.
+`cloudflareAdapter` additionally accepts a factory `(env) => app` for explicit
+Worker bindings; the factory runs for each request, so cache clients yourself
+when sharing rate limits within a Worker instance.
+
+The adapters follow the [Cloudflare Worker environment API](https://developers.cloudflare.com/workers/configuration/environment-variables/),
+[Vercel Fetch handler API](https://vercel.com/docs/functions), and
+[Netlify Functions API](https://docs.netlify.com/build/functions/api/).
+
+## Local development
+
+For local development, `bun dev` serves `/interactions` on port 3000 with hot
+reload (`PORT` overrides the port). The scripts use `discord0 dev src/index.ts`
+and `discord0 sync src/index.ts --global`; no `dev.ts` or `sync.ts` is needed. Sync reads
+the commands from the entry point's exported `app`. Choose exactly one scope:
+`bun run sync --global` or `bun run sync --guild YOUR_SERVER_ID`.
+The CLI ignores `GUILD_ID` and `DISCORD_GUILD_ID`. Use an HTTPS
+tunnel to let Discord reach the local endpoint.
+
+Projects generated from this private checkout use a `file:` dependency on the
+checkout. A published copy of the framework uses its matching package version.
+
+## HTTP interactions
+
+```ts
+import {
+  commandsFeature,
+  createClient,
+  createCommand,
+  createInteractionHandler,
+  interactionsFeature,
+} from "discord0";
+
+const ping = createCommand({ name: "ping", description: "Ping" }).handler(
+  async ({ ctx }) => {
+    await ctx.reply("Pong!");
+  },
+);
+
+// Define the application once per worker instance.
+const app = createClient({
+  features: {
+    interactions: interactionsFeature(),
+    commands: commandsFeature({ commands: [ping] }),
+  },
+});
+
+// Example worker entry point; adapt the signature to your host.
+export default {
+  fetch(
+    request: Request,
+    env: { PUBLIC_KEY: string },
+    execution: { waitUntil(completion: Promise<void>): void },
+  ) {
+    return createInteractionHandler(app.router, {
+      publicKey: env.PUBLIC_KEY,
+      waitUntil: (completion) => execution.waitUntil(completion),
+    })(request);
+  },
+};
+```
+
+Set the application's public HTTPS Interactions Endpoint URL to `/interactions`.
+HTTP requests are checked for Ed25519 signatures, timestamp freshness, body size,
+and payload shape. Initial responses are returned inline.
+
+Slow message handlers defer after two seconds; a later `reply` edits the original
+message through REST. Pass the host's lifetime hook as `waitUntil` so work can
+finish after the initial response. Bind it to the current invocation as above.
+Hosts without that hook must keep the invocation alive until the dispatch's
+`completion` settles. Configure `autoDeferAfterMs` and `autoDeferEphemeral` on
+`interactionsFeature()`. Automatic deferrals are ephemeral by default.
+
+Select `httpFeature({ publicKey })` alongside interactions and mount `app.fetch`,
+passing the current invocation's execution context. A creation-time `waitUntil`
+remains supported; an invocation context takes precedence when both are supplied.
+`createInteractionHandler` supports invocation-specific credentials and hooks.
+Its `InteractionHandlerOptions` also accepts `path`, `maxBodyBytes` (default:
+1,048,576), and `maxTimestampAge` in seconds (default: 300).
+
+## Select features
+
+Every client includes typed REST and rate limiting. Select optional APIs explicitly:
+
+| Feature                         | Adds                                                     | Requires     |
+| ------------------------------- | -------------------------------------------------------- | ------------ |
+| `interactionsFeature(options)`  | `router.dispatch`, `router.route`                        | None         |
+| `commandsFeature({ commands })` | `register`, `commands`, command and autocomplete routing | Interactions |
+| `componentsFeature()`           | `component(id, handler)` and component routing           | Interactions |
+| `modalsFeature()`               | `modal(id, handler)` and modal submission routing        | Interactions |
+| `httpFeature(options)`          | Signed HTTP `fetch` handler                              | Interactions |
+| `tasksFeature({ tasks })`       | `registerTask`, `runTask`, `tasks`                       | None         |
+
+```ts
+import { createClient } from "discord0";
+
+const app = createClient({
+  features: {},
+  rest: { token: "your-bot-token" },
+});
+await app.rest.GET("/users/@me");
+```
+
+An empty selection exposes only `rest`, `features`, and `shutdown()`. Features
+never start a listener, sync commands, or schedule jobs. `shutdown()` runs selected
+features' cleanup hooks in reverse dependency order; it is not required after
+every invocation.
+
+Use `clientFeatures({...})` to preserve inference for shared selections and
+`Client<typeof features>` to name the resulting client type. Selection keys may
+be aliases; each feature's `name` identifies it. `app.features` is a frozen
+snapshot. Dependencies must be selected explicitly. TypeScript checks dependency
+contracts; runtime checks reject missing dependencies, duplicates, cycles,
+conflicts, and API collisions before initialization.
+
+## Commands and interaction handlers
+
+`createCommand({ name, description }).options([...]).handler(({ ctx, input }) => ...)`
+infers required and optional options, choice literals, and nested subcommands.
+Entity options contain IDs; resolved entities are on
+`ctx.interaction.data.resolved`. Context menus use `createCommand({ name, type: 2 })`
+for users or `type: 3` for messages.
+
+`.validator(schema)` accepts Standard Schema v1 validators, including asynchronous
+validators, and passes transformed output to the handler as `input`.
+`.autocomplete(ctx => ctx.choices([...]))` callbacks run with `commandsFeature()`;
+autocomplete without a callback returns an empty result.
+
+Message contexts provide `reply`, `replyEphemeral`, `defer`, `editReply`, `getReply`,
+`deleteReply`, and `followUp`. Commands and components can open a modal with
+`showModal(createModal(...))`; select `modalsFeature()` to handle submissions.
+Register exact IDs through `app.component(id, handler)` or `app.modal(id, handler)`.
+Component contexts provide `update` and `deferUpdate`; modal submissions support
+those methods when opened from a message. `ctx.text(id)` reads submitted text.
+
+Handlers and registrations live in each worker instance. Keep durable application
+state in host-provided storage and encode any routing state needed by later
+component or modal invocations in their custom IDs or durable storage.
+
+## Reusable message components
+
+Compose [Discord Components v2](https://docs.discord.com/developers/components/overview)
+with plain-data factories from `discord0` or `discord0/components`. No client or
+feature registration is needed to build messages.
+
+```ts
+import {
+  ButtonStyle,
+  createActionRow,
+  createButton,
+  createComponentMessage,
+  createContainer,
+  createSection,
+  createSeparator,
+  createTextDisplay,
+  createThumbnail,
+} from "discord0";
+
+const helpLink = createButton({
+  style: ButtonStyle.Link,
+  label: "Help",
+  url: "https://example.com/help",
+});
+
+// Reuse ordinary functions for layouts with dynamic content and routing IDs.
+export function reviewMessage(item: {
+  id: string;
+  title: string;
+  image: string;
+}) {
+  return createComponentMessage(
+    [
+      createContainer(
+        [
+          createSection(
+            [createTextDisplay(`## ${item.title}\nReady for review.`)],
+            createThumbnail(item.image, { description: item.title }),
+          ),
+          createSeparator(),
+          createActionRow([
+            createButton({ custom_id: `approve:${item.id}`, label: "Approve" }),
+            helpLink,
+          ]),
+        ],
+        { accent_color: 0x5865f2 },
+      ),
+    ],
+    { allowed_mentions: { parse: [] } },
+  );
+}
+
+// Inside a command handler:
+// await ctx.reply(reviewMessage(item));
+// await ctx.replyEphemeral(reviewMessage(item));
+// await ctx.editReply(reviewMessage(item));
+// await ctx.followUp(reviewMessage(item));
+// Inside a component handler: await ctx.update(reviewMessage(item));
+```
+
+`createComponentMessage(components, options?)` sets `MessageFlags.IsComponentsV2`
+while preserving other flags. Its result also works as the body of a typed
+`rest.POST("/channels/{channel_id}/messages", ...)` call. All factories copy their
+inputs, including nested arrays and objects, so editing a message cannot change
+a shared component or another message. Results are ordinary JSON-compatible
+objects; no serialization method or builder lifecycle is required.
+
+| Factory                                                                                  | Arguments                                                                                         |
+| ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `createTextDisplay`                                                                      | Markdown content, optional `id`                                                                   |
+| `createButton`                                                                           | Options with `custom_id` (primary by default), or explicit link/premium style with `url`/`sku_id` |
+| `createActionRow`                                                                        | Array of 1–5 buttons or one select, optional `id`                                                 |
+| `createSection`                                                                          | Array of 1–3 text displays, a button or thumbnail accessory, optional `id`                        |
+| `createContainer`                                                                        | Array of child components, optional `accent_color`, `spoiler`, `id`                               |
+| `createThumbnail`                                                                        | Media URL, optional `description`, `spoiler`, `id`                                                |
+| `createMediaGallery`                                                                     | Array of 1–10 URLs or `{ media: { url }, description?, spoiler? }` items, optional `id`           |
+| `createFile`                                                                             | `attachment://filename`, optional `spoiler`, `id`                                                 |
+| `createSeparator`                                                                        | Optional `divider`, `spacing` (`SeparatorSpacingSize.Small`/`Large`), `id`                        |
+| `createStringSelect`                                                                     | Custom ID, array of `{ label, value, ... }` options, optional select settings                     |
+| `createUserSelect`, `createRoleSelect`, `createMentionableSelect`, `createChannelSelect` | Custom ID, optional select settings                                                               |
+
+Options use Discord's field names, such as `min_values`, `max_values`,
+`default_values`, `channel_types`, and `disabled`. Place selects inside an action
+row. Register interactive custom IDs using `app.component(id, handler)` with
+`componentsFeature()` selected; registration matches exact IDs. Link and premium
+buttons do not invoke handlers. File and attachment media references require
+uploading the corresponding files through REST's multipart support.
+
+The factories check field and layout limits. The message helper also checks the
+40-component total (including nested components), 4,000 characters across text
+displays, and unique nonzero numeric IDs and interactive custom IDs. Raw typed
+components can be mixed with factory results and are validated on composition.
+Discord generates numeric IDs when omitted or zero.
+
+V2 messages cannot include legacy `content`, `embeds`, polls, or stickers; the
+message helper rejects these fields. Use text displays and containers instead.
+The v2 flag cannot be removed after sending. To convert an existing legacy
+message, explicitly clear its legacy fields in the edit payload, for example
+`ctx.editReply({ ...reviewMessage(item), content: null, embeds: [] })`.
+Existing string replies and raw message payloads continue to work as before.
+
+## Command deployment
+
+Sync command definitions in a separate deployment script:
+
+```ts
+import { createClient, syncCommands } from "discord0";
+
+import { commands } from "./commands";
+
+const app = createClient({
+  features: {},
+  rest: { token: process.env.BOT_TOKEN },
+});
+await syncCommands(app.rest, commands, {
+  applicationId: process.env.APPLICATION_ID,
+  // guildId: "development-guild-id",
+});
+```
+
+Sync bulk-replaces definitions in the chosen global or guild scope. It accepts an
+explicit application ID, reads environment aliases, or fetches the current
+application when needed. Do not sync during interaction requests.
+
+REST accepts an explicit token or reads `DISCORD_BOT_TOKEN` / `BOT_TOKEN` / `DISCORD_TOKEN` where
+`process.env` exists. `httpFeature` accepts an explicit public key or reads
+`PUBLIC_KEY` / `DISCORD_PUBLIC_KEY`; command sync also recognizes
+`APPLICATION_ID` / `DISCORD_APPLICATION_ID`. Pass credentials explicitly on hosts
+that use environment bindings.
+
+## Externally invoked tasks
+
+```ts
+import { createClient, createTask, tasksFeature } from "discord0";
+
+const digest = createTask({
+  expression: "0 9 * * *",
+  timezone: "America/Toronto",
+}).handler(async ({ ctx }) => {
+  // Use ctx.rest to deliver the digest.
+});
+
+const app = createClient({
+  features: { tasks: tasksFeature({ tasks: { digest } }) },
+  rest: { token: "your-bot-token" },
+});
+
+// Await this from your host's scheduled or queue invocation.
+await app.runTask("digest");
+```
+
+Cron expressions and timezones are metadata for deployment tooling. Configure
+your external scheduler separately; Discord0 starts no timers for scheduling.
+Add `.validator(schema)` to validate and transform task payloads. Without a
+validator, only undefined input is accepted. Errors propagate to the caller.
+Use durable storage for deduplication when your host can retry invocations.
+
+## REST and rate limits
+
+`app.rest.GET`, `POST`, `PUT`, `PATCH`, and `DELETE` infer paths, parameters,
+request bodies, and responses from the generated Discord OpenAPI schema.
+`DiscordAPIError` exposes `status`, `code`, `message`, and `errors`. Empty 204
+responses return no data. Pass `signal` to cancel a request.
+
+Every REST client has bucket queues, major-resource isolation, a default global
+cap of 50 bot requests per second, and bounded HTTP 429 retries. Configure
+`maxRetries` and `offsetMs` in `rest` options. Limits are in memory per client;
+concurrent serverless instances using the same token need external coordination
+to enforce a shared limit. An existing `DiscordREST` can be injected as `rest`.
+Other failures propagate without replaying potentially non-idempotent operations.
+
+Bot credentials are omitted from interaction and webhook token routes. Upload
+files with a per-request `bodySerializer` returning `FormData` containing
+`payload_json` and `files[n]`, including across rate limit retries.
+
+## Package entry points
+
+Import the public API and generated schema types from the package root:
+
+```ts
+import {
+  clientFeatures,
+  type components,
+  createClient,
+  createCommand,
+  createTask,
+  httpFeature,
+  type paths,
+  syncCommands,
+  tasksFeature,
+} from "discord0";
+```
+
+Root named imports are tree-shakeable with a bundler that honors `sideEffects`.
+Schema imports are type-only and add no runtime code. Bundle tests compare root
+imports with the existing subpaths and verify that unselected routing, tasks,
+and command sync implementations are omitted from interaction workers.
+The `core`, `commands`, `commands/sync`, `components`, `features/*`, `adapters/*`, `tasks`, and `schema`
+subpaths remain available for compatibility.
+
+## Scope migration
+
+Gateway classes, types, constants, `gatewayFeature`, `serverFeature`, `serve`,
+`RunningServer`, and `router.handle` have been removed. Deploy the signed HTTP
+endpoint through your serverless host. `ServerOptions` is now
+`InteractionHandlerOptions` and has no listener port option.
+
+Filesystem command loading and `discord0/commands/loading` have been removed;
+import definitions explicitly. `discord0 create` now generates a serverless
+Fetch entry point; deploy it with `discord0 deploy <cloudflare|vercel|netlify>`.
 
 ## Development
 
@@ -19,11 +459,9 @@ bun run typecheck
 bun test
 ```
 
-Install dependencies at the root; the workspace shares one `bun.lock`. Examples
-resolve `discord0` to `packages/discord0`, so edits to the framework are immediately
-available to them. The repository root and examples are private packages.
-
-Run the formatter and linter from the repository root:
+Run these commands from the repository root. Source, CLI, tests, and starter
+code live in `src`, `bin`, `tests`, and `template`.
+Regenerate `src/generated/discord-api.d.ts` with `bun run schema`.
 
 ```sh
 bun run format        # Format files
@@ -32,57 +470,16 @@ bun run lint          # Check for lint issues
 bun run lint:fix      # Apply automatic lint fixes
 ```
 
-Formatting uses Oxfmt and linting uses Oxlint from the workspace dependencies.
-Both skip the generated Discord API schema. Their settings live in
-`.oxfmtrc.json` and `.oxlintrc.json`.
+Formatting uses Oxfmt and linting uses Oxlint. Both skip the generated Discord API
+schema. Their settings live in `.oxfmtrc.json` and `.oxlintrc.json`.
 
-To run the ping bot locally, copy `apps/ping/.env.example` to `apps/ping/.env`,
-fill in the credentials, and run `bun run sync --global` once to register
-commands. Then run `bun dev` from the root. The endpoint listens at
-`http://127.0.0.1:3000/interactions`; expose it through an HTTPS tunnel and set
-Discord's Interactions Endpoint URL to that tunnel's `/interactions` URL.
+The root package is private. Run `bun pm pack` to package the framework, CLI,
+and starter template for local use.
 
-Choose the command scope explicitly on each sync:
+The [Ping example](examples/ping/README.md) uses the local framework through a
+`file:../..` dependency. It is a standalone example, outside a Bun workspace.
 
-```sh
-bun run sync --global
-bun run sync --guild YOUR_SERVER_ID
-```
+## License
 
-Sync bulk-replaces commands in the selected scope, deleting definitions removed
-from the app. `GUILD_ID` and `DISCORD_GUILD_ID` do not select the scope.
-
-Regenerate the Discord API schema with `bun run schema`.
-
-Deploy the example from `apps/ping` with `bun run deploy cloudflare`,
-`bun run deploy vercel -- --prod`, or `bun run deploy netlify -- --prod`.
-Add `--dry-run` before `--` to build without uploading. Configure the provider's
-runtime credentials as described in the [deployment guide](packages/discord0/template/README.md#deploy).
-
-## Create an application
-
-After publishing the framework:
-
-```sh
-bunx discord0 create my-app
-```
-
-Omit `my-app` to initialize an empty current directory. From this checkout, use
-`bun packages/discord0/bin/create.mjs create my-app`. Generated projects use the
-matching published framework version; examples in this repository use the local
-workspace package.
-
-See the [framework README](packages/discord0/README.md) for API documentation and
-the [starter guide](packages/discord0/template/README.md) for deployment setup.
-
-## Package
-
-Pack the framework independently from the workspace root:
-
-```sh
-cd packages/discord0
-bun pm pack
-```
-
-The package includes the CLI and starter template. Example applications and
-workspace tooling are excluded from the published artifact.
+Discord0 and its bundled starter code use the [MIT License](LICENSE),
+copyright 2026 Nate Babyak. Generated projects include the starter's license.

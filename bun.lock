@@ -3,21 +3,6 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "discord0-workspace",
-      "devDependencies": {
-        "@types/bun": "latest",
-        "oxfmt": "^0.78.0",
-        "oxlint": "^1.93.0",
-        "typescript": "^7",
-      },
-    },
-    "apps/ping": {
-      "name": "@discord0/example-ping",
-      "dependencies": {
-        "discord0": "workspace:*",
-      },
-    },
-    "packages/discord0": {
       "name": "discord0",
       "version": "0.0.1",
       "bin": {
@@ -30,6 +15,9 @@
       },
       "devDependencies": {
         "@types/bun": "latest",
+        "oxfmt": "^0.78.0",
+        "oxlint": "^1.93.0",
+        "typescript": "^7",
       },
       "peerDependencies": {
         "typescript": "^7",
@@ -37,8 +25,6 @@
     },
   },
   "packages": {
-    "@discord0/example-ping": ["@discord0/example-ping@workspace:apps/ping"],
-
     "@oxfmt/binding-android-arm-eabi": ["@oxfmt/binding-android-arm-eabi@0.78.0", "", { "os": "android", "cpu": "arm" }, "sha512-1x9NPGQG5WMOOT8spRP4hPbeqwB/P9ayxFo4EUDSle6mLmtYRqE6suXgHr93/S2nnszy77LlIa8klkKdWtHbMw=="],
 
     "@oxfmt/binding-android-arm64": ["@oxfmt/binding-android-arm64@0.78.0", "", { "os": "android", "cpu": "arm64" }, "sha512-1muYaW9SiPEq8NIPGX0B20oUwCx6HWiCsZem/2jU7UsOzoXLT4YxWq6ybdhwKSKl0PyAfvyMyPF7FsI1To7AdA=="],
@@ -164,8 +150,6 @@
     "bun-types": ["bun-types@1.4.4", "", { "dependencies": { "@types/node": "*", "undici-types": "*" } }, "sha512-yjrJh5oGX7mMPKGd19YXyIjmEuj4G4zNC30bs7PM9Az7NQ3ndF3j6hbeRdvJTRQEhJ/FYQwW0a2moweEi2hMxQ=="],
 
     "discord-api-types": ["discord-api-types@0.38.57", "", {}, "sha512-R1CTSSt4RshqCq23j2Xq2ZscvzB4LzG9OB1CYQdKUGdw8Ti/oF/72EEtK2mNpagG/Vj9NcBT7dw9lKLf+Dacfg=="],
-
-    "discord0": ["discord0@workspace:packages/discord0"],
 
     "openapi-fetch": ["openapi-fetch@0.17.0", "", { "dependencies": { "openapi-typescript-helpers": "^0.1.0" } }, "sha512-PsbZR1wAPcG91eEthKhN+Zn92FMHxv+/faECIwjXdxfTODGSGegYv0sc1Olz+HYPvKOuoXfp+0pA2XVt2cI0Ig=="],
 

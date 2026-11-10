@@ -1,5 +1,6 @@
 {
-  "exclude": ["node_modules", "packages/discord0/template"],
+  "include": ["src", "tests", "bin"],
+  "exclude": ["node_modules", "template"],
   "compilerOptions": {
     // Environment setup & latest features
     "lib": ["ESNext"],

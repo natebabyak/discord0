@@ -1,26 +1,55 @@
 {
-  "name": "discord0-workspace",
+  "name": "discord0",
+  "version": "0.0.1",
   "private": true,
-  "workspaces": [
-    "packages/*",
-    "apps/*"
+  "description": "A Discord application framework for serverless deployment.",
+  "license": "MIT",
+  "bin": {
+    "discord0": "./bin/create.mjs"
+  },
+  "files": [
+    "src",
+    "bin",
+    "template",
+    "README.md",
+    "LICENSE"
   ],
   "type": "module",
+  "sideEffects": false,
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/generated/discord-api.d.ts",
+    "./core": "./src/client/index.ts",
+    "./adapters/*": "./src/adapters/*.ts",
+    "./features/*": "./src/features/*-feature.ts",
+    "./commands": "./src/commands/index.ts",
+    "./components": "./src/components/index.ts",
+    "./commands/sync": "./src/commands/sync-commands.ts",
+    "./tasks": "./src/tasks/create-task.ts"
+  },
   "scripts": {
-    "dev": "bun --cwd apps/ping dev",
-    "format": "oxfmt .",
-    "format:check": "oxfmt --check .",
-    "lint": "oxlint packages apps",
-    "lint:fix": "oxlint packages apps --fix",
-    "schema": "bun --cwd packages/discord0 schema",
-    "sync": "bun --cwd apps/ping sync",
-    "test": "bun test packages apps",
-    "typecheck": "bun --filter './packages/*' --filter './apps/*' typecheck"
+    "format": "oxfmt . '!src/generated/**'",
+    "format:check": "oxfmt --check . '!src/generated/**'",
+    "lint": "oxlint src bin tests template examples --ignore-pattern 'src/generated/**'",
+    "lint:fix": "oxlint src bin tests template examples --ignore-pattern 'src/generated/**' --fix",
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0",
+    "discord-api-types": "^0.38.57",
+    "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {
     "@types/bun": "latest",
     "oxfmt": "^0.78.0",
     "oxlint": "^1.93.0",
+    "typescript": "^7"
+  },
+  "peerDependencies": {
     "typescript": "^7"
   }
 }

@@ -36,7 +36,7 @@ afterEach(async () => {
     // Only recursively remove the exact temporary root owned by this test.
     const absolute = resolve(directory);
     if (
-      ![resolve(tmpdir()), resolve(packageDirectory, "../..")].includes(
+      ![resolve(tmpdir()), resolve(packageDirectory)].includes(
         dirname(absolute),
       ) ||
       !basename(absolute).startsWith("discord0-create-")
@@ -99,7 +99,10 @@ describe("project scaffolding", () => {
       "commands",
       "index.ts",
     ]);
-    expect(manifest.dependencies.discord0).toBe(`^${packageJSON.version}`);
+    expect(manifest.dependencies.discord0).toStartWith("file:");
+    expect(resolve(destination, manifest.dependencies.discord0.slice(5))).toBe(
+      resolve(packageDirectory),
+    );
     expect(
       (await Bun.file(join(templateDirectory, "package.json")).json()).name,
     ).toBe("discord0-app");
@@ -179,7 +182,7 @@ describe("project scaffolding", () => {
     expect(run(cwd, ["create"]).stderr.toString()).toContain("not empty");
   });
 
-  test("the publish tarball contains a working binary and serverless template", async () => {
+  test("the package tarball contains a working binary and serverless template", async () => {
     const cwd = await temporaryDirectory();
     const archive = join(cwd, "discord0.tgz");
     const packed = Bun.spawnSync(
@@ -203,7 +206,7 @@ describe("project scaffolding", () => {
     const manifest = await Bun.file(
       join(cwd, "package", "package.json"),
     ).json();
-    expect(manifest.private).not.toBe(true);
+    expect(manifest.private).toBe(true);
     const result = run(
       cwd,
       ["create", "app"],
@@ -217,7 +220,7 @@ describe("project scaffolding", () => {
     expect(
       (await Bun.file(join(cwd, "app", "package.json")).json()).dependencies
         .discord0,
-    ).toBe(`^${manifest.version}`);
+    ).toBe("file:../package");
     const deployHelp = run(
       cwd,
       ["deploy", "--help"],
@@ -245,7 +248,11 @@ describe("project scaffolding", () => {
     );
     await cp(templateDirectory, join(copy, "template"), { recursive: true });
     const target = join(copy, "template", "nested");
-    const result = run(cwd, [target], copiedEntrypoint);
+    const result = run(
+      cwd,
+      [join("package", "template", "nested")],
+      copiedEntrypoint,
+    );
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain("outside the template");
     await expect(lstat(target)).rejects.toMatchObject({ code: "ENOENT" });
@@ -424,8 +431,8 @@ describe("project scaffolding", () => {
     expect(help.stdout.toString()).toContain("--global | --guild <id>");
   });
 
-  test("the dev CLI hot-reloads a workspace project without watcher warnings", async () => {
-    const cwd = await temporaryDirectory(resolve(packageDirectory, "../.."));
+  test("the dev CLI hot-reloads a project inside the checkout without watcher warnings", async () => {
+    const cwd = await temporaryDirectory(packageDirectory);
     const entry = join(cwd, "index.ts");
     const source = (message: string) => `
     setTimeout(() => process.exit(0), 1200);
