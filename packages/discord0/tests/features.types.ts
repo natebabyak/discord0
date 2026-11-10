@@ -1,24 +1,24 @@
 // @ts-expect-error Custom feature creation is not part of the public API.
-import { defineFeature as publicDefineFeature } from "../src";
+export { defineFeature as publicDefineFeature } from "../src";
 // @ts-expect-error REST is core and has no feature factory.
-import { restFeature } from "../src";
+export { restFeature } from "../src";
 // @ts-expect-error Autocomplete is included with commands and has no feature factory.
-import { autocompleteFeature } from "../src";
+export { autocompleteFeature } from "../src";
 // @ts-expect-error Filesystem loading is outside the serverless API.
-import { commandLoadingFeature } from "../src";
+export { commandLoadingFeature } from "../src";
 // @ts-expect-error Syncing commands is a standalone utility.
-import { commandSyncFeature } from "../src";
+export { commandSyncFeature } from "../src";
 // @ts-expect-error Rate limiting is built in and has no feature factory.
-import { rateLimitsFeature } from "../src";
+export { rateLimitsFeature } from "../src";
 // @ts-expect-error Persistent Gateway connections are outside the serverless API.
-import { Gateway, gatewayFeature, GatewayIntentBits } from "../src";
+export { Gateway, gatewayFeature, GatewayIntentBits } from "../src";
 // @ts-expect-error The deployment host owns HTTP serving.
-import { type RunningServer, serve, serverFeature } from "../src";
+export { type RunningServer, serve, serverFeature } from "../src";
 // @ts-expect-error Commands must be imported explicitly.
-import { createCommandLoader } from "../src";
+export { createCommandLoader } from "../src";
 import type { InteractionHandlerOptions } from "../src";
 // @ts-expect-error Custom feature contracts are not part of the core API.
-import { featureContract as publicFeatureContract } from "../src/client";
+export { featureContract as publicFeatureContract } from "../src/client";
 import { createClient } from "../src/client/create-client";
 import { clientFeatures } from "../src/features/client-features";
 import { commandsFeature } from "../src/features/commands-feature";
@@ -40,9 +40,9 @@ export function featureTypeContracts() {
   clientFeatures([tasksFeature()]);
 
   // @ts-expect-error Interactions were not selected.
-  core.router;
+  void core.router;
   // @ts-expect-error The mandatory limiter is internal to REST.
-  core.rateLimits;
+  void core.rateLimits;
   void core.rest.POST("/channels/{channel_id}/messages", {
     params: { path: { channel_id: "1" } },
     // @ts-expect-error Core REST payload inference is preserved.
@@ -56,7 +56,7 @@ export function featureTypeContracts() {
   // @ts-expect-error Selected features are readonly snapshots.
   jobs.features.jobs = tasksFeature();
   // @ts-expect-error Unselected keys are absent.
-  jobs.features.commands;
+  void jobs.features.commands;
   // @ts-expect-error HTTP was not selected.
   jobs.fetch(new Request("https://example.com"));
 

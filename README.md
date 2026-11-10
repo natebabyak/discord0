@@ -23,6 +23,19 @@ Install dependencies at the root; the workspace shares one `bun.lock`. Examples
 resolve `discord0` to `packages/discord0`, so edits to the framework are immediately
 available to them. The repository root and examples are private packages.
 
+Run the formatter and linter from the repository root:
+
+```sh
+bun run format        # Format files
+bun run format:check  # Check formatting without writing
+bun run lint          # Check for lint issues
+bun run lint:fix      # Apply automatic lint fixes
+```
+
+Formatting uses Oxfmt and linting uses Oxlint from the workspace dependencies.
+Both skip the generated Discord API schema. Their settings live in
+`.oxfmtrc.json` and `.oxlintrc.json`.
+
 To run the ping bot locally, copy `apps/ping/.env.example` to `apps/ping/.env`,
 fill in the credentials, and run `bun run sync --global` once to register
 commands. Then run `bun dev` from the root. The endpoint listens at

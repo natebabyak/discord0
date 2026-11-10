@@ -88,6 +88,7 @@ export class RateLimiter {
             if (global) this.#globalRequests.push(Date.now());
             const result = await transport(
               new Request(request, {
+                method: request.method,
                 body: request.clone().body,
                 redirect: "error",
               }),

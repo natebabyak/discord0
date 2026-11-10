@@ -120,7 +120,7 @@ describe("Discord REST", () => {
     let exhaustedAt = 0;
     const rest = createREST({
       offsetMs: 0,
-      fetch: async (request) => {
+      fetch: async () => {
         calls++;
         const exhausted = calls === 3;
         if (exhausted) exhaustedAt = Date.now();

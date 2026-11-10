@@ -9,13 +9,11 @@ import {
 
 import {
   CommandInteractionContext,
-  commandsFeature,
   createClient,
   createCommand,
   createModal,
   createREST,
   createTask,
-  interactionsFeature,
   syncCommands,
   tasksFeature,
   ValidationError,

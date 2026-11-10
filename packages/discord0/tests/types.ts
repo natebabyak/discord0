@@ -18,7 +18,7 @@ type Same<Left, Right> = [Left] extends [Right]
     ? true
     : false
   : false;
-type SchemaContracts = [
+export type SchemaContracts = [
   Assert<Same<RootSchema.paths, SubpathSchema.paths>>,
   Assert<Same<RootSchema.components, SubpathSchema.components>>,
   Assert<Same<RootSchema.operations, SubpathSchema.operations>>,
@@ -75,7 +75,7 @@ export function typeContracts() {
       // @ts-expect-error Choices preserve literals.
       const wrong: "scissors" = input.choice;
       // @ts-expect-error Unknown options are not accessible.
-      input.unknown;
+      void input.unknown;
       void [choice, optional, required, missing, wrong];
     });
   createCommand({ name: "schema", description: "Schema" })
@@ -101,7 +101,7 @@ export function typeContracts() {
   createCommand({ name: "Inspect", type: 2 }).handler(({ ctx }) => {
     const users = ctx.interaction.data.resolved.users;
     // @ts-expect-error User menus resolve users rather than messages.
-    ctx.interaction.data.resolved.messages;
+    void ctx.interaction.data.resolved.messages;
     void users;
   });
   // @ts-expect-error Context menus do not have slash command options.

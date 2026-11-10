@@ -7,17 +7,20 @@
   ],
   "type": "module",
   "scripts": {
-    "dev": "bun run --cwd apps/ping dev",
-    "format": "bun run --cwd packages/discord0 format",
-    "format:check": "bun run --cwd packages/discord0 format --check",
-    "lint": "bunx oxlint@1.93.0 packages apps --ignore-pattern 'packages/discord0/src/generated/**'",
-    "schema": "bun run --cwd packages/discord0 schema",
-    "sync": "bun run --cwd apps/ping sync",
+    "dev": "bun --cwd apps/ping dev",
+    "format": "oxfmt .",
+    "format:check": "oxfmt --check .",
+    "lint": "oxlint packages apps",
+    "lint:fix": "oxlint packages apps --fix",
+    "schema": "bun --cwd packages/discord0 schema",
+    "sync": "bun --cwd apps/ping sync",
     "test": "bun test packages apps",
-    "typecheck": "bun run --filter './packages/*' --filter './apps/*' typecheck"
+    "typecheck": "bun --filter './packages/*' --filter './apps/*' typecheck"
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "oxfmt": "^0.78.0",
+    "oxlint": "^1.93.0",
     "typescript": "^7"
   }
 }

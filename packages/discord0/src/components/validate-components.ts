@@ -8,7 +8,10 @@ import type {
 } from "./message-components";
 
 type Component =
-  MessageComponent | ButtonComponent | SelectComponent | ThumbnailComponent;
+  | MessageComponent
+  | ButtonComponent
+  | SelectComponent
+  | ThumbnailComponent;
 const topLevelTypes = [1, 9, 10, 12, 13, 14, 17];
 const selectTypes = [3, 5, 6, 7, 8];
 

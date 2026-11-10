@@ -71,9 +71,10 @@ type DependencyIssues<
   : never;
 
 type FeatureIssues<Selected, All = Selected> = Selected extends AnyFeature
-  ? | DependencyIssues<Selected["requires"][number], All>
-    | DependencyIssues<Selected["optional"][number], All, true>
-    | `Conflicting feature: ${Extract<Selected["conflicts"][number], Extract<All, FeatureContract>["name"]>}`
+  ?
+      | DependencyIssues<Selected["requires"][number], All>
+      | DependencyIssues<Selected["optional"][number], All, true>
+      | `Conflicting feature: ${Extract<Selected["conflicts"][number], Extract<All, FeatureContract>["name"]>}`
   : never;
 
 export type ValidateFeatures<Input extends FeatureInput> =

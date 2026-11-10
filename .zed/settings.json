@@ -4,32 +4,9 @@
 // see the documentation: https://zed.dev/docs/configuring-zed#settings-files
 {
   "format_on_save": "on",
-  "languages": {
-    "JSON": {
-      "formatter": {
-        "external": {
-          "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
-        }
-      }
-    },
-    "TypeScript": {
-      "formatter": {
-        "external": {
-          "command": "bun",
-          "arguments": [
-            "fmt",
-            "--no-script",
-            "--stdin-filepath",
-            "{buffer_path}"
-          ]
-        }
-      }
+  "formatter": {
+    "language_server": {
+      "name": "oxfmt"
     }
   }
 }

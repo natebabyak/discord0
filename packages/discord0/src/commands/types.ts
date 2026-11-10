@@ -28,7 +28,8 @@ export interface CommandDefinition {
 }
 
 export type MenuType =
-  ApplicationCommandType.User | ApplicationCommandType.Message;
+  | ApplicationCommandType.User
+  | ApplicationCommandType.Message;
 export type ContextMenuCommandConfig<Type extends MenuType = MenuType> = Omit<
   components["schemas"]["ApplicationCommandCreateRequest"],
   "type" | "description" | "options"

@@ -13,11 +13,17 @@ export type MessageData =
 export type EditMessageData =
   components["schemas"]["IncomingWebhookUpdateRequestPartial"];
 export type AutocompleteChoices =
-  { name: string; value: string }[] | { name: string; value: number }[];
+  | { name: string; value: string }[]
+  | { name: string; value: number }[];
 export type MessageInteraction =
   | APIApplicationCommandInteraction
   | APIMessageComponentInteraction
   | APIModalSubmitInteraction;
 export type ResponseState =
-  "pending" | "sending" | "deferred" | "replied" | "modal" | "updated";
+  | "pending"
+  | "sending"
+  | "deferred"
+  | "replied"
+  | "modal"
+  | "updated";
 export type Respond = (response: InteractionResponse) => Promise<void>;
