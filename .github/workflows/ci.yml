@@ -14,10 +14,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: latest
+          bun-version-file: .bun-version
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Check formatting
         run: bun run format:check
       - name: Lint
         run: bun run lint
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Test
+        run: bun test ./tests
+      - name: Install example dependencies
+        working-directory: examples/ping
+        run: bun install --frozen-lockfile
+      - name: Typecheck example
+        working-directory: examples/ping
+        run: bun run typecheck
+      - name: Test packed starter
+        run: bun run test:starter

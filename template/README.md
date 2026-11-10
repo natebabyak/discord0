@@ -5,6 +5,11 @@ and one bot entry point in `src/index.ts`.
 
 ## Setup
 
+Install [Bun](https://bun.sh/docs/installation) 1.4.4 or newer. Bun 1.4.4 is the
+tested minimum for dependency installs and the CLI, including `bun check`.
+This project's `.bun-version` pins development to 1.4.4. Confirm `bun --version`
+prints `1.4.4` to use the tested version.
+
 ```sh
 bun install
 cp .env.example .env
@@ -31,7 +36,15 @@ uses the exported `app` and its registered commands.
 
 ## Deploy
 
-Run from the application directory with Bun installed:
+Discord0 publishes TypeScript source and requires TypeScript 7 for typechecking.
+The deployment CLI transpiles and bundles that source into JavaScript for
+Cloudflare Workers with `nodejs_compat` or Node.js 22 on Vercel and Netlify.
+Bun runs the local tooling; the deployed bundles use the host runtime.
+Custom builds must transpile TypeScript dependencies in `node_modules` and
+resolve extensionless imports. The library needs Fetch APIs, Web Streams, Web
+Crypto with Ed25519, and `process.env` for default credential lookup.
+
+Run from the application directory with Bun 1.4.4 or newer installed:
 
 ```sh
 bun run deploy cloudflare --dry-run

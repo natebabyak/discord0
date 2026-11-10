@@ -2,6 +2,8 @@
 
 A Discord app with a `/ping` command that replies with `Pong!`.
 The example uses the framework at the repository root through `file:../..`.
+Use Bun 1.4.4, pinned in the repository's `.bun-version`. The minimum supported
+Bun version is 1.4.4.
 
 From the repository root:
 

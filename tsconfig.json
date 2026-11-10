@@ -1,5 +1,5 @@
 {
-  "include": ["src", "tests", "bin"],
+  "include": ["src", "tests", "integration-tests", "bin"],
   "exclude": ["node_modules", "template"],
   "compilerOptions": {
     // Environment setup & latest features

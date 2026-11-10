@@ -12,6 +12,12 @@ the interaction endpoint uses Web APIs.
 
 ## Create a project
 
+Install [Bun](https://bun.sh/docs/installation) 1.4.4 or newer before running
+the CLI. Bun 1.4.4 is the tested minimum for installs, `bun check`, local
+development, command sync, and deployment builds. Earlier versions are unsupported.
+Development and CI use exactly 1.4.4, recorded in `.bun-version`. Generated
+projects include the same pin for version managers that support this file.
+
 After publishing to npm:
 
 ```sh
@@ -50,6 +56,24 @@ forward standard `Request` objects to `app.fetch(request, execution)` and receiv
 standard `Response` objects. The optional execution context contains only the
 current invocation's `waitUntil` hook. Both `createApp` and `httpFeature` use the
 same HTTP implementation; `createInteractionHandler` accepts this context too.
+
+## Library runtime and bundler requirements
+
+The package publishes TypeScript source through its exports, with no compiled
+JavaScript distribution. Use a runtime that loads TypeScript, such as Bun 1.4.4,
+or a bundler that transpiles TypeScript dependencies in `node_modules` and resolves
+extensionless imports. The type definitions require TypeScript 7.
+
+The library uses Fetch APIs, Web Streams, and Web Crypto with Ed25519 support.
+The default credential lookup uses `process.env`. The deployment CLI builds for
+Cloudflare Workers with `nodejs_compat` and Node.js 22 on Vercel and Netlify.
+These hosts run the generated JavaScript bundles without Bun. For a custom host,
+provide those APIs and an invocation lifetime hook for deferred replies.
+
+The Bun CLI requirement applies to development and build tooling separately
+from the deployed library. Plain Node.js execution of the package source is
+unsupported. The deployment command bundles the TypeScript dependencies for you;
+custom builds must do the same. Honor `sideEffects: false` to omit unused features.
 
 ## Deploy from the command line
 
@@ -453,10 +477,15 @@ Fetch entry point; deploy it with `discord0 deploy <cloudflare|vercel|netlify>`.
 
 ## Development
 
+Use Bun 1.4.4 from `.bun-version`, the same version CI installs through
+[`setup-bun`](https://github.com/oven-sh/setup-bun#using-version-file).
+Confirm `bun --version` prints `1.4.4` before installing dependencies.
+
 ```sh
 bun install --frozen-lockfile
 bun run typecheck
-bun test
+bun test ./tests
+bun run test:starter
 ```
 
 Run these commands from the repository root. Source, CLI, tests, and starter
@@ -478,6 +507,15 @@ and starter template for local use.
 
 The [Ping example](examples/ping/README.md) uses the local framework through a
 `file:../..` dependency. It is a standalone example, outside a Bun workspace.
+Run `bun install --frozen-lockfile` and `bun run typecheck` in `examples/ping`
+after installing the root dependencies. CI checks both projects.
+
+`bun run test:starter` runs the integration test in `integration-tests/starter.test.ts`.
+The test packs the package into a temporary directory, generates
+a project from the packed CLI, installs its dependencies, repeats the install
+with `--frozen-lockfile`, typechecks, and builds all three deployment targets.
+It requires registry access and does not deploy or contact Discord.
+`bun test ./tests` and `bun run test` run the suite that needs no registry access.
 
 ## License
 

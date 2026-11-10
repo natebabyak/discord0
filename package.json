@@ -32,10 +32,11 @@
   "scripts": {
     "format": "oxfmt . '!src/generated/**'",
     "format:check": "oxfmt --check . '!src/generated/**'",
-    "lint": "oxlint src bin tests template examples --ignore-pattern 'src/generated/**'",
-    "lint:fix": "oxlint src bin tests template examples --ignore-pattern 'src/generated/**' --fix",
+    "lint": "oxlint src bin tests integration-tests template examples --ignore-pattern 'src/generated/**'",
+    "lint:fix": "oxlint src bin tests integration-tests template examples --ignore-pattern 'src/generated/**' --fix",
     "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
-    "test": "bun test",
+    "test": "bun test ./tests",
+    "test:starter": "bun test ./integration-tests/starter.test.ts",
     "typecheck": "bun check"
   },
   "dependencies": {
@@ -51,5 +52,8 @@
   },
   "peerDependencies": {
     "typescript": "^7"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
   }
 }
