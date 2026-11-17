@@ -1,0 +1,14 @@
+⛅️ wrangler 4.164.0
+────────────────────
+Total Upload: 224.35 KiB / gzip: 41.14 KiB
+Worker Startup Time: 12 ms
+Your Worker has access to the following bindings:
+Binding                                  Resource
+env.DISCORD_PUBLIC_KEY ("(hidden)")      Environment Variable
+
+Uploaded nat183-verification (1.33 sec)
+Deployed nat183-verification triggers (0.83 sec)
+  https://nat183-verification.internal-form-712.workers.dev
+Current Version ID: eaa7ac16-63a8-468d-95c0-2460ed058f3a
+
+Cloudflare collects anonymous telemetry about your usage of Wrangler. Learn more at https://github.com/cloudflare/workers-sdk/tree/main/packages/wrangler/telemetry.md

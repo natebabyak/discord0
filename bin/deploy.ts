@@ -9,12 +9,20 @@ import {
   sep,
 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs } from "node:util";
+import { parseArgs, stripVTControlCharacters } from "node:util";
 
 const providers = ["cloudflare", "vercel", "netlify"] as const;
 export type Provider = (typeof providers)[number];
-const usage =
-  "Usage: discord0 deploy <cloudflare|vercel|netlify> [entrypoint] [--dry-run] [-- <provider flags>]";
+const usage = `Usage: discord0 deploy <cloudflare|vercel|netlify> [entrypoint] [--prod] [--dry-run] [-- <provider flags>]
+
+--prod     Deploy to production on Vercel and Netlify (default: preview/draft).
+           Cloudflare Workers always deploy live; --prod has no effect.
+--dry-run  Build without invoking the provider CLI.
+Provider flags after -- pass through unchanged.`;
+
+function isProvider(value: string | undefined): value is Provider {
+  return providers.some((provider) => provider === value);
+}
 
 export function parseDeployArgs(args: string[]) {
   const separator = args.indexOf("--");
@@ -23,21 +31,20 @@ export function parseDeployArgs(args: string[]) {
     allowPositionals: true,
     options: {
       "dry-run": { type: "boolean" },
+      prod: { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
   if (parsed.values.help) return { help: true } as const;
   const [provider, entry = "src/index.ts"] = parsed.positionals;
-  if (
-    !providers.includes(provider as Provider) ||
-    parsed.positionals.length > 2
-  )
+  if (!isProvider(provider) || parsed.positionals.length > 2)
     throw new Error(usage);
   return {
     help: false,
-    provider: provider as Provider,
+    provider,
     entry,
     dryRun: parsed.values["dry-run"] ?? false,
+    prod: parsed.values.prod ?? false,
     providerArgs: separator < 0 ? [] : args.slice(separator + 1),
   } as const;
 }
@@ -171,35 +178,145 @@ export async function buildDeployment(
   return { directory: output, command: ["x", cli, "deploy"] };
 }
 
-export async function deploy(
-  args: string[],
-  run = (command: string[], cwd: string) => {
-    const child = Bun.spawn(command, {
-      cwd,
-      stdin: "inherit",
-      stdout: "inherit",
-      stderr: "inherit",
-    });
-    return child.exited;
-  },
-) {
+export function deploymentEndpoint(provider: Provider, output: string) {
+  const text = stripVTControlCharacters(output);
+  const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
+  const patterns = {
+    cloudflare: [String.raw`https://[a-z0-9.-]+\.workers\.dev\b/?`],
+    vercel: [
+      String.raw`"productionUrl"\s*:\s*"${https}`,
+      String.raw`"url"\s*:\s*"${https}`,
+      String.raw`Aliased:\s*${https}`,
+      String.raw`Production:\s*${https}`,
+      String.raw`Preview:\s*${https}`,
+      String.raw`^\s*${https}\s*$`,
+    ],
+    netlify: [
+      String.raw`"url"\s*:\s*"${https}`,
+      String.raw`"deploy_url"\s*:\s*"${https}`,
+      String.raw`(?:Deployed to production URL|Production URL):\s*<?${https}`,
+      String.raw`(?:Website draft URL|Draft URL):\s*<?${https}`,
+      String.raw`Deployed draft to\s+${https}`,
+      String.raw`Website URL:\s*<?${https}`,
+      String.raw`Unique deploy URL:\s*<?${https}`,
+    ],
+  } satisfies Record<Provider, string[]>;
+  for (const pattern of patterns[provider]) {
+    const match = new RegExp(pattern, "im").exec(text);
+    if (!match) continue;
+    try {
+      const url = new URL(match[1] ?? match[0]);
+      if (url.protocol === "https:" && !url.username && !url.password)
+        return new URL("/interactions", url).href;
+    } catch {
+      // Provider output is untrusted; use the hint if its URL is malformed.
+    }
+  }
+}
+
+export function deploymentHint(provider: Provider) {
+  const sources = {
+    cloudflare:
+      "the *.workers.dev URL from Wrangler output or the Cloudflare dashboard",
+    vercel: "the Production domain in the Vercel project dashboard",
+    netlify: "the site URL from `netlify-cli status` or the Netlify dashboard",
+  } satisfies Record<Provider, string>;
+  return `Could not find a deployment URL. Use ${sources[provider]} and append /interactions.`;
+}
+
+export async function runProvider(command: string[], cwd: string) {
+  // Netlify checks stdout.isTTY before offering login and project prompts.
+  if (
+    process.stdin.isTTY &&
+    process.stdout.isTTY &&
+    process.platform !== "win32"
+  )
+    return runInteractiveProvider(command, cwd);
+  const child = Bun.spawn(command, {
+    cwd,
+    stdin: "inherit",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  async function mirror(
+    stream: ReadableStream<Uint8Array>,
+    destination: NodeJS.WriteStream,
+  ) {
+    const decoder = new TextDecoder();
+    let output = "";
+    for await (const chunk of stream) {
+      destination.write(chunk);
+      output += decoder.decode(chunk, { stream: true });
+    }
+    return output + decoder.decode();
+  }
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    mirror(child.stdout, process.stdout),
+    mirror(child.stderr, process.stderr),
+  ]);
+  return { exitCode, output: `${stdout}\n${stderr}` };
+}
+
+async function runInteractiveProvider(command: string[], cwd: string) {
+  const decoder = new TextDecoder();
+  let output = "";
+  await using terminal = new Bun.Terminal({
+    cols: process.stdout.columns,
+    rows: process.stdout.rows,
+    data(_terminal, chunk) {
+      process.stdout.write(chunk);
+      output += decoder.decode(chunk, { stream: true });
+    },
+  });
+  const child = Bun.spawn(command, { cwd, terminal });
+  const wasRaw = process.stdin.isRaw;
+  const wasFlowing = process.stdin.readableFlowing;
+  const input = (chunk: Buffer) => {
+    terminal.write(chunk);
+  };
+  const resize = () =>
+    terminal.resize(process.stdout.columns, process.stdout.rows);
+  try {
+    process.stdin.setRawMode(true);
+    process.stdin.on("data", input);
+    process.stdout.on("resize", resize);
+    const exitCode = await child.exited;
+    return { exitCode, output: output + decoder.decode() };
+  } finally {
+    process.stdin.off("data", input);
+    process.stdout.off("resize", resize);
+    process.stdin.setRawMode(wasRaw);
+    if (!wasFlowing) process.stdin.pause();
+    if (child.exitCode === null) child.kill();
+  }
+}
+
+export async function deploy(args: string[], run = runProvider) {
   const options = parseDeployArgs(args);
   if (options.help) {
     console.log(usage);
     return 0;
   }
   const built = await buildDeployment(options.provider, options.entry);
+  const command = [
+    ...built.command,
+    ...(options.prod && options.provider !== "cloudflare" ? ["--prod"] : []),
+    ...options.providerArgs,
+  ];
   console.log(`Built ${options.provider} deployment in ${built.directory}`);
   if (options.dryRun) {
-    console.log(
-      `From that directory: bun ${[...built.command, ...options.providerArgs].join(" ")}`,
-    );
+    console.log(`From that directory: bun ${command.join(" ")}`);
     return 0;
   }
-  return run(
-    [process.execPath, ...built.command, ...options.providerArgs],
-    built.directory,
-  );
+  const result = await run([process.execPath, ...command], built.directory);
+  if (result.exitCode === 0) {
+    const endpoint = deploymentEndpoint(options.provider, result.output);
+    console.log(
+      `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(options.provider)}`,
+    );
+  }
+  return result.exitCode;
 }
 
 if (import.meta.main) {
