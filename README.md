@@ -427,6 +427,13 @@ Add `.validator(schema)` to validate and transform task payloads. Without a
 validator, only undefined input is accepted. Errors propagate to the caller.
 Use durable storage for deduplication when your host can retry invocations.
 
+`createTask` requires a five-field cron expression and accepts an optional IANA
+timezone (default: `UTC`); invalid values throw when the task is created.
+`registerTask` adds tasks after creation, `tasks` returns a snapshot of the
+registry, and duplicate or unknown task names throw. Tasks are a supported
+feature, also available from the `discord0/tasks` subpath. The
+[Tasks example](examples/tasks/README.md) runs a task from the command line.
+
 ## REST and rate limits
 
 `app.rest.GET`, `POST`, `PUT`, `PATCH`, and `DELETE` infer paths, parameters,
@@ -511,10 +518,12 @@ schema. Their settings live in `.oxfmtrc.json` and `.oxlintrc.json`.
 The root package is private. Run `bun pm pack` to package the framework, CLI,
 and starter template for local use.
 
-The [Ping example](examples/ping/README.md) uses the local framework through a
-`file:../..` dependency. It is a standalone example, outside a Bun workspace.
-Run `bun install --frozen-lockfile` and `bun run typecheck` in `examples/ping`
-after installing the root dependencies. CI checks both projects.
+The [Ping example](examples/ping/README.md) and
+[Tasks example](examples/tasks/README.md) use the local framework through a
+`file:../..` dependency. They are standalone examples, outside a Bun workspace.
+Run `bun install --frozen-lockfile` and `bun run typecheck` in each example
+after installing the root dependencies; run `bun run test` in `examples/tasks`
+as well. CI checks the root and both examples.
 
 `bun run test:starter` runs the integration test in `integration-tests/starter.test.ts`.
 The test packs the package into a temporary directory, generates
