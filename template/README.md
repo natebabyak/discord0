@@ -138,8 +138,11 @@ verification request. Local development serves the same app.
 
 The exported app shares a client and rate limiter within its running instance.
 Coordinate bot REST traffic externally across multiple instances.
-Keep durable state in your host's storage. Scheduled tasks can be added with
-Discord0's task APIs and invoked by an external scheduler.
+Keep durable state in your host's storage. To run scheduled work, define tasks
+with `createTask`, select `tasksFeature` with `createClient`, and call
+`runTask` from your host's scheduled or queue invocation. Discord0 starts no
+timers; see the
+[tasks guide](https://github.com/natebabyak/discord0#externally-invoked-tasks).
 
 Generate this starter with `bunx discord0 create` in an empty directory, or
 `bunx discord0 create my-app` to create a new directory. The generated project

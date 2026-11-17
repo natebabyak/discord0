@@ -15,6 +15,7 @@ import {
   createREST,
   createTask,
   syncCommands,
+  type TaskExpression,
   tasksFeature,
   ValidationError,
 } from "../src";
@@ -447,6 +448,36 @@ describe("tasks and client", () => {
     ).rejects.toBeInstanceOf(ValidationError);
     expect(count).toBe(7);
     await expect(client.runTask("missing")).rejects.toThrow("Unknown task");
+  });
+
+  test("requires five-field cron expressions and valid timezones", () => {
+    const daily = createTask({ expression: " 0  9 * * * " });
+    expect(daily.timezone).toBe("UTC");
+    expect(daily.handler(() => {}).timezone).toBe("UTC");
+    for (const expression of ["* * * *", "0 * * * * *"])
+      expect(() =>
+        createTask({ expression: expression as TaskExpression }),
+      ).toThrow("Tasks require a five-field cron expression");
+    expect(() =>
+      createTask({ expression: "* * * * *", timezone: "Mars/Olympus" }),
+    ).toThrow(RangeError);
+  });
+
+  test("propagates task handler errors to the caller", async () => {
+    const failure = new Error("delivery failed");
+    const client = createClient({
+      rest: noNetwork(),
+      features: {
+        tasks: tasksFeature({
+          tasks: {
+            fail: createTask({ expression: "* * * * *" }).handler(() => {
+              throw failure;
+            }),
+          },
+        }),
+      },
+    });
+    await expect(client.runTask("fail")).rejects.toBe(failure);
   });
 
   test("task registries keep snapshots and clients isolated and reject duplicate names", async () => {
