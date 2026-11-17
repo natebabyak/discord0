@@ -24,6 +24,15 @@ export function createREST(options: RESTOptions = {}) {
         /^\/api\/v10\/(?:interactions\/|webhooks\/[^/]+\/[^/]+)/.test(
           url.pathname,
         );
+      const commandSyncRoute =
+        (request.method === "GET" &&
+          url.pathname === "/api/v10/applications/@me") ||
+        (request.method === "PUT" &&
+          /^\/api\/v10\/applications\/[^/]+\/(?:guilds\/[^/]+\/)?commands$/.test(
+            url.pathname,
+          ));
+      if (commandSyncRoute && !options.token?.trim())
+        throw new Error("Set DISCORD_BOT_TOKEN before syncing commands.");
       if (tokenRoute) request.headers.delete("Authorization");
       else if (options.token)
         request.headers.set("Authorization", `Bot ${options.token}`);

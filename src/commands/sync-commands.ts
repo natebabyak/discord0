@@ -13,14 +13,22 @@ export async function syncCommands(
   options: CommandSyncOptions = {},
 ) {
   let applicationId =
-    options.applicationId ??
-    globalThis.process?.env.APPLICATION_ID ??
+    options.applicationId ||
+    globalThis.process?.env.APPLICATION_ID ||
     globalThis.process?.env.DISCORD_APPLICATION_ID;
-  if (applicationId === undefined) {
-    const application = await rest.GET("/applications/@me");
-    if (!application.data)
-      throw new Error("Discord did not return the current application");
-    applicationId = application.data.id;
+  if (!applicationId) {
+    try {
+      const application = await rest.GET("/applications/@me");
+      if (!application.data)
+        throw new Error("Discord did not return the current application");
+      applicationId = application.data.id;
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : String(cause);
+      throw new Error(
+        `Failed to resolve the Discord application: ${detail}. Set APPLICATION_ID to your Discord application ID.`,
+        { cause },
+      );
+    }
   }
   const body = commands.map((command) => command.data);
   const result = options.guildId
