@@ -477,17 +477,6 @@ and command sync implementations are omitted from interaction workers.
 The `core`, `commands`, `commands/sync`, `components`, `features/*`, `adapters/*`, `tasks`, and `schema`
 subpaths remain available for compatibility.
 
-## Scope migration
-
-Gateway classes, types, constants, `gatewayFeature`, `serverFeature`, `serve`,
-`RunningServer`, and `router.handle` have been removed. Deploy the signed HTTP
-endpoint through your serverless host. `ServerOptions` is now
-`InteractionHandlerOptions` and has no listener port option.
-
-Filesystem command loading and `discord0/commands/loading` have been removed;
-import definitions explicitly. `discord0 create` now generates a serverless
-Fetch entry point; deploy it with `discord0 deploy <cloudflare|vercel|netlify>`.
-
 ## Development
 
 Use Bun 1.4.4 from `.bun-version`, the same version CI installs through

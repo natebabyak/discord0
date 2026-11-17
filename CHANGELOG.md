@@ -5,11 +5,11 @@ All notable changes to Discord0 are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - Unreleased
+## [0.1.0] - Unreleased
 
 ### Added
 
-- Externally invoked tasks are a supported, stable feature. Define a task with
+- Externally invoked tasks are a supported feature. Define a task with
   `createTask({ expression, timezone })`, optionally validate its input with
   `.validator(schema)` (Standard Schema v1), and select it with
   `tasksFeature({ tasks })`. The client gains `runTask`, `registerTask`, and a
