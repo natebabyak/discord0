@@ -48,7 +48,14 @@ test("the packed CLI generates a starter that installs, typechecks, and builds f
     run(app, [process.execPath, "install", "--frozen-lockfile"]);
     run(app, [process.execPath, "run", "typecheck"]);
     for (const provider of ["cloudflare", "vercel", "netlify"])
-      run(app, [process.execPath, "run", "deploy", provider, "--dry-run"]);
+      run(app, [
+        process.execPath,
+        "run",
+        "deploy",
+        provider,
+        "--prod",
+        "--dry-run",
+      ]);
   } finally {
     rmSync(temporary, { recursive: true, force: true });
   }

@@ -27,7 +27,7 @@ const templateDirectory = join(packageDirectory, "template");
 const usage = `Usage: bunx discord0 create [directory]
        discord0 dev [entrypoint]
        discord0 sync [entrypoint] (--global | --guild <id>)
-       discord0 deploy <cloudflare|vercel|netlify> [entrypoint] [--dry-run] [-- <provider flags>]
+       discord0 deploy <cloudflare|vercel|netlify> [entrypoint] [--prod] [--dry-run] [-- <provider flags>]
        node bin/create.mjs <directory>
 
 Copy the bundled serverless template into a new or empty directory.
@@ -37,6 +37,8 @@ Options:
   --global      Sync global commands
   --guild <id>  Sync commands to one server
   --dry-run     Build deployment files without invoking the provider CLI
+  --prod        Production on Vercel/Netlify (default: preview/draft).
+                Cloudflare Workers always deploy live; this flag has no effect.
   -h, --help    Show this help
 `;
 

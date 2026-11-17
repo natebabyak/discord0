@@ -64,13 +64,14 @@ Remove `--dry-run` to deploy. Discord0 runs `bun x wrangler deploy`,
 Bun downloads a provider CLI if needed. Its login/project prompts remain interactive;
 CI can use that provider's usual authentication environment variables. Flags after
 `--` pass directly to the provider. Relative provider paths resolve inside the
-generated directory. Vercel and Netlify create preview/draft deployments by default;
-Cloudflare deploys the Worker immediately.
+generated directory. Vercel and Netlify create preview/draft deployments by default.
+Add `--prod` to deploy to production. Cloudflare Workers always deploy live, so
+`--prod` has no effect there.
 
 ```sh
 bun run deploy cloudflare
-bun run deploy vercel -- --prod
-bun run deploy netlify -- --prod
+bun run deploy vercel --prod
+bun run deploy netlify --prod
 ```
 
 Set `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` in the chosen provider before
@@ -113,8 +114,19 @@ Generated bundles and configs are replaced on each build; provider project links
 inside those directories are retained. For custom domains, bindings, or provider
 configuration, use the exported adapters with your own provider project instead.
 
-After deployment, set the Discord application's Interactions Endpoint URL to
-`https://YOUR-HOST/interactions`. Install the application with application command
+After a successful deployment, Discord0 prints the URL from the provider output:
+
+```text
+Interactions endpoint: https://YOUR-HOST/interactions
+```
+
+If no URL is found, the CLI prints a provider hint. Use the `*.workers.dev` URL from
+Wrangler output or the Cloudflare dashboard, the Production domain in the Vercel
+project dashboard, or the site URL from `netlify-cli status` or the Netlify dashboard.
+Append `/interactions` to that host URL.
+
+Set the Discord application's Interactions Endpoint URL to the printed URL.
+Install the application with application command
 access, then try `/ping`. The endpoint also responds to Discord's signed PING
 verification request. Local development serves the same app.
 

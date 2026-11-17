@@ -82,18 +82,24 @@ From your application directory:
 ```sh
 bunx discord0 deploy cloudflare --dry-run
 bunx discord0 deploy cloudflare
-bunx discord0 deploy vercel -- --prod
-bunx discord0 deploy netlify -- --prod
+bunx discord0 deploy vercel --prod
+bunx discord0 deploy netlify --prod
 ```
 
 `deploy <provider> [entrypoint]` bundles the named `app` export (default:
 `src/index.ts`) into `.discord0/<provider>`, generates the provider entry point
 and configuration, and invokes the official CLI through `bun x`. `--dry-run`
-builds without uploading. Provider flags go after `--`. Vercel and Netlify default
-to previews/drafts without `--prod`; Cloudflare deploys immediately. Runtime
+builds without uploading. `--prod` deploys to production on Vercel and Netlify;
+the default stays preview/draft. Cloudflare Workers always deploy live, so `--prod`
+has no effect there. Other provider flags go after `--`. Runtime
 credentials must be configured in the provider; local `.env` files are not copied
 or inlined. See the [starter guide](template/README.md#deploy) for authentication,
 secrets, generated files, and deployment limits.
+
+After a successful deploy, the CLI prints `Interactions endpoint: https://YOUR-HOST/interactions`
+from the provider's output. Set that URL as your Discord application's Interactions
+Endpoint URL, then try `/ping`. If the CLI cannot find a URL, it prints a provider
+hint for finding the host URL and appending `/interactions`.
 
 For existing provider projects, import the adapters directly:
 
