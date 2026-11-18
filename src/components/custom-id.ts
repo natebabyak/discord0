@@ -1,0 +1,123 @@
+const SEPARATOR = ":";
+const MAX_LENGTH = 100;
+const PARAM = /^\{([A-Za-z_$][\w$]*)\}$/;
+
+export type CustomIdParams = Readonly<Record<string, string>>;
+
+type ParamName<Segment extends string> = Segment extends `{${infer Name}}`
+  ? Name
+  : never;
+type ParamNames<Template extends string> =
+  Template extends `${infer Head}${typeof SEPARATOR}${infer Rest}`
+    ? ParamName<Head> | ParamNames<Rest>
+    : ParamName<Template>;
+
+/** Parameters parsed from a custom ID template such as `approve:{itemId}`. */
+export type InferCustomIdParams<Template extends string> =
+  string extends Template
+    ? CustomIdParams
+    : { readonly [Name in ParamNames<Template>]: string };
+
+type Segment = { literal: string } | { param: string };
+
+/** Builds and matches one family of custom IDs from a single template. */
+export class CustomId<Params extends CustomIdParams = CustomIdParams> {
+  readonly #segments: readonly Segment[];
+
+  constructor(readonly template: string) {
+    const names = new Set<string>();
+    this.#segments = template.split(SEPARATOR).map((segment) => {
+      const param = PARAM.exec(segment)?.[1];
+      if (param !== undefined) {
+        if (names.has(param))
+          throw new Error(`Duplicate custom ID parameter: ${param}`);
+        names.add(param);
+        return { param };
+      }
+      if (!segment.length || /[{}]/.test(segment))
+        throw new Error(`Invalid custom ID template: ${template}`);
+      return { literal: segment };
+    });
+    if (!names.size)
+      throw new Error(
+        `Custom ID template has no parameters: ${template}. Register the exact ID instead.`,
+      );
+    // Each parameter needs at least one character.
+    if (this.#segments.reduce(segmentLength, -1) > MAX_LENGTH)
+      throw new RangeError(
+        `Custom ID template cannot fit in ${MAX_LENGTH} characters: ${template}`,
+      );
+  }
+
+  /** Builds a custom ID, rejecting values that would not match this template. */
+  id(params: Params): string {
+    const customId = this.#segments
+      .map((segment) => {
+        if ("literal" in segment) return segment.literal;
+        const value = params[segment.param];
+        if (typeof value !== "string" || !value.length)
+          throw new Error(`Missing custom ID parameter: ${segment.param}`);
+        if (value.includes(SEPARATOR))
+          throw new Error(
+            `Custom ID parameter ${segment.param} cannot contain "${SEPARATOR}"`,
+          );
+        return value;
+      })
+      .join(SEPARATOR);
+    if (customId.length > MAX_LENGTH)
+      throw new RangeError(
+        `Custom ID exceeds ${MAX_LENGTH} characters: ${customId}`,
+      );
+    return customId;
+  }
+
+  /** Returns the parsed parameters, or `undefined` when the ID does not match. */
+  match(customId: string): Params | undefined {
+    const parts = customId.split(SEPARATOR);
+    if (parts.length !== this.#segments.length) return undefined;
+    const params: Record<string, string> = {};
+    for (const [index, segment] of this.#segments.entries()) {
+      const part = parts[index]!;
+      if ("literal" in segment) {
+        if (part !== segment.literal) return undefined;
+      } else if (!part.length) return undefined;
+      else params[segment.param] = part;
+    }
+    return params as Params;
+  }
+
+  /** Whether some custom ID matches both templates. */
+  overlaps(other: CustomId): boolean {
+    const segments = other.#segments;
+    return (
+      segments.length === this.#segments.length &&
+      this.#segments.every((segment, index) => {
+        const theirs = segments[index]!;
+        return (
+          !("literal" in segment) ||
+          !("literal" in theirs) ||
+          segment.literal === theirs.literal
+        );
+      })
+    );
+  }
+}
+
+function segmentLength(total: number, segment: Segment): number {
+  return total + 1 + ("literal" in segment ? segment.literal.length : 1);
+}
+
+/**
+ * Creates a custom ID template. Segments are separated by `:`, and `{name}`
+ * segments are parameters, so `approve:{itemId}` matches `approve:123`.
+ */
+export function createCustomId<const Template extends string>(
+  template: Template &
+    (string extends Template
+      ? unknown
+      : [ParamNames<Template>] extends [never]
+        ? never
+        : unknown),
+): CustomId<InferCustomIdParams<Template>> {
+  return new CustomId(template);
+}

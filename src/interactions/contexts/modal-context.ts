@@ -4,10 +4,24 @@ import {
   InteractionResponseType,
 } from "discord-api-types/v10";
 
-import type { EditMessageData } from "../types";
+import type { CustomIdParams } from "../../components/custom-id";
+import type { DiscordREST } from "../../rest/types";
+import type { EditMessageData, Respond } from "../types";
 import { InteractionContext } from "./interaction-context";
 
-export class ModalInteractionContext extends InteractionContext<APIModalSubmitInteraction> {
+export class ModalInteractionContext<
+  Params extends CustomIdParams = Record<never, never>,
+> extends InteractionContext<APIModalSubmitInteraction> {
+  constructor(
+    interaction: APIModalSubmitInteraction,
+    rest: DiscordREST,
+    respond: Respond,
+    /** Parameters parsed from the matched custom ID template. */
+    readonly params: Params = {} as Params,
+  ) {
+    super(interaction, rest, respond);
+  }
+
   get customId(): string {
     return this.interaction.data.custom_id;
   }

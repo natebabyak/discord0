@@ -29,6 +29,12 @@ export type {
   ContextMenuCommandConfig,
 } from "./commands/types";
 export { createModal, type ModalData } from "./components/create-modal";
+export {
+  createCustomId,
+  CustomId,
+  type CustomIdParams,
+  type InferCustomIdParams,
+} from "./components/custom-id";
 export * from "./components/message-components";
 export { createInteractionHandler } from "./http/create-interaction-handler";
 export type { InteractionHandlerOptions } from "./http/types";
