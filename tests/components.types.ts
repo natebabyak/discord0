@@ -4,12 +4,17 @@ import {
   createButton,
   createComponentMessage,
   createContainer,
+  createCustomId,
   createSection,
   createTextDisplay,
   createThumbnail,
   createUserSelect,
   type EditMessageData,
   type MessageData,
+  componentsFeature,
+  createClient,
+  interactionsFeature,
+  modalsFeature,
 } from "discord0";
 import type { ComponentMessageData } from "discord0/components";
 
@@ -58,4 +63,34 @@ export function componentTypeContracts() {
   // @ts-expect-error Message selects do not use the modal-only required option.
   createUserSelect("users", { required: true });
   void [reply, edit];
+}
+
+export function customIdTypeContracts() {
+  const app = createClient({
+    features: {
+      interactions: interactionsFeature(),
+      components: componentsFeature(),
+      modals: modalsFeature(),
+    },
+  });
+  const approve = createCustomId("approve:{itemId}");
+  createButton({ custom_id: approve.id({ itemId: "1" }), label: "Approve" });
+  app.component(approve, (ctx) => {
+    const itemId: string = ctx.params.itemId;
+    // @ts-expect-error The template has no guildId parameter.
+    void ctx.params.guildId;
+    void itemId;
+  });
+  app.modal(createCustomId("rename:{guildId}:{itemId}"), (ctx) => {
+    const ids: [string, string] = [ctx.params.guildId, ctx.params.itemId];
+    void ids;
+  });
+  app.component("exact", (ctx) => {
+    // @ts-expect-error Exact IDs have no parameters.
+    void ctx.params.itemId;
+  });
+  // @ts-expect-error Built IDs require every parameter.
+  approve.id({});
+  // @ts-expect-error Templates without parameters are exact IDs.
+  createCustomId("approve");
 }

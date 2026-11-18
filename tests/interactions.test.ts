@@ -11,6 +11,7 @@ import {
   CommandInteractionContext,
   createClient,
   createCommand,
+  createCustomId,
   createModal,
   createREST,
   createTask,
@@ -295,6 +296,95 @@ describe("commands and interactions", () => {
       data: { flags: 64 },
     });
     await missing.completion;
+  });
+
+  test("routes component and modal custom ID templates with exact IDs first", async () => {
+    const router = createTestApp(noNetwork());
+    const approve = createCustomId("approve:{itemId}");
+    const seen: string[] = [];
+    router.component(approve, async (ctx) => {
+      seen.push(`pattern ${ctx.params.itemId}`);
+      await ctx.deferUpdate();
+    });
+    router.component("approve:all", async (ctx) => {
+      expect(ctx.params).toEqual({});
+      seen.push("exact");
+      await ctx.deferUpdate();
+    });
+    const click = (custom_id: string) =>
+      router.router.dispatch({
+        ...base,
+        type: InteractionType.MessageComponent,
+        channel,
+        channel_id: channel.id,
+        message: originalMessage,
+        data: { component_type: ComponentType.Button, custom_id },
+      });
+    for (const id of [approve.id({ itemId: "123" }), "approve:all"]) {
+      const dispatch = click(id);
+      expect(await dispatch.response).toEqual({ type: 6 });
+      await dispatch.completion;
+    }
+    expect(seen).toEqual(["pattern 123", "exact"]);
+    for (const id of ["approve", "approve:", "approve:1:2", "reject:1"]) {
+      const dispatch = click(id);
+      expect(await dispatch.response).toMatchObject({ data: { flags: 64 } });
+      await dispatch.completion;
+    }
+
+    const rename = createCustomId("rename:{guildId}:{itemId}");
+    router.modal(rename, async (ctx) => {
+      await ctx.reply(`${ctx.params.guildId}/${ctx.params.itemId}`);
+    });
+    const modal = router.router.dispatch({
+      ...base,
+      type: InteractionType.ModalSubmit,
+      data: {
+        custom_id: rename.id({ guildId: "g", itemId: "i" }),
+        components: [],
+      },
+    });
+    expect(await modal.response).toMatchObject({ data: { content: "g/i" } });
+    await modal.completion;
+  });
+
+  test("rejects duplicate or overlapping custom ID templates", () => {
+    const router = createTestApp(noNetwork());
+    router.component(createCustomId("approve:{itemId}"), () => {});
+    router.component(createCustomId("approve:{a}:{b}"), () => {});
+    router.component(createCustomId("reject:{itemId}"), () => {});
+    expect(() =>
+      router.component(createCustomId("approve:{itemId}"), () => {}),
+    ).toThrow("Duplicate component: approve:{itemId}");
+    expect(() =>
+      router.component(createCustomId("approve:{other}"), () => {}),
+    ).toThrow("Overlapping component patterns");
+    expect(() =>
+      router.component(createCustomId("{action}:{itemId}"), () => {}),
+    ).toThrow("Overlapping component patterns");
+    router.modal(createCustomId("approve:{itemId}"), () => {});
+    expect(() => router.modal(createCustomId("{action}:1"), () => {})).toThrow(
+      "Overlapping modal patterns: approve:{itemId} and {action}:1",
+    );
+  });
+
+  test("validates custom ID templates and built IDs", () => {
+    for (const template of [
+      "approve",
+      "a::{id}",
+      "a:{id}:{id}",
+      "a:{b}c",
+      "a:{1}",
+    ])
+      expect(() => createCustomId(template)).toThrow();
+    expect(() => createCustomId(`${"a".repeat(99)}:{id}`)).toThrow(RangeError);
+    const long = createCustomId(`${"a".repeat(97)}:{id}`);
+    expect(long.id({ id: "xx" })).toHaveLength(100);
+    expect(() => long.id({ id: "xxx" })).toThrow(RangeError);
+    const approve = createCustomId("approve:{itemId}");
+    expect(() => approve.id({ itemId: "" })).toThrow("Missing");
+    expect(() => approve.id({ itemId: "a:b" })).toThrow(":");
+    expect(approve.match("approve:a")).toEqual({ itemId: "a" });
   });
 
   test("opens typed modals and never allows a modal submission to open another", async () => {

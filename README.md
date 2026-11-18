@@ -262,7 +262,8 @@ autocomplete without a callback returns an empty result.
 Message contexts provide `reply`, `replyEphemeral`, `defer`, `editReply`, `getReply`,
 `deleteReply`, and `followUp`. Commands and components can open a modal with
 `showModal(createModal(...))`; select `modalsFeature()` to handle submissions.
-Register exact IDs through `app.component(id, handler)` or `app.modal(id, handler)`.
+Register handlers through `app.component(id, handler)` or `app.modal(id, handler)`,
+with either an exact custom ID or a custom ID template (see below).
 Component contexts provide `update` and `deferUpdate`; modal submissions support
 those methods when opened from a message. `ctx.text(id)` reads submitted text.
 
@@ -283,6 +284,7 @@ import {
   createButton,
   createComponentMessage,
   createContainer,
+  createCustomId,
   createSection,
   createSeparator,
   createTextDisplay,
@@ -294,6 +296,9 @@ const helpLink = createButton({
   label: "Help",
   url: "https://example.com/help",
 });
+
+// One template builds every approve button's ID and routes them all.
+export const approve = createCustomId("approve:{itemId}");
 
 // Reuse ordinary functions for layouts with dynamic content and routing IDs.
 export function reviewMessage(item: {
@@ -311,7 +316,10 @@ export function reviewMessage(item: {
           ),
           createSeparator(),
           createActionRow([
-            createButton({ custom_id: `approve:${item.id}`, label: "Approve" }),
+            createButton({
+              custom_id: approve.id({ itemId: item.id }),
+              label: "Approve",
+            }),
             helpLink,
           ]),
         ],
@@ -328,6 +336,12 @@ export function reviewMessage(item: {
 // await ctx.editReply(reviewMessage(item));
 // await ctx.followUp(reviewMessage(item));
 // Inside a component handler: await ctx.update(reviewMessage(item));
+
+// Handles approve:123, approve:456, and so on. ctx.params.itemId is a string.
+app.component(approve, async (ctx) => {
+  const item = await loadItem(ctx.params.itemId);
+  await ctx.update(reviewMessage(item));
+});
 ```
 
 `createComponentMessage(components, options?)` sets `MessageFlags.IsComponentsV2`
@@ -354,9 +368,25 @@ objects; no serialization method or builder lifecycle is required.
 Options use Discord's field names, such as `min_values`, `max_values`,
 `default_values`, `channel_types`, and `disabled`. Place selects inside an action
 row. Register interactive custom IDs using `app.component(id, handler)` with
-`componentsFeature()` selected; registration matches exact IDs. Link and premium
-buttons do not invoke handlers. File and attachment media references require
+`componentsFeature()` selected. Link and premium buttons do not invoke handlers. File and attachment media references require
 uploading the corresponding files through REST's multipart support.
+
+### Custom ID templates
+
+On serverless hosts the custom ID is often the only state a component carries.
+`createCustomId(template)` builds and parses a family of IDs from one template,
+so the two cannot drift apart. Segments are separated by `:`, and `{name}`
+segments are parameters: `approve:{itemId}` matches `approve:123` but not
+`approve`, `approve:`, or `approve:1:2`.
+
+- `template.id(params)` builds an ID. It rejects empty values, values containing
+  `:`, and IDs over Discord's 100-character limit.
+- `app.component(template, handler)` and `app.modal(template, handler)` route
+  every matching ID. `ctx.params` has one typed `string` per parameter; exact
+  registrations get empty params.
+- Exact IDs take precedence over templates. Registering a template that could
+  match the same ID as another template, such as `approve:{itemId}` and
+  `{action}:{itemId}`, throws, like a duplicate exact ID.
 
 The factories check field and layout limits. The message helper also checks the
 40-component total (including nested components), 4,000 characters across text
