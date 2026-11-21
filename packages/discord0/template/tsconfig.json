@@ -1,5 +1,5 @@
 {
-  "include": ["src"],
+  "include": ["src", "discord0.config.ts"],
   "compilerOptions": {
     "lib": ["ESNext"],
     "target": "ESNext",

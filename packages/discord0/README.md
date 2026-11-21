@@ -28,7 +28,8 @@ bunx discord0 init my-bot          # --adapter vercel | netlify | aws (default: 
 cd my-bot
 bun install
 cp .env.example .env               # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
-bun dev --guild YOUR_SERVER_ID     # serve /interactions and sync commands to one server
+                                   # set guild in discord0.config.ts to your test server
+bun dev                            # serve /interactions and sync commands to that server
 bun run deploy                     # bundle, upload, and sync commands globally
 ```
 
@@ -37,33 +38,63 @@ It refuses to overwrite files and installs nothing.
 
 ## Commands
 
-| Command                                   | Does                                                           |
-| ----------------------------------------- | -------------------------------------------------------------- |
-| `discord0 init [dir] [--adapter <name>]`  | Creates a project that deploys with `@discord0/adapter-<name>` |
-| `discord0 dev [entry] [--guild <id>]`     | Serves `http://127.0.0.1:3000/interactions` with hot reload    |
-| `discord0 deploy <adapter> [entry] [...]` | Bundles, uploads with the provider CLI, then syncs commands    |
+| Command                                                        | Does                                                           |
+| -------------------------------------------------------------- | -------------------------------------------------------------- |
+| `discord0 init [dir] [--adapter <name>]`                       | Creates a project that deploys with `@discord0/adapter-<name>` |
+| `discord0 dev [entry] [--guild <id>] [--no-sync]`              | Serves `http://127.0.0.1:3000/interactions` with hot reload    |
+| `discord0 sync [entry] [--scope global\|guild] [--guild <id>]` | Registers commands globally or with one server                 |
+| `discord0 deploy [adapter] [entry] [...]`                      | Bundles, uploads with the provider CLI, then syncs commands    |
 
 The entry point defaults to `src/index.ts` and must `export default` the app.
-Both `dev` and command sync load `.env` and `.env.local` from the project.
+`dev` and command sync load `.env` and `.env.local` from the project.
 
-**dev** restarts on file changes (`PORT` overrides the port). With `--guild`, it
-syncs commands to that server on start and again whenever their definitions
-change. Without it, nothing is synced. Expose the endpoint through an HTTPS
-tunnel and set it as your application's Interactions Endpoint URL.
+### Configuration
+
+`discord0.config.ts` in the project root sets defaults for every command.
+Flags override it:
+
+```ts
+import { defineConfig } from "discord0/config";
+
+export default defineConfig({
+  entry: "src/index.ts", // default entry point
+  adapter: "cloudflare", // used by `discord0 deploy` with no adapter
+  guild: "123456789012345678", // your test server
+  sync: {
+    dev: "guild", // "guild" or false (default: "guild" when guild is set)
+    deploy: "global", // "global", "guild", or false (default: "global")
+  },
+});
+```
+
+The config is evaluated without your `.env`, so put values in it directly.
+Server IDs aren't secrets.
+
+**dev** restarts on file changes (`PORT` overrides the port). It syncs commands
+to `guild` on start and again whenever their definitions change. `--guild <id>`
+picks another server, and `--no-sync` or `sync.dev: false` turns it off.
+Without a guild, nothing is synced. Expose the endpoint through an HTTPS tunnel
+and set it as your application's Interactions Endpoint URL.
+
+**sync** bulk-replaces the app's commands in one scope: `--scope global` (the
+default) for every server, or `--scope guild` for the configured `guild`.
+`--guild <id>` syncs to that server instead. Global changes can take a while
+to show in Discord clients, so use guild scope while iterating.
 
 **deploy** resolves `@discord0/adapter-<name>` from your project, bundles the app into
 `.discord0/<adapter>`, generates provider configuration, and runs the provider's
 official CLI through `bun x`. After a successful upload it prints
-`Interactions endpoint: https://YOUR-HOST/interactions` and bulk-replaces your
-global commands (`--guild <id>` targets one server instead).
+`Interactions endpoint: https://YOUR-HOST/interactions` and syncs commands in
+the `sync.deploy` scope, globally by default.
 
-| Option         | Effect                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `--prod`       | Production on Vercel and Netlify, the `prod` stage on AWS (default: preview/draft, `dev` stage). Workers are always live. |
-| `--dry-run`    | Build only; no upload or sync                                                                                             |
-| `--guild <id>` | Sync commands to one server                                                                                               |
-| `--no-sync`    | Skip command sync                                                                                                         |
-| `-- <flags>`   | Pass the remaining flags to the provider CLI                                                                              |
+| Option                    | Effect                                                                                                                    |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--prod`                  | Production on Vercel and Netlify, the `prod` stage on AWS (default: preview/draft, `dev` stage). Workers are always live. |
+| `--dry-run`               | Build only; no upload or sync                                                                                             |
+| `--scope <global\|guild>` | Sync scope after the upload, overriding `sync.deploy`                                                                     |
+| `--guild <id>`            | Sync commands to one server                                                                                               |
+| `--no-sync`               | Skip command sync                                                                                                         |
+| `-- <flags>`              | Pass the remaining flags to the provider CLI                                                                              |
 
 Local `.env` files are never copied into or inlined in the bundle, and the
 provider CLI does not see them. Configure `DISCORD_PUBLIC_KEY` and

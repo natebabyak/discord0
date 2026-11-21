@@ -4,6 +4,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -207,13 +208,18 @@ test("parses deploy arguments and forwards provider flags only after --", () => 
     providerArgs: ["--prod"],
   });
   expect(parseDeployArgs(["netlify", "--prod", "--no-sync"])).toMatchObject({
-    entry: "src/index.ts",
+    entry: undefined,
     prod: true,
     sync: false,
   });
+  expect(parseDeployArgs(["--scope", "guild"])).toMatchObject({
+    adapter: undefined,
+    scope: "guild",
+  });
   for (const args of [
-    [],
     ["Bad Name"],
+    ["vercel", "--scope", "everywhere"],
+    ["vercel", "--scope", "global", "--guild", "100000000000000456"],
     ["vercel", "a", "b"],
     ["netlify", "--unknown"],
     ["netlify", "--guild", "123"],
@@ -301,6 +307,60 @@ test("deploys, prints the endpoint or hint, then syncs commands", async () => {
   expect(text).toContain(deploymentHint(target));
   expect(text).toContain("command sync failed");
   expect(text).not.toContain("https://a.example/interactions");
+});
+
+test("deploy takes the adapter, entry, and sync scope from discord0.config.ts", async () => {
+  // Bun caches imported modules by path, so each config gets its own project.
+  const configured = async (sync: string) => {
+    const cwd = await project();
+    await rename(join(cwd, "src", "index.ts"), join(cwd, "src", "bot.ts"));
+    await writeFile(
+      join(cwd, "discord0.config.ts"),
+      `export default { entry: "src/bot.ts", adapter: "fake", guild: "100000000000000789", sync: ${sync} };`,
+    );
+    return cwd;
+  };
+  const calls: unknown[] = [];
+  const options = (cwd: string) => ({
+    cwd,
+    run: async () => ({ exitCode: 0, output: "done" }),
+    sync: async (
+      entry: string,
+      _project: string,
+      guild: string | undefined,
+    ) => {
+      calls.push([entry, guild]);
+      return 0;
+    },
+  });
+  const log = console.log;
+  console.log = () => {};
+  try {
+    const guild = options(await configured(`{ deploy: "guild" }`));
+    expect(await deploy([], guild)).toBe(0);
+    // Flags override the configured scope.
+    expect(await deploy(["--scope", "global"], guild)).toBe(0);
+    expect(await deploy(["fake", "src/bot.ts", "--no-sync"], guild)).toBe(0);
+    const off = options(await configured(`{ deploy: false }`));
+    expect(await deploy([], off)).toBe(0);
+    expect(await deploy(["--guild", "100000000000000456"], off)).toBe(0);
+    const empty = options(await project());
+    await writeFile(
+      join(empty.cwd, "discord0.config.ts"),
+      "export default {};",
+    );
+    await expect(deploy([], empty)).rejects.toThrow("Choose an adapter");
+    await expect(deploy(["fake", "--scope", "guild"], empty)).rejects.toThrow(
+      "Guild sync needs --guild",
+    );
+  } finally {
+    console.log = log;
+  }
+  expect(calls).toEqual([
+    ["src/bot.ts", "100000000000000789"],
+    ["src/bot.ts", undefined],
+    ["src/bot.ts", "100000000000000456"],
+  ]);
 });
 
 test("endpoint detection accepts only credential-free HTTPS URLs", () => {

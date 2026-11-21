@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { syncProject } from "../bin/deploy";
+import { syncProject } from "../bin/sync";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const packagesDirectory = resolve(packageDirectory, "..");
@@ -73,10 +73,11 @@ describe("discord0 init", () => {
     const result = run(cwd, ["init", "my-app"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(result.stdout.toString()).toContain("bun install");
-    expect(result.stdout.toString()).toContain("bun dev --guild");
+    expect(result.stdout.toString()).toContain("discord0.config.ts");
     const destination = join(cwd, "my-app");
     for (const source of await templateFiles(templateDirectory)) {
       if (source === "package.json") continue;
+      if (source === "discord0.config.ts") continue;
       const target = source === "_gitignore" ? ".gitignore" : source;
       expect(await readFile(join(destination, target))).toEqual(
         await readFile(join(templateDirectory, source)),
@@ -88,7 +89,11 @@ describe("discord0 init", () => {
     const manifest = await Bun.file(join(destination, "package.json")).json();
     expect(manifest.name).toBe("my-app");
     expect(manifest.scripts.dev).toBe("discord0 dev");
-    expect(manifest.scripts.deploy).toBe("discord0 deploy cloudflare");
+    expect(manifest.scripts.deploy).toBe("discord0 deploy");
+    expect(manifest.scripts.sync).toBe("discord0 sync");
+    expect(
+      await readFile(join(destination, "discord0.config.ts"), "utf8"),
+    ).toContain('adapter: "cloudflare"');
     expect(resolve(destination, manifest.dependencies.discord0.slice(5))).toBe(
       resolve(packageDirectory),
     );
@@ -103,7 +108,9 @@ describe("discord0 init", () => {
     const vercel = run(cwd, ["init", "other", "--adapter", "vercel"]);
     expect(vercel.exitCode, vercel.stderr.toString()).toBe(0);
     const other = await Bun.file(join(cwd, "other", "package.json")).json();
-    expect(other.scripts.deploy).toBe("discord0 deploy vercel");
+    expect(
+      await readFile(join(cwd, "other", "discord0.config.ts"), "utf8"),
+    ).toContain('adapter: "vercel"');
     expect(Object.keys(other.devDependencies)).toContain(
       "@discord0/adapter-vercel",
     );
@@ -327,6 +334,63 @@ describe("command sync", () => {
     },
   );
 
+  test("discord0 sync chooses its scope from flags and the config guild", async () => {
+    const cwd = await temporaryDirectory();
+    await mkdir(join(cwd, "src"));
+    await writeFile(join(cwd, ".env"), "APPLICATION_ID=123\n");
+    const guildId = "100000000000000456";
+    await writeFile(join(cwd, "src", "global.ts"), syncingApp(undefined));
+    await writeFile(join(cwd, "src", "guild.ts"), syncingApp(guildId));
+    const sync = (args: string[]) => run(cwd, ["sync", ...args]);
+    expect(sync(["src/global.ts"]).exitCode).toBe(0);
+    expect(sync(["src/global.ts", "--scope", "global"]).exitCode).toBe(0);
+    expect(sync(["src/guild.ts", "--guild", guildId]).exitCode).toBe(0);
+    const missing = sync(["src/guild.ts", "--scope", "guild"]);
+    expect(missing.exitCode).toBe(1);
+    expect(missing.stderr.toString()).toContain("Guild sync needs --guild");
+    await writeFile(
+      join(cwd, "discord0.config.ts"),
+      `export default { entry: "src/guild.ts", guild: "${guildId}" };`,
+    );
+    const configured = sync(["--scope", "guild"]);
+    expect(configured.exitCode, configured.stderr.toString()).toBe(0);
+    expect(configured.stdout.toString()).toContain(`guild ${guildId}`);
+    for (const args of [
+      ["--scope", "everywhere"],
+      ["--scope", "global", "--guild", guildId],
+      ["--guild", "123"],
+      ["a.ts", "b.ts"],
+    ]) {
+      const result = sync(args);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("Usage: discord0 sync");
+    }
+    expect(sync(["--help"]).stdout.toString()).toContain("--scope");
+  });
+
+  test("invalid configs fail with the option at fault", async () => {
+    const cwd = await temporaryDirectory();
+    for (const [config, problem] of [
+      ["{ adapter: 'Bad Name' }", "adapter must be"],
+      ["{ guild: '123' }", "guild must be"],
+      ["{ sync: { dev: 'global' } }", "sync.dev must be"],
+      ["{ sync: { deploy: 'guild' } }", 'sync.deploy is "guild"'],
+      ["{ extra: true }", 'unknown option "extra"'],
+      ["[]", "export default defineConfig"],
+    ]) {
+      await writeFile(
+        join(cwd, "discord0.config.ts"),
+        `export default ${config};`,
+      );
+      const result = run(cwd, ["sync"]);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(
+        `discord0.config.ts: ${problem}`,
+      );
+      expect(result.stderr.toString()).not.toContain("Usage:");
+    }
+  });
+
   test("sync fails for entry points without a default app", async () => {
     const cwd = await temporaryDirectory();
     await writeFile(join(cwd, "index.ts"), "export const app = {};");
@@ -335,7 +399,7 @@ describe("command sync", () => {
 });
 
 describe("discord0 dev", () => {
-  test("hot-reloads a project inside the checkout and syncs to a guild", async () => {
+  test("hot-reloads a project inside the checkout and syncs to the config guild", async () => {
     const cwd = await temporaryDirectory(packageDirectory);
     const entry = join(cwd, "index.ts");
     const guildId = "100000000000000456";
@@ -346,15 +410,16 @@ describe("discord0 dev", () => {
       );
     await writeFile(entry, source("before:"));
     await writeFile(join(cwd, ".env"), "APPLICATION_ID=123\n");
-    const child = Bun.spawn(
-      [process.execPath, entrypoint, "dev", entry, "--guild", guildId],
-      {
-        cwd,
-        stdout: "pipe",
-        stderr: "pipe",
-        env: { ...process.env, DISCORD_PUBLIC_KEY: "test-key", PORT: "0" },
-      },
+    await writeFile(
+      join(cwd, "discord0.config.ts"),
+      `export default { entry: "index.ts", guild: "${guildId}" };`,
     );
+    const child = Bun.spawn([process.execPath, entrypoint, "dev"], {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+      env: { ...process.env, DISCORD_PUBLIC_KEY: "test-key", PORT: "0" },
+    });
     const errors = new Response(child.stderr).text();
     let output = "";
     const reader = child.stdout.getReader();

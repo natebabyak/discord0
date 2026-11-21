@@ -12,12 +12,14 @@ pins the tested version.
 bun install
 cp .env.example .env   # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
 bun run typecheck
-bun dev --guild YOUR_SERVER_ID
+bun dev
 ```
 
+Set `guild` in `discord0.config.ts` to your test server's ID first.
 `bun dev` serves `http://127.0.0.1:3000/interactions` with hot reload (`PORT`
-changes the port). With `--guild`, it syncs your commands to that server on
-start and whenever they change. Expose the endpoint through an HTTPS tunnel,
+changes the port) and syncs your commands to that server on start and whenever
+they change. `bun run sync --scope guild` or `bun run sync --scope global`
+syncs on demand. Expose the endpoint through an HTTPS tunnel,
 set the tunnel's `/interactions` URL as your application's Interactions Endpoint
 URL, then try `/ping`.
 
@@ -44,8 +46,10 @@ bun run deploy --prod      # production on Vercel and Netlify, prod stage on AWS
 `deploy` bundles `src/index.ts` with the adapter in `devDependencies` and runs the
 provider's CLI through `bun x`. Login and project prompts stay interactive;
 CI can use the provider's usual token environment variables. Flags after `--`
-go to the provider CLI. `--guild <id>` syncs commands to one server instead of
-globally, and `--no-sync` skips the sync. Command sync uses your local `.env`.
+go to the provider CLI. Commands sync in the `sync.deploy` scope from
+`discord0.config.ts` (global by default). `--scope guild` or `--guild <id>` syncs
+to one server instead, and `--no-sync` skips the sync. Command sync uses your
+local `.env`.
 
 Local `.env` files are never copied into the bundle. Set `DISCORD_PUBLIC_KEY`
 and `DISCORD_BOT_TOKEN` in the provider before using the endpoint:
@@ -73,8 +77,8 @@ aws ssm put-parameter --name /YOUR_PROJECT/DISCORD_PUBLIC_KEY --type SecureStrin
 aws ssm put-parameter --name /YOUR_PROJECT/DISCORD_BOT_TOKEN --type SecureString --value YOUR_BOT_TOKEN
 ```
 
-To switch providers, `bun add -d @discord0/adapter-vercel` (or `adapter-netlify`, `adapter-aws`) and change the
-`deploy` script. Generated files are rebuilt on each deploy; provider project
+To switch providers, `bun add -d @discord0/adapter-vercel` (or `adapter-netlify`, `adapter-aws`) and change
+`adapter` in `discord0.config.ts`. Generated files are rebuilt on each deploy; provider project
 links inside `.discord0/<provider>` are kept.
 
 After deploying, set the printed `Interactions endpoint` as your application's

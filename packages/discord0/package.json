@@ -20,6 +20,7 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./config": "./src/config.ts",
     "./deploy": "./src/deploy.ts",
     "./schema": "./src/generated/discord-api.d.ts"
   },

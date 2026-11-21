@@ -55,4 +55,6 @@ createServer(handler).listen(8080);
 ```
 
 `discord0 deploy` has no `node` target, because you start the process yourself.
-`discord0 dev --guild <id>` still syncs commands to one server.
+Sync commands with `discord0 sync`, which registers them globally by default.
+`discord0 sync --scope guild` uses your test server, and `discord0 dev` still
+syncs to it as you edit.

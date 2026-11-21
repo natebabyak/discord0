@@ -50,4 +50,6 @@ const server = Bun.serve({ port: 8080, fetch: handler.fetch });
 graceful shutdown.
 
 `discord0 deploy` has no `bun` target, because you start the process yourself.
-`discord0 dev --guild <id>` still syncs commands to one server.
+Sync commands with `discord0 sync`, which registers them globally by default.
+`discord0 sync --scope guild` uses your test server, and `discord0 dev` still
+syncs to it as you edit.
