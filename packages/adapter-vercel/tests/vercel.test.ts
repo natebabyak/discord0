@@ -6,13 +6,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
 
-import target from "../src/deploy";
+import { target } from "../src/deploy";
 
 const lifetimes: Promise<unknown>[] = [];
 mock.module("@vercel/functions", () => ({
   waitUntil: (promise: Promise<unknown>) => lifetimes.push(promise),
 }));
-const { default: vercel } = await import("../src");
+const { vercel } = await import("../src");
 
 const roots: string[] = [];
 afterEach(async () => {

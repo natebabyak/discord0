@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The API is a minimal, Hono-style router: `import Discord from "discord0"`,
+- The API is a minimal, Hono-style router: `import { Discord } from "discord0"`,
   `const app = new Discord()`, then `app.command`, `app.user`, `app.message`,
   `app.autocomplete`, `app.component`, `app.modal`, `app.route`, and
   `app.onError`. Entry points `export default app`.
@@ -19,15 +19,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `"approve:{itemId}"`, with typed `c.params`. Exact IDs take precedence;
     duplicate or overlapping templates are rejected when registered.
 - The repository is a Turborepo monorepo. `discord0` is one package, and each
-  deployment adapter is its own: `@discord0/cloudflare`, `@discord0/vercel`, and
-  `@discord0/netlify`. Adapters default-export `(app) => handler` and a
-  `DeployTarget` from `/deploy`.
+  deployment adapter is its own: `@discord0/adapter-cloudflare`,
+  `@discord0/adapter-vercel`, `@discord0/adapter-netlify`, and
+  `@discord0/adapter-aws`. Adapters export a function named after their target,
+  such as `cloudflare(app)`, and a `DeployTarget` as `target` from `/deploy`.
+- Every package uses named exports only; `discord0` has no default export.
+- `@discord0/adapter-aws` serves the app from an AWS Lambda Function URL with
+  response streaming and deploys with Serverless Framework v3.
 - The CLI has three commands: `init`, `dev`, and `deploy`. `init` replaces
   `create` and takes `--adapter`. Command sync moved into `dev --guild <id>`
   (resyncs when definitions change) and `deploy` (global by default, `--guild`
   or `--no-sync`).
-- Formatting uses `bun fmt`, linting uses `bun check`, and tests use `bun test`,
-  replacing Oxfmt and Oxlint.
+- Formatting uses `bun fmt`, linting uses `bun lint`, type checking uses
+  `bun check`, and tests use `bun test`, replacing Oxfmt and Oxlint.
 
 ### Removed
 

@@ -3,3 +3,6 @@ printWidth = 80
 sortImports = true
 sortPackageJson = true
 ignorePatterns = [".agents/**", "**/src/generated/**"]
+
+[lint]
+ignorePatterns = [".agents/**", "**/src/generated/**"]

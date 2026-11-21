@@ -5,7 +5,7 @@ A minimal Discord interactions router for serverless hosts, in the style of
 `app.fetch` from any host that speaks `Request`/`Response`.
 
 ```ts
-import Discord from "discord0";
+import { Discord } from "discord0";
 
 const app = new Discord();
 
@@ -24,7 +24,7 @@ lifetime, and scaling.
 Install [Bun](https://bun.sh/docs/installation) 1.4.4 or newer, then:
 
 ```sh
-bunx discord0 init my-bot          # --adapter vercel | netlify (default: cloudflare)
+bunx discord0 init my-bot          # --adapter vercel | netlify | aws (default: cloudflare)
 cd my-bot
 bun install
 cp .env.example .env               # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
@@ -37,11 +37,11 @@ It refuses to overwrite files and installs nothing.
 
 ## Commands
 
-| Command                                   | Does                                                        |
-| ----------------------------------------- | ----------------------------------------------------------- |
-| `discord0 init [dir] [--adapter <name>]`  | Creates a project that deploys with `@discord0/<name>`      |
-| `discord0 dev [entry] [--guild <id>]`     | Serves `http://127.0.0.1:3000/interactions` with hot reload |
-| `discord0 deploy <adapter> [entry] [...]` | Bundles, uploads with the provider CLI, then syncs commands |
+| Command                                   | Does                                                           |
+| ----------------------------------------- | -------------------------------------------------------------- |
+| `discord0 init [dir] [--adapter <name>]`  | Creates a project that deploys with `@discord0/adapter-<name>` |
+| `discord0 dev [entry] [--guild <id>]`     | Serves `http://127.0.0.1:3000/interactions` with hot reload    |
+| `discord0 deploy <adapter> [entry] [...]` | Bundles, uploads with the provider CLI, then syncs commands    |
 
 The entry point defaults to `src/index.ts` and must `export default` the app.
 Both `dev` and command sync load `.env` and `.env.local` from the project.
@@ -51,19 +51,19 @@ syncs commands to that server on start and again whenever their definitions
 change. Without it, nothing is synced. Expose the endpoint through an HTTPS
 tunnel and set it as your application's Interactions Endpoint URL.
 
-**deploy** resolves `@discord0/<adapter>` from your project, bundles the app into
+**deploy** resolves `@discord0/adapter-<name>` from your project, bundles the app into
 `.discord0/<adapter>`, generates provider configuration, and runs the provider's
 official CLI through `bun x`. After a successful upload it prints
 `Interactions endpoint: https://YOUR-HOST/interactions` and bulk-replaces your
 global commands (`--guild <id>` targets one server instead).
 
-| Option         | Effect                                                                              |
-| -------------- | ----------------------------------------------------------------------------------- |
-| `--prod`       | Production on Vercel and Netlify (default: preview/draft). Workers are always live. |
-| `--dry-run`    | Build only; no upload or sync                                                       |
-| `--guild <id>` | Sync commands to one server                                                         |
-| `--no-sync`    | Skip command sync                                                                   |
-| `-- <flags>`   | Pass the remaining flags to the provider CLI                                        |
+| Option         | Effect                                                                                                                    |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `--prod`       | Production on Vercel and Netlify, the `prod` stage on AWS (default: preview/draft, `dev` stage). Workers are always live. |
+| `--dry-run`    | Build only; no upload or sync                                                                                             |
+| `--guild <id>` | Sync commands to one server                                                                                               |
+| `--no-sync`    | Skip command sync                                                                                                         |
+| `-- <flags>`   | Pass the remaining flags to the provider CLI                                                                              |
 
 Local `.env` files are never copied into or inlined in the bundle, and the
 provider CLI does not see them. Configure `DISCORD_PUBLIC_KEY` and
@@ -190,14 +190,18 @@ their own files. They use the parent app's REST client and options.
 Each provider is its own package. `discord0 deploy` uses them for you; you can
 also import them in an existing provider project:
 
-| Package                                 | Use                                                   |
-| --------------------------------------- | ----------------------------------------------------- |
-| [`@discord0/cloudflare`](../cloudflare) | `export default cloudflare(app)` in a module Worker   |
-| [`@discord0/vercel`](../vercel)         | `export default vercel(app)` in `api/interactions.ts` |
-| [`@discord0/netlify`](../netlify)       | `export default netlify(app)` in a Netlify function   |
+| Package                                                 | Use                                                   |
+| ------------------------------------------------------- | ----------------------------------------------------- |
+| [`@discord0/adapter-cloudflare`](../adapter-cloudflare) | `export default cloudflare(app)` in a module Worker   |
+| [`@discord0/adapter-vercel`](../adapter-vercel)         | `export default vercel(app)` in `api/interactions.ts` |
+| [`@discord0/adapter-netlify`](../adapter-netlify)       | `export default netlify(app)` in a Netlify function   |
+| [`@discord0/adapter-aws`](../adapter-aws)               | `export const handler = aws(app)` in a Lambda         |
 
-An adapter package default-exports `(app) => providerHandler` from its root and
-a `DeployTarget` (from `discord0/deploy`) from `/deploy`, which describes the
+Everything is a named export: `import { cloudflare } from
+"@discord0/adapter-cloudflare"`, like `import { Discord, createModal } from
+"discord0"`. An adapter package exports a function named after its target,
+`<name>(app) => providerHandler`, from its root, and a `DeployTarget` (from
+`discord0/deploy`) as `target` from `/deploy`. The target describes the
 bundle, generated files, provider CLI command, and how to find the deployed URL.
 
 ## Reusable message components
@@ -356,6 +360,6 @@ TypeScript in `node_modules`; `discord0 deploy` does this for you. Type
 definitions require TypeScript 7. The library needs Fetch APIs, Web Streams, Web
 Crypto with Ed25519, and `process.env` for the default credential lookup.
 Deployments target Cloudflare Workers with `nodejs_compat` and Node.js 22 on
-Vercel and Netlify.
+Vercel, Netlify, and AWS Lambda.
 
 Generated Discord API schema types are exported from `discord0/schema`.

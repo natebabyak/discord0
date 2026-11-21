@@ -11,7 +11,7 @@ pins the tested version.
 ```sh
 bun install
 cp .env.example .env   # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
-bun run lint
+bun run typecheck
 bun dev --guild YOUR_SERVER_ID
 ```
 
@@ -38,7 +38,7 @@ features across files, create another `new Discord()` there and `app.route()` it
 ```sh
 bun run deploy --dry-run   # build .discord0/<provider> without uploading
 bun run deploy             # upload, print the endpoint, sync global commands
-bun run deploy --prod      # production on Vercel and Netlify
+bun run deploy --prod      # production on Vercel and Netlify, prod stage on AWS
 ```
 
 `deploy` bundles `src/index.ts` with the adapter in `devDependencies` and runs the
@@ -67,9 +67,13 @@ cd .discord0/netlify
 bun x netlify-cli link
 bun x netlify-cli env:set DISCORD_PUBLIC_KEY YOUR_PUBLIC_KEY --scope functions
 bun x netlify-cli env:set DISCORD_BOT_TOKEN YOUR_BOT_TOKEN --scope functions
+
+# AWS (SSM parameters named after the project; read on each deploy)
+aws ssm put-parameter --name /YOUR_PROJECT/DISCORD_PUBLIC_KEY --type SecureString --value YOUR_PUBLIC_KEY
+aws ssm put-parameter --name /YOUR_PROJECT/DISCORD_BOT_TOKEN --type SecureString --value YOUR_BOT_TOKEN
 ```
 
-To switch providers, `bun add -d @discord0/vercel` (or `netlify`) and change the
+To switch providers, `bun add -d @discord0/adapter-vercel` (or `adapter-netlify`, `adapter-aws`) and change the
 `deploy` script. Generated files are rebuilt on each deploy; provider project
 links inside `.discord0/<provider>` are kept.
 

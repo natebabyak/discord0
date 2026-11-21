@@ -7,8 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import type { FetchApplication } from "discord0";
 import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
 
-import cloudflare from "../src";
-import target from "../src/deploy";
+import { cloudflare } from "../src";
+import { target } from "../src/deploy";
 
 const roots: string[] = [];
 afterEach(async () => {

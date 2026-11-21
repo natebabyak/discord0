@@ -1,8 +1,8 @@
 {
-  "name": "@discord0/cloudflare",
+  "name": "@discord0/adapter-netlify",
   "version": "0.1.0",
   "private": true,
-  "description": "Cloudflare Workers adapter for discord0.",
+  "description": "Netlify Functions adapter for discord0.",
   "license": "MIT",
   "files": [
     "src",
@@ -18,7 +18,7 @@
     "./deploy": "./src/deploy.ts"
   },
   "scripts": {
-    "lint": "bun check",
+    "typecheck": "bun check",
     "test": "bun test ./tests"
   },
   "devDependencies": {

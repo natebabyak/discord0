@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const root = join(packages, "..");
-const adapters = ["cloudflare", "vercel", "netlify"];
+const adapters = ["cloudflare", "vercel", "netlify", "aws"];
 
 function run(cwd: string, command: [string, ...string[]]) {
   const result = spawnSync(command[0], command.slice(1), {
@@ -41,13 +41,14 @@ function unpack(name: string, temporary: string, as: string) {
   run(temporary, ["tar", "-xf", archive, "-C", as, "--strip-components=1"]);
 }
 
-test("the packed CLI generates a starter that installs, lints, and builds for every adapter", () => {
+test("the packed CLI generates a starter that installs, type checks, and builds for every adapter", () => {
   const version = readFileSync(join(root, ".bun-version"), "utf8").trim();
   assert.equal(Bun.version, version, `Run this test with Bun ${version}`);
   const temporary = mkdtempSync(join(tmpdir(), "discord0-starter-"));
   try {
     unpack("discord0", temporary, "discord0");
-    for (const adapter of adapters) unpack(adapter, temporary, adapter);
+    for (const adapter of adapters)
+      unpack(`adapter-${adapter}`, temporary, `adapter-${adapter}`);
     run(temporary, [
       process.execPath,
       join(temporary, "discord0", "bin", "discord0.ts"),
@@ -64,11 +65,12 @@ test("the packed CLI generates a starter that installs, lints, and builds for ev
       readFileSync(join(app, "package.json"), "utf8"),
     );
     for (const adapter of adapters)
-      manifest.devDependencies[`@discord0/${adapter}`] = `file:../${adapter}`;
+      manifest.devDependencies[`@discord0/adapter-${adapter}`] =
+        `file:../adapter-${adapter}`;
     writeFileSync(join(app, "package.json"), JSON.stringify(manifest));
     run(app, [process.execPath, "install"]);
     run(app, [process.execPath, "install", "--frozen-lockfile"]);
-    run(app, [process.execPath, "run", "lint"]);
+    run(app, [process.execPath, "run", "typecheck"]);
     for (const adapter of adapters)
       run(app, [
         process.execPath,

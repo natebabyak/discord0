@@ -1,9 +1,10 @@
 import type * as SubpathSchema from "discord0/schema";
 
 // Compile-only contract checks: bun check must reject each marked invalid use.
-import Discord, {
+import {
   ApplicationCommandOptionType,
   createREST,
+  Discord,
   type InferOptions,
 } from "../src";
 import type * as RootSchema from "../src/generated/discord-api";

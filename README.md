@@ -4,7 +4,7 @@ A minimal, [Hono](https://hono.dev)-style router for Discord HTTP interactions,
 deployed to serverless hosts.
 
 ```ts
-import Discord from "discord0";
+import { Discord } from "discord0";
 
 const app = new Discord();
 
@@ -24,12 +24,13 @@ See the [discord0 package README](packages/discord0/README.md) for the full guid
 
 ## Packages
 
-| Package                                       | Contents                                                                  |
-| --------------------------------------------- | ------------------------------------------------------------------------- |
-| [`discord0`](packages/discord0)               | The router, typed REST, components, and the CLI (`init`, `dev`, `deploy`) |
-| [`@discord0/cloudflare`](packages/cloudflare) | Cloudflare Workers adapter and deploy target                              |
-| [`@discord0/vercel`](packages/vercel)         | Vercel Functions adapter and deploy target                                |
-| [`@discord0/netlify`](packages/netlify)       | Netlify Functions adapter and deploy target                               |
+| Package                                                       | Contents                                                                  |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| [`discord0`](packages/discord0)                               | The router, typed REST, components, and the CLI (`init`, `dev`, `deploy`) |
+| [`@discord0/adapter-cloudflare`](packages/adapter-cloudflare) | Cloudflare Workers adapter and deploy target                              |
+| [`@discord0/adapter-vercel`](packages/adapter-vercel)         | Vercel Functions adapter and deploy target                                |
+| [`@discord0/adapter-netlify`](packages/adapter-netlify)       | Netlify Functions adapter and deploy target                               |
+| [`@discord0/adapter-aws`](packages/adapter-aws)               | AWS Lambda (Function URL) adapter and deploy target                       |
 
 ## Development
 
@@ -38,15 +39,20 @@ Bun 1.4.4 from `.bun-version`, the version CI installs.
 
 ```sh
 bun install --frozen-lockfile
-bun run lint          # bun check (type checking) in every package
+bun lint              # Bun's built-in linter (Bun canary only, for now)
+bun run typecheck     # bun check (type checking) in every package
 bun run test          # bun test in every package
 bun run format        # bun fmt
 bun run format:check  # bun fmt --check
 bun run test:starter  # packs every package, generates a starter, installs, and builds each target
 ```
 
-Formatter settings live in the `[fmt]` section of `bunfig.toml`, which skips
-the generated Discord API schema. Regenerate that schema with
+Formatter and linter settings live in the `[fmt]` and `[lint]` sections of
+`bunfig.toml`, which skip the generated Discord API schema. `bun lint` ships
+only in Bun canary builds so far; CI runs it with canary in a separate job, and
+on a stable Bun it fails with `Script not found "lint"`. Don't add a `lint`
+package script that calls `bun lint`: on stable Bun, that script calls itself
+forever. Regenerate that schema with
 `bun run schema` in `packages/discord0`. `test:starter` needs registry access;
 it never deploys or contacts Discord.
 

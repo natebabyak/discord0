@@ -2,7 +2,7 @@ import type { DeployTarget } from "discord0/deploy";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
-const target: DeployTarget = {
+export const target: DeployTarget = {
   name: "cloudflare",
   platform: "browser",
   output: "worker.mjs",
@@ -23,5 +23,3 @@ const target: DeployTarget = {
   urlHint:
     "the *.workers.dev URL from Wrangler output or the Cloudflare dashboard",
 };
-
-export default target;

@@ -1,4 +1,4 @@
-import Discord from "discord0";
+import { Discord } from "discord0";
 
 const app = new Discord();
 

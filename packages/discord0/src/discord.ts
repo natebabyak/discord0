@@ -109,7 +109,7 @@ function customIdPattern(customId: string | CustomId): string | CustomId {
  * from any Fetch-compatible host or a deployment adapter.
  *
  * ```ts
- * import Discord from "discord0";
+ * import { Discord } from "discord0";
  *
  * const app = new Discord();
  * app.command("ping", "Replies with Pong!", () => "Pong!");

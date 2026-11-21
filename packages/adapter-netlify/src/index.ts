@@ -5,5 +5,3 @@ export function netlify(app: FetchApplication) {
   return (request: Request, context: AppExecutionContext) =>
     app.fetch(request, { waitUntil: (promise) => context.waitUntil(promise) });
 }
-
-export default netlify;
