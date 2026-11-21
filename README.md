@@ -31,11 +31,13 @@ See the [discord0 package README](packages/discord0/README.md) for the full guid
 | [`@discord0/adapter-vercel`](packages/adapter-vercel)         | Vercel Functions adapter and deploy target                                |
 | [`@discord0/adapter-netlify`](packages/adapter-netlify)       | Netlify Functions adapter and deploy target                               |
 | [`@discord0/adapter-aws`](packages/adapter-aws)               | AWS Lambda (Function URL) adapter and deploy target                       |
+| [`@discord0/adapter-node`](packages/adapter-node)             | Node.js HTTP server adapter for self-hosting                              |
+| [`@discord0/adapter-bun`](packages/adapter-bun)               | `Bun.serve` adapter for self-hosting                                      |
 
 ## Development
 
 This is a [Turborepo](https://turborepo.com) monorepo with Bun workspaces. Use
-Bun 1.4.4 from `.bun-version`, the version CI installs.
+Bun 1.4.4, pinned by `packageManager` in `package.json` and installed by CI.
 
 ```sh
 bun install --frozen-lockfile

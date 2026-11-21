@@ -4,7 +4,15 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import {
+  ConfigError,
+  devSyncScope,
+  loadConfig,
+  parseGuild,
+  resolveSync,
+} from "./config";
 import { type Adapter, adapters, init } from "./init";
+import { sync, usage as syncUsage } from "./sync";
 
 const packageDirectory = join(import.meta.dir, "..");
 const usage = `Usage: discord0 <command> [options]
@@ -12,14 +20,20 @@ const usage = `Usage: discord0 <command> [options]
 Commands:
   init [directory] [--adapter <name>]   Create a project (default: current directory)
   dev [entrypoint] [--guild <id>]       Serve /interactions locally with hot reload
-  deploy <adapter> [entrypoint] [...]   Bundle, upload, and sync commands
+  sync [entrypoint] [--scope <scope>]   Register commands globally or with one server
+  deploy [adapter] [entrypoint] [...]   Bundle, upload, and sync commands
 
 Adapters: ${adapters.join(", ")} (default for init: cloudflare)
 
+Settings in discord0.config.ts (entry, adapter, guild, sync) apply when flags
+don't override them.
+
 dev options:
   --guild <id>  Sync commands to one server on start and whenever they change
+                (default: guild from the config, unless sync.dev is false)
+  --no-sync     Don't sync commands
 
-Run discord0 deploy --help for deploy options.
+Run discord0 sync --help and discord0 deploy --help for their options.
   -h, --help    Show this help
 `;
 
@@ -29,10 +43,8 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-function guildId(value: string | undefined) {
-  if (value !== undefined && !/^\d{17,20}$/.test(value))
-    fail("--guild requires a Discord server ID (17–20 digits).");
-  return value;
+function message(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
 }
 
 function exit(result: ReturnType<typeof spawnSync>): never {
@@ -53,6 +65,20 @@ if (command === "deploy") {
   );
 }
 
+if (command === "sync") {
+  try {
+    process.exit(await sync(args));
+  } catch (error) {
+    console.error(message(error));
+    if (
+      !(error instanceof ConfigError) &&
+      !(error instanceof Error && error.message === syncUsage)
+    )
+      console.error(`\n${syncUsage}`);
+    process.exit(1);
+  }
+}
+
 if (command === "dev") {
   let parsed;
   try {
@@ -61,20 +87,40 @@ if (command === "dev") {
       allowPositionals: true,
       options: {
         guild: { type: "string" },
+        "no-sync": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+    fail(message(error));
   }
   if (parsed.values.help) {
     console.log(usage);
     process.exit(0);
   }
   if (parsed.positionals.length > 1) fail("Pass at most one entry point.");
-  const guild = guildId(parsed.values.guild);
-  const entry = parsed.positionals[0] ?? "src/index.ts";
   const projectDirectory = process.cwd();
+  let guild: string | undefined;
+  let entry: string;
+  try {
+    const config = await loadConfig(projectDirectory);
+    const target = resolveSync(
+      {
+        guild: parseGuild(parsed.values.guild),
+        sync: !parsed.values["no-sync"],
+      },
+      devSyncScope(config),
+      config,
+    );
+    guild = target ? target.guild : undefined;
+    if (!target && !parsed.values["no-sync"])
+      console.log(
+        "Commands won't sync. Set DISCORD_GUILD_ID in .env, pass --guild <id>, or set guild in discord0.config.ts.",
+      );
+    entry = parsed.positionals[0] ?? config.entry ?? "src/index.ts";
+  } catch (error) {
+    fail(message(error));
+  }
   // Bun watches only files below its startup directory, including linked packages.
   let watchDirectory = projectDirectory;
   while (true) {
@@ -118,7 +164,7 @@ if (command === "init") {
       },
     });
   } catch (error) {
-    fail(error instanceof Error ? error.message : String(error));
+    fail(message(error));
   }
   if (parsed.values.help) {
     console.log(usage);
@@ -137,16 +183,15 @@ if (command === "init") {
 Open the new directory and run:
   bun install
 
-Copy .env.example to .env and fill in your Discord credentials, then run:
-  bun dev --guild YOUR_SERVER_ID
+Copy .env.example to .env and fill in your Discord credentials and test
+server ID (DISCORD_GUILD_ID), then run:
+  bun dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
 Deploy with bun run deploy. See README.md for details.`);
     process.exit(0);
   } catch (error) {
-    console.error(
-      `Could not create project: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    console.error(`Could not create project: ${message(error)}`);
     process.exit(1);
   }
 }

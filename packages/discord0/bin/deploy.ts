@@ -1,5 +1,3 @@
-import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import {
@@ -8,11 +6,14 @@ import {
   deploymentHint,
   resolveAdapter,
 } from "../src/deploy";
+import { loadConfig, parseGuild, parseScope, resolveSync } from "./config";
+import { syncProject } from "./sync";
 
-export const usage = `Usage: discord0 deploy <adapter> [entrypoint] [options] [-- <provider flags>]
+export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
 Bundles the entry point's default export with @discord0/adapter-<name>, uploads it
-with the provider's CLI, then syncs commands.
+with the provider's CLI, then syncs commands. The adapter and entry point default
+to adapter and entry in discord0.config.ts.
 
 Adapters: cloudflare, vercel, netlify, aws (install @discord0/adapter-<name> first)
 
@@ -21,6 +22,7 @@ Options:
                 (default: preview/draft, or the dev stage).
                 Cloudflare Workers always deploy live; this flag has no effect.
   --dry-run     Build without uploading or syncing
+  --scope <global|guild>  Sync scope (default: sync.deploy in the config, or global)
   --guild <id>  Sync commands to one server instead of globally
   --no-sync     Skip command sync
   -h, --help    Show this help
@@ -34,28 +36,30 @@ export function parseDeployArgs(args: string[]) {
     options: {
       "dry-run": { type: "boolean" },
       prod: { type: "boolean" },
+      scope: { type: "string" },
       guild: { type: "string" },
       "no-sync": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
   if (parsed.values.help) return { help: true } as const;
-  const [adapter, entry = "src/index.ts"] = parsed.positionals;
+  const [adapter, entry] = parsed.positionals;
   if (
-    !adapter ||
-    !/^[a-z0-9][a-z0-9-]*$/.test(adapter) ||
+    (adapter !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(adapter)) ||
     parsed.positionals.length > 2
   )
     throw new Error(usage);
-  const guild = parsed.values.guild;
-  if (guild !== undefined && !/^\d{17,20}$/.test(guild))
-    throw new Error("--guild requires a Discord server ID (17–20 digits).");
+  const guild = parseGuild(parsed.values.guild);
+  const scope = parseScope(parsed.values.scope);
+  if (guild && scope === "global")
+    throw new Error("--guild syncs to one server; drop it or --scope global.");
   return {
     help: false,
     adapter,
     entry,
     dryRun: parsed.values["dry-run"] ?? false,
     prod: parsed.values.prod ?? false,
+    scope,
     guild,
     sync: !parsed.values["no-sync"],
     providerArgs: separator < 0 ? [] : args.slice(separator + 1),
@@ -130,30 +134,6 @@ async function runInteractiveProvider(command: string[], cwd: string) {
   }
 }
 
-/** Sync in a child with the project's env files, keeping secrets out of the provider CLI. */
-export function syncProject(
-  entry: string,
-  cwd: string,
-  guild: string | undefined,
-) {
-  const envFiles = [".env", ".env.local"]
-    .map((name) => join(cwd, name))
-    .filter((path) => existsSync(path));
-  return Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      ...envFiles.map((path) => `--env-file=${path}`),
-      join(import.meta.dir, "dev.ts"),
-      "sync",
-      resolve(cwd, entry),
-      cwd,
-      ...(guild ? [guild] : []),
-    ],
-    { cwd, stdio: ["inherit", "inherit", "inherit"] },
-  ).exited;
-}
-
 export async function deploy(
   args: string[],
   {
@@ -171,8 +151,17 @@ export async function deploy(
     console.log(usage);
     return 0;
   }
-  const adapter = await resolveAdapter(options.adapter, cwd);
-  const built = await buildDeployment(adapter, options.entry, cwd);
+  const config = await loadConfig(cwd);
+  const name = options.adapter ?? config.adapter;
+  if (!name)
+    throw new Error(
+      `Choose an adapter, or set adapter in discord0.config.ts.\n\n${usage}`,
+    );
+  const entry = options.entry ?? config.entry ?? "src/index.ts";
+  // Resolve before uploading, so a bad sync setting fails fast.
+  const target = resolveSync(options, config.sync?.deploy ?? "global", config);
+  const adapter = await resolveAdapter(name, cwd);
+  const built = await buildDeployment(adapter, entry, cwd);
   const command = [
     "x",
     ...adapter.target.command({ prod: options.prod }),
@@ -189,8 +178,8 @@ export async function deploy(
   console.log(
     `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter.target)}`,
   );
-  if (!options.sync) return 0;
-  const synced = await sync(options.entry, cwd, options.guild);
+  if (!target) return 0;
+  const synced = await sync(entry, cwd, target.guild);
   if (synced !== 0)
     console.error(
       "Deployed, but command sync failed. Set DISCORD_BOT_TOKEN in .env, or pass --no-sync.",

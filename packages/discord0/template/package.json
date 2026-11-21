@@ -3,8 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "discord0 deploy cloudflare",
+    "deploy": "discord0 deploy",
     "dev": "discord0 dev",
+    "sync": "discord0 sync",
     "typecheck": "bun check"
   },
   "dependencies": {

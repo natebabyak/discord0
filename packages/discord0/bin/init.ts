@@ -22,6 +22,7 @@ export type Adapter = (typeof adapters)[number];
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
+const configFile = "discord0.config.ts";
 
 function inside(parent: string, child: string) {
   const path = relative(parent, child);
@@ -81,7 +82,6 @@ export async function init(directory: string, adapter: Adapter = "cloudflare") {
       .replace(/^-+|-+$/g, "")
       .slice(0, 214) || "discord0-app";
   if (manifest.name === "discord0") manifest.name = "discord0-app";
-  manifest.scripts.deploy = `discord0 deploy ${adapter}`;
   const versions = await dependencies(destination, adapter);
   manifest.dependencies.discord0 = versions.discord0;
   manifest.devDependencies[`@discord0/adapter-${adapter}`] = versions.adapter;
@@ -96,8 +96,17 @@ export async function init(directory: string, adapter: Adapter = "cloudflare") {
     `${JSON.stringify(manifest, null, 2)}\n`,
     { flag: "wx" },
   );
+  const config = await readFile(join(templateDirectory, configFile), "utf8");
+  await writeFile(
+    join(destination, configFile),
+    config.replace(
+      'adapter: "cloudflare"',
+      `adapter: ${JSON.stringify(adapter)}`,
+    ),
+    { flag: "wx" },
+  );
   for (const entry of entries) {
-    if (entry === "package.json") continue;
+    if (entry === "package.json" || entry === configFile) continue;
     const name = entry === "_gitignore" ? ".gitignore" : entry;
     await cp(join(templateDirectory, entry), join(destination, name), {
       recursive: true,

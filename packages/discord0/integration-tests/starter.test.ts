@@ -42,7 +42,9 @@ function unpack(name: string, temporary: string, as: string) {
 }
 
 test("the packed CLI generates a starter that installs, type checks, and builds for every adapter", () => {
-  const version = readFileSync(join(root, ".bun-version"), "utf8").trim();
+  const version = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ).packageManager.replace(/^bun@/, "");
   assert.equal(Bun.version, version, `Run this test with Bun ${version}`);
   const temporary = mkdtempSync(join(tmpdir(), "discord0-starter-"));
   try {
