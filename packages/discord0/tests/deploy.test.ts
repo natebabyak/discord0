@@ -174,6 +174,16 @@ test("resolves @discord0/adapter-<name> from the project and explains missing in
   await expect(resolveAdapter("cloudflare", cwd)).rejects.toThrow(
     "bun add -d @discord0/adapter-cloudflare",
   );
+  const server = join(cwd, "node_modules", "@discord0", "adapter-server");
+  await mkdir(server, { recursive: true });
+  await writeFile(
+    join(server, "package.json"),
+    JSON.stringify({ name: "@discord0/adapter-server", main: "index.js" }),
+  );
+  await writeFile(join(server, "index.js"), "export const server = () => {};");
+  await expect(resolveAdapter("server", cwd)).rejects.toThrow(
+    "@discord0/adapter-server has no deploy target",
+  );
 });
 
 test("parses deploy arguments and forwards provider flags only after --", () => {

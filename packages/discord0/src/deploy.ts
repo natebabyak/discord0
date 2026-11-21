@@ -52,10 +52,17 @@ export async function resolveAdapter(
   let deploy: string;
   try {
     module = Bun.resolveSync(specifier, cwd);
-    deploy = Bun.resolveSync(`${specifier}/deploy`, cwd);
   } catch {
     throw new Error(
       `Could not find ${specifier}. Install it with: bun add -d ${specifier}`,
+    );
+  }
+  try {
+    deploy = Bun.resolveSync(`${specifier}/deploy`, cwd);
+  } catch {
+    // Self-hosted adapters such as node and bun have nothing to upload.
+    throw new Error(
+      `${specifier} has no deploy target. Run it on your own server; see its README.`,
     );
   }
   const target: DeployTarget | undefined = (await import(deploy)).target;

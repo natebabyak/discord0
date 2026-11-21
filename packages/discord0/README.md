@@ -196,6 +196,8 @@ also import them in an existing provider project:
 | [`@discord0/adapter-vercel`](../adapter-vercel)         | `export default vercel(app)` in `api/interactions.ts` |
 | [`@discord0/adapter-netlify`](../adapter-netlify)       | `export default netlify(app)` in a Netlify function   |
 | [`@discord0/adapter-aws`](../adapter-aws)               | `export const handler = aws(app)` in a Lambda         |
+| [`@discord0/adapter-node`](../adapter-node)             | `await serve(app)` on your own Node.js server         |
+| [`@discord0/adapter-bun`](../adapter-bun)               | `await serve(app)` on your own Bun server             |
 
 Everything is a named export: `import { cloudflare } from
 "@discord0/adapter-cloudflare"`, like `import { Discord, createModal } from
@@ -203,6 +205,8 @@ Everything is a named export: `import { cloudflare } from
 `<name>(app) => providerHandler`, from its root, and a `DeployTarget` (from
 `discord0/deploy`) as `target` from `/deploy`. The target describes the
 bundle, generated files, provider CLI command, and how to find the deployed URL.
+The self-hosted `node` and `bun` adapters have no `/deploy`: you run the
+server process yourself, and `serve()` drains `waitUntil` work on shutdown.
 
 ## Reusable message components
 
@@ -360,6 +364,7 @@ TypeScript in `node_modules`; `discord0 deploy` does this for you. Type
 definitions require TypeScript 7. The library needs Fetch APIs, Web Streams, Web
 Crypto with Ed25519, and `process.env` for the default credential lookup.
 Deployments target Cloudflare Workers with `nodejs_compat` and Node.js 22 on
-Vercel, Netlify, and AWS Lambda.
+Vercel, Netlify, and AWS Lambda. Self-hosted servers need Node.js 22 or Bun
+1.4.4.
 
 Generated Discord API schema types are exported from `discord0/schema`.

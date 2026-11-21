@@ -24,6 +24,20 @@
         "discord0",
       ],
     },
+    "packages/adapter-bun": {
+      "name": "@discord0/adapter-bun",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+      "peerDependencies": {
+        "discord0": "workspace:^",
+      },
+      "optionalPeers": [
+        "discord0",
+      ],
+    },
     "packages/adapter-cloudflare": {
       "name": "@discord0/adapter-cloudflare",
       "version": "0.1.0",
@@ -40,6 +54,20 @@
     },
     "packages/adapter-netlify": {
       "name": "@discord0/adapter-netlify",
+      "version": "0.1.0",
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+      "peerDependencies": {
+        "discord0": "workspace:^",
+      },
+      "optionalPeers": [
+        "discord0",
+      ],
+    },
+    "packages/adapter-node": {
+      "name": "@discord0/adapter-node",
       "version": "0.1.0",
       "devDependencies": {
         "@types/bun": "latest",
@@ -91,9 +119,13 @@
   "packages": {
     "@discord0/adapter-aws": ["@discord0/adapter-aws@workspace:packages/adapter-aws"],
 
+    "@discord0/adapter-bun": ["@discord0/adapter-bun@workspace:packages/adapter-bun"],
+
     "@discord0/adapter-cloudflare": ["@discord0/adapter-cloudflare@workspace:packages/adapter-cloudflare"],
 
     "@discord0/adapter-netlify": ["@discord0/adapter-netlify@workspace:packages/adapter-netlify"],
+
+    "@discord0/adapter-node": ["@discord0/adapter-node@workspace:packages/adapter-node"],
 
     "@discord0/adapter-vercel": ["@discord0/adapter-vercel@workspace:packages/adapter-vercel"],
 
