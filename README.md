@@ -35,7 +35,7 @@ See the [discord0 package README](packages/discord0/README.md) for the full guid
 ## Development
 
 This is a [Turborepo](https://turborepo.com) monorepo with Bun workspaces. Use
-Bun 1.4.4 from `.bun-version`, the version CI installs.
+Bun 1.4.4, pinned by `packageManager` in `package.json` and installed by CI.
 
 ```sh
 bun install --frozen-lockfile
