@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { InteractionType } from "discord-api-types/v10";
 
-import Discord, { createREST } from "../src";
+import { createREST, Discord } from "../src";
 import { base, deferred, slash } from "./fixtures";
 
 let keys: CryptoKeyPair;

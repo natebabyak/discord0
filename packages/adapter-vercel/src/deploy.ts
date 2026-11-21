@@ -3,7 +3,7 @@ import type { DeployTarget } from "discord0/deploy";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
 
-const target: DeployTarget = {
+export const target: DeployTarget = {
   name: "vercel",
   platform: "node",
   output: "api/interactions.mjs",
@@ -33,5 +33,3 @@ const target: DeployTarget = {
   ],
   urlHint: "the Production domain in the Vercel project dashboard",
 };
-
-export default target;

@@ -1,9 +1,9 @@
-# @discord0/vercel
+# @discord0/adapter-vercel
 
 Serve a [discord0](../discord0) app from a Vercel Function.
 
 ```sh
-bun add -d @discord0/vercel
+bun add -d @discord0/adapter-vercel
 bunx discord0 deploy vercel --prod
 ```
 
@@ -20,7 +20,7 @@ In an existing Vercel project, create `api/interactions.ts` and rewrite
 `/interactions` to `/api/interactions`:
 
 ```ts
-import vercel from "@discord0/vercel";
+import { vercel } from "@discord0/adapter-vercel";
 
 import app from "../src/index";
 

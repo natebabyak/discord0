@@ -95,18 +95,20 @@ describe("discord0 init", () => {
     expect(
       resolve(
         destination,
-        manifest.devDependencies["@discord0/cloudflare"].slice(5),
+        manifest.devDependencies["@discord0/adapter-cloudflare"].slice(5),
       ),
-    ).toBe(join(packagesDirectory, "cloudflare"));
+    ).toBe(join(packagesDirectory, "adapter-cloudflare"));
     expect(await readdir(cwd)).toEqual(["my-app"]);
 
     const vercel = run(cwd, ["init", "other", "--adapter", "vercel"]);
     expect(vercel.exitCode, vercel.stderr.toString()).toBe(0);
     const other = await Bun.file(join(cwd, "other", "package.json")).json();
     expect(other.scripts.deploy).toBe("discord0 deploy vercel");
-    expect(Object.keys(other.devDependencies)).toContain("@discord0/vercel");
+    expect(Object.keys(other.devDependencies)).toContain(
+      "@discord0/adapter-vercel",
+    );
     expect(Object.keys(other.devDependencies)).not.toContain(
-      "@discord0/cloudflare",
+      "@discord0/adapter-cloudflare",
     );
   });
 
@@ -161,7 +163,7 @@ describe("discord0 init", () => {
       ["create", "app"],
       ["init", "one", "two"],
       ["init", "--force"],
-      ["init", "app", "--adapter", "aws"],
+      ["init", "app", "--adapter", "heroku"],
       ["dev", "--guild", "123"],
       ["dev", "a.ts", "b.ts"],
     ]) {

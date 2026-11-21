@@ -24,7 +24,7 @@
     "./schema": "./src/generated/discord-api.d.ts"
   },
   "scripts": {
-    "lint": "bun check",
+    "typecheck": "bun check",
     "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
     "test": "bun test ./tests",
     "test:starter": "bun test ./integration-tests"

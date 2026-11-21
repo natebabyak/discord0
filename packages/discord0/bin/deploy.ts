@@ -11,13 +11,14 @@ import {
 
 export const usage = `Usage: discord0 deploy <adapter> [entrypoint] [options] [-- <provider flags>]
 
-Bundles the entry point's default export with @discord0/<adapter>, uploads it
+Bundles the entry point's default export with @discord0/adapter-<name>, uploads it
 with the provider's CLI, then syncs commands.
 
-Adapters: cloudflare, vercel, netlify (install @discord0/<adapter> first)
+Adapters: cloudflare, vercel, netlify, aws (install @discord0/adapter-<name> first)
 
 Options:
-  --prod        Production on Vercel/Netlify (default: preview/draft).
+  --prod        Production on Vercel/Netlify, the prod stage on AWS
+                (default: preview/draft, or the dev stage).
                 Cloudflare Workers always deploy live; this flag has no effect.
   --dry-run     Build without uploading or syncing
   --guild <id>  Sync commands to one server instead of globally

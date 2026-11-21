@@ -1,8 +1,8 @@
 {
-  "name": "@discord0/vercel",
+  "name": "@discord0/adapter-aws",
   "version": "0.1.0",
   "private": true,
-  "description": "Vercel Functions adapter for discord0.",
+  "description": "AWS Lambda adapter for discord0.",
   "license": "MIT",
   "files": [
     "src",
@@ -18,11 +18,8 @@
     "./deploy": "./src/deploy.ts"
   },
   "scripts": {
-    "lint": "bun check",
+    "typecheck": "bun check",
     "test": "bun test ./tests"
-  },
-  "dependencies": {
-    "@vercel/functions": "^3.0.0"
   },
   "devDependencies": {
     "@types/bun": "latest",

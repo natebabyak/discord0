@@ -9,5 +9,3 @@ export function vercel(app: FetchApplication) {
     },
   };
 }
-
-export default vercel;

@@ -7,11 +7,12 @@ import {
   InteractionType,
 } from "discord-api-types/v10";
 
-import Discord, {
+import {
   CommandContext,
   createCustomId,
   createModal,
   createREST,
+  Discord,
   type DiscordOptions,
   ValidationError,
 } from "../src";

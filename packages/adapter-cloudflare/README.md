@@ -1,9 +1,9 @@
-# @discord0/cloudflare
+# @discord0/adapter-cloudflare
 
 Serve a [discord0](../discord0) app from a Cloudflare module Worker.
 
 ```sh
-bun add -d @discord0/cloudflare
+bun add -d @discord0/adapter-cloudflare
 bunx discord0 deploy cloudflare
 ```
 
@@ -17,7 +17,7 @@ Set secrets with `bun x wrangler secret put DISCORD_PUBLIC_KEY` and
 In an existing Worker project:
 
 ```ts
-import cloudflare from "@discord0/cloudflare";
+import { cloudflare } from "@discord0/adapter-cloudflare";
 
 import app from "./src/index";
 

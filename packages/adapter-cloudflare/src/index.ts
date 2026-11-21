@@ -17,5 +17,3 @@ export function cloudflare<Env = unknown>(
     },
   };
 }
-
-export default cloudflare;

@@ -17,7 +17,7 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const adapters = ["cloudflare", "vercel", "netlify"] as const;
+export const adapters = ["cloudflare", "vercel", "netlify", "aws"] as const;
 export type Adapter = (typeof adapters)[number];
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
@@ -42,7 +42,7 @@ async function dependencies(destination: string, adapter: Adapter) {
   return framework.private || !framework.version
     ? {
         discord0: local(packageDirectory),
-        adapter: local(join(packageDirectory, "..", adapter)),
+        adapter: local(join(packageDirectory, "..", `adapter-${adapter}`)),
       }
     : { discord0: `^${framework.version}`, adapter: `^${framework.version}` };
 }
@@ -84,7 +84,7 @@ export async function init(directory: string, adapter: Adapter = "cloudflare") {
   manifest.scripts.deploy = `discord0 deploy ${adapter}`;
   const versions = await dependencies(destination, adapter);
   manifest.dependencies.discord0 = versions.discord0;
-  manifest.devDependencies[`@discord0/${adapter}`] = versions.adapter;
+  manifest.devDependencies[`@discord0/adapter-${adapter}`] = versions.adapter;
 
   if (!exists) {
     await mkdir(dirname(destination), { recursive: true });

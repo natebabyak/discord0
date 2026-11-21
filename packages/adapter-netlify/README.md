@@ -1,9 +1,9 @@
-# @discord0/netlify
+# @discord0/adapter-netlify
 
 Serve a [discord0](../discord0) app from a Netlify Function.
 
 ```sh
-bun add -d @discord0/netlify
+bun add -d @discord0/adapter-netlify
 bunx discord0 deploy netlify --prod
 ```
 
@@ -20,7 +20,7 @@ In an existing Netlify project:
 
 ```ts
 // netlify/functions/interactions.ts
-import netlify from "@discord0/netlify";
+import { netlify } from "@discord0/adapter-netlify";
 
 import app from "../../src/index";
 

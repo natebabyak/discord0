@@ -27,14 +27,14 @@ const target = {
   name: "fake",
   platform: "browser",
   output: "fn/handler.mjs",
-  entry: "export const marker = 1;",
+  entry: "export const marker = 1; export { handler };",
   files: ({ name }) => ({ "config.json": JSON.stringify({ name }) }),
   command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
   urlPatterns: [String.raw`Live at (https://\S+)`],
   urlHint: "the fake dashboard",
 } satisfies DeployTarget;
 
-/** A project with an app and a fake @discord0/fake adapter installed. */
+/** A project with an app and a fake @discord0/adapter-fake installed. */
 async function project() {
   const cwd = await mkdtemp(join(tmpdir(), "discord0-deploy-"));
   roots.push(cwd);
@@ -58,23 +58,23 @@ async function project() {
     } };
   `,
   );
-  const adapter = join(cwd, "node_modules", "@discord0", "fake");
+  const adapter = join(cwd, "node_modules", "@discord0", "adapter-fake");
   await mkdir(adapter, { recursive: true });
   await writeFile(
     join(adapter, "package.json"),
     JSON.stringify({
-      name: "@discord0/fake",
+      name: "@discord0/adapter-fake",
       type: "module",
       exports: { ".": "./index.js", "./deploy": "./deploy.js" },
     }),
   );
   await writeFile(
     join(adapter, "index.js"),
-    "export default (app) => ({ fetch: (request, ctx) => app.fetch(request, ctx) });",
+    "export const fake = (app) => ({ fetch: (request, ctx) => app.fetch(request, ctx) });",
   );
   await writeFile(
     join(adapter, "deploy.js"),
-    `export default {
+    `export const target = {
       name: "fake", platform: "browser", output: "fn/handler.mjs",
       files: () => ({}), command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
       urlPatterns: [String.raw\`Live at (https://\\S+)\`], urlHint: "the fake dashboard",
@@ -98,7 +98,7 @@ afterEach(async () => {
 test("builds the default export through the adapter without copying secrets", async () => {
   const cwd = await project();
   const adapter = {
-    module: join(cwd, "node_modules/@discord0/fake/index.js"),
+    module: join(cwd, "node_modules/@discord0/adapter-fake/index.js"),
     target,
   };
   const built = await buildDeployment(adapter, "src/index.ts", cwd);
@@ -164,13 +164,15 @@ test("build failures keep the previous bundle and generated files stay contained
   ).rejects.toThrow("outside its directory");
 });
 
-test("resolves @discord0/<adapter> from the project and explains missing installs", async () => {
+test("resolves @discord0/adapter-<name> from the project and explains missing installs", async () => {
   const cwd = await project();
   const adapter = await resolveAdapter("fake", cwd);
-  expect(adapter.module).toEndWith(join("@discord0", "fake", "index.js"));
+  expect(adapter.module).toEndWith(
+    join("@discord0", "adapter-fake", "index.js"),
+  );
   expect(adapter.target.name).toBe("fake");
   await expect(resolveAdapter("cloudflare", cwd)).rejects.toThrow(
-    "bun add -d @discord0/cloudflare",
+    "bun add -d @discord0/adapter-cloudflare",
   );
 });
 
@@ -227,7 +229,9 @@ test("the CLI dry run builds from the project without uploading", async () => {
     stderr: "pipe",
   });
   expect(missing.exitCode).toBe(1);
-  expect(missing.stderr.toString()).toContain("bun add -d @discord0/nowhere");
+  expect(missing.stderr.toString()).toContain(
+    "bun add -d @discord0/adapter-nowhere",
+  );
 });
 
 test("deploys, prints the endpoint or hint, then syncs commands", async () => {

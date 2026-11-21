@@ -3,7 +3,7 @@ import type { DeployTarget } from "discord0/deploy";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
 
-const target: DeployTarget = {
+export const target: DeployTarget = {
   name: "netlify",
   platform: "node",
   output: "functions/interactions.mjs",
@@ -31,5 +31,3 @@ const target: DeployTarget = {
   ],
   urlHint: "the site URL from `netlify-cli status` or the Netlify dashboard",
 };
-
-export default target;

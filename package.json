@@ -8,7 +8,7 @@
   "scripts": {
     "format": "bun fmt",
     "format:check": "bun fmt --check",
-    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:starter": "turbo run test:starter"
   },

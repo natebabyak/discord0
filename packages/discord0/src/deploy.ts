@@ -12,11 +12,11 @@ import { stripVTControlCharacters } from "node:util";
 
 /**
  * The contract between `discord0 deploy <name>` and an adapter package.
- * `@discord0/<name>/deploy` default-exports one of these; the package root
- * default-exports `(app) => providerHandler`.
+ * `@discord0/adapter-<name>/deploy` exports one of these as `target`; the
+ * package root exports `<name>(app) => providerHandler`.
  */
 export interface DeployTarget {
-  /** Provider name shown in CLI output. */
+  /** Provider name shown in CLI output, and the adapter function's export name. */
   name: string;
   /** Bun.build target for the bundled function. */
   platform: "browser" | "node";
@@ -24,7 +24,7 @@ export interface DeployTarget {
   output: string;
   /** Modules the provider installs instead of bundling. */
   external?: string[];
-  /** Extra source appended to the generated entry module. */
+  /** Extra source appended to the generated entry module; `handler` is the adapted app. */
   entry?: string;
   /** Provider config files, keyed by path inside the deployment directory. */
   files(project: { name: string }): Record<string, string>;
@@ -42,12 +42,12 @@ export interface ResolvedAdapter {
   target: DeployTarget;
 }
 
-/** Find @discord0/<name> in the project, so each provider is its own install. */
+/** Find @discord0/adapter-<name> in the project, so each provider is its own install. */
 export async function resolveAdapter(
   name: string,
   cwd: string,
 ): Promise<ResolvedAdapter> {
-  const specifier = `@discord0/${name}`;
+  const specifier = `@discord0/adapter-${name}`;
   let module: string;
   let deploy: string;
   try {
@@ -58,9 +58,13 @@ export async function resolveAdapter(
       `Could not find ${specifier}. Install it with: bun add -d ${specifier}`,
     );
   }
-  const target: DeployTarget = (await import(deploy)).default;
+  const target: DeployTarget | undefined = (await import(deploy)).target;
   if (!target || typeof target.files !== "function")
-    throw new Error(`${specifier}/deploy must default-export a DeployTarget`);
+    throw new Error(`${specifier}/deploy must export a DeployTarget as target`);
+  if (!/^[A-Za-z_$][\w$]*$/.test(target.name))
+    throw new Error(
+      `${specifier}/deploy has an invalid target name: ${target.name}`,
+    );
   return { module, target };
 }
 
@@ -102,9 +106,10 @@ export async function buildDeployment(
     JSON.stringify(path.replaceAll("\\", "/"));
   const wrapper = [
     `import app from ${importPath(source)};`,
-    `import adapter from ${importPath(adapter.module)};`,
+    `import { ${target.name} as adapter } from ${importPath(adapter.module)};`,
     `if (!app || typeof app.fetch !== "function") throw new Error("The entry point must export default an app with fetch(request, execution)");`,
-    `export default adapter(app);`,
+    `const handler = adapter(app);`,
+    `export default handler;`,
     target.entry ?? "",
   ].join("\n");
   const built = await Bun.build({

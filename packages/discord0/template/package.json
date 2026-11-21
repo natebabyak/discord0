@@ -5,7 +5,7 @@
   "scripts": {
     "deploy": "discord0 deploy cloudflare",
     "dev": "discord0 dev",
-    "lint": "bun check"
+    "typecheck": "bun check"
   },
   "dependencies": {
     "discord0": "*"
