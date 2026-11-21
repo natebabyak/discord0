@@ -73,7 +73,7 @@ describe("discord0 init", () => {
     const result = run(cwd, ["init", "my-app"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(result.stdout.toString()).toContain("bun install");
-    expect(result.stdout.toString()).toContain("discord0.config.ts");
+    expect(result.stdout.toString()).toContain("DISCORD_GUILD_ID");
     const destination = join(cwd, "my-app");
     for (const source of await templateFiles(templateDirectory)) {
       if (source === "package.json") continue;

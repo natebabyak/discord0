@@ -1,6 +1,7 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { parseEnv } from "node:util";
 
 import type { Discord0Config, SyncScope } from "../src/config";
 
@@ -43,10 +44,19 @@ export function validateConfig(
     throw new ConfigError(`${source}: ${message}`);
   };
   if (!isRecord(value)) return fail("export default defineConfig({ ... })");
-  for (const key of Object.keys(value))
+  let config = value;
+  // `guild: process.env.DISCORD_GUILD_ID` with the variable unset or empty.
+  if (
+    "guild" in config &&
+    (config.guild === undefined || config.guild === "")
+  ) {
+    config = { ...config };
+    delete config.guild;
+  }
+  for (const key of Object.keys(config))
     if (!["entry", "adapter", "guild", "sync"].includes(key))
       fail(`unknown option "${key}"`);
-  const { entry, adapter, guild, sync } = value;
+  const { entry, adapter, guild, sync } = config;
   if (entry !== undefined && (typeof entry !== "string" || !entry.trim()))
     fail("entry must be a file path");
   if (
@@ -82,15 +92,37 @@ export function validateConfig(
       if (scopes[key] === "guild" && guild === undefined)
         fail(`sync.${key} is "guild", so set guild to a server ID`);
   }
-  return value as Discord0Config;
+  return config as Discord0Config;
 }
 
-/** Load the project's config, or `{}` when it has none. */
+/**
+ * Load the project's config, or `{}` when it has none. It is evaluated with
+ * `.env` and `.env.local` (later wins; real environment variables win over
+ * both), so it can read `process.env`. Those values are removed afterwards,
+ * so the provider CLI that deploy runs still never sees them.
+ */
 export async function loadConfig(cwd: string): Promise<Discord0Config> {
   const file = configFiles.map((name) => join(cwd, name)).find(existsSync);
   if (!file) return {};
-  const module = await import(pathToFileURL(file).href);
-  return validateConfig(module.default, basename(file));
+  const preset = new Set(Object.keys(process.env));
+  const added = new Set<string>();
+  for (const name of [".env", ".env.local"]) {
+    const path = join(cwd, name);
+    if (!existsSync(path)) continue;
+    for (const [key, value] of Object.entries(
+      parseEnv(readFileSync(path, "utf8")),
+    )) {
+      if (preset.has(key) || value === undefined) continue;
+      process.env[key] = value;
+      added.add(key);
+    }
+  }
+  try {
+    const module = await import(pathToFileURL(file).href);
+    return validateConfig(module.default, basename(file));
+  } finally {
+    for (const key of added) delete process.env[key];
+  }
 }
 
 export interface SyncFlags {

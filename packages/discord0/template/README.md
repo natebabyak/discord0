@@ -10,12 +10,12 @@ pins the tested version.
 
 ```sh
 bun install
-cp .env.example .env   # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
+cp .env.example .env   # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID, DISCORD_GUILD_ID
 bun run typecheck
 bun dev
 ```
 
-Set `guild` in `discord0.config.ts` to your test server's ID first.
+`DISCORD_GUILD_ID` is your test server, read by `discord0.config.ts`.
 `bun dev` serves `http://127.0.0.1:3000/interactions` with hot reload (`PORT`
 changes the port) and syncs your commands to that server on start and whenever
 they change. `bun run sync --scope guild` or `bun run sync --scope global`

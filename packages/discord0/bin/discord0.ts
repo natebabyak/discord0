@@ -115,7 +115,7 @@ if (command === "dev") {
     guild = target ? target.guild : undefined;
     if (!target && !parsed.values["no-sync"])
       console.log(
-        "Commands won't sync. Pass --guild <id>, or set guild in discord0.config.ts.",
+        "Commands won't sync. Set DISCORD_GUILD_ID in .env, pass --guild <id>, or set guild in discord0.config.ts.",
       );
     entry = parsed.positionals[0] ?? config.entry ?? "src/index.ts";
   } catch (error) {
@@ -183,8 +183,8 @@ if (command === "init") {
 Open the new directory and run:
   bun install
 
-Copy .env.example to .env and fill in your Discord credentials, set guild in
-discord0.config.ts to your test server's ID, then run:
+Copy .env.example to .env and fill in your Discord credentials and test
+server ID (DISCORD_GUILD_ID), then run:
   bun dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.

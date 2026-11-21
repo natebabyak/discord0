@@ -28,7 +28,7 @@ bunx discord0 init my-bot          # --adapter vercel | netlify | aws (default: 
 cd my-bot
 bun install
 cp .env.example .env               # DISCORD_PUBLIC_KEY, DISCORD_BOT_TOKEN, APPLICATION_ID
-                                   # set guild in discord0.config.ts to your test server
+                                   # DISCORD_GUILD_ID: your test server
 bun dev                            # serve /interactions and sync commands to that server
 bun run deploy                     # bundle, upload, and sync commands globally
 ```
@@ -59,7 +59,7 @@ import { defineConfig } from "discord0/config";
 export default defineConfig({
   entry: "src/index.ts", // default entry point
   adapter: "cloudflare", // used by `discord0 deploy` with no adapter
-  guild: "123456789012345678", // your test server
+  guild: process.env.DISCORD_GUILD_ID, // your test server
   sync: {
     dev: "guild", // "guild" or false (default: "guild" when guild is set)
     deploy: "global", // "global", "guild", or false (default: "global")
@@ -67,8 +67,10 @@ export default defineConfig({
 });
 ```
 
-The config is evaluated without your `.env`, so put values in it directly.
-Server IDs aren't secrets.
+The config is evaluated with `.env` and `.env.local` loaded, so it can read
+`process.env`. Real environment variables win over both files. An unset or
+empty `guild` counts as no guild. `deploy` still keeps those files away from
+the provider CLI.
 
 **dev** restarts on file changes (`PORT` overrides the port). It syncs commands
 to `guild` on start and again whenever their definitions change. `--guild <id>`
