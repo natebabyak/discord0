@@ -1,0 +1,426 @@
+import { afterEach, expect, test } from "bun:test";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { deploy, parseDeployArgs } from "../bin/deploy";
+import {
+  buildDeployment,
+  deploymentEndpoint,
+  deploymentHint,
+  type DeployTarget,
+  resolveAdapter,
+} from "../src/deploy";
+
+const roots: string[] = [];
+const cli = fileURLToPath(new URL("../bin/discord0.ts", import.meta.url));
+
+const target = {
+  name: "fake",
+  platform: "browser",
+  output: "fn/handler.mjs",
+  entry: "export const marker = 1;",
+  files: ({ name }) => ({ "config.json": JSON.stringify({ name }) }),
+  command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
+  urlPatterns: [String.raw`Live at (https://\S+)`],
+  urlHint: "the fake dashboard",
+} satisfies DeployTarget;
+
+/** A project with an app and a fake @discord0/fake adapter installed. */
+async function project() {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-deploy-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(
+    join(cwd, "package.json"),
+    JSON.stringify({ name: "Test Bot" }),
+  );
+  await writeFile(
+    join(cwd, ".env"),
+    "DEPLOY_TEST_SECRET=never-copy-this-secret\n",
+  );
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    `
+    export default { async fetch(request, execution) {
+      execution.waitUntil(Promise.resolve());
+      return new Response(await request.text(), {
+        status: 202, headers: { "x-runtime": process.env.DEPLOY_TEST_SECRET ?? "runtime" },
+      });
+    } };
+  `,
+  );
+  const adapter = join(cwd, "node_modules", "@discord0", "fake");
+  await mkdir(adapter, { recursive: true });
+  await writeFile(
+    join(adapter, "package.json"),
+    JSON.stringify({
+      name: "@discord0/fake",
+      type: "module",
+      exports: { ".": "./index.js", "./deploy": "./deploy.js" },
+    }),
+  );
+  await writeFile(
+    join(adapter, "index.js"),
+    "export default (app) => ({ fetch: (request, ctx) => app.fetch(request, ctx) });",
+  );
+  await writeFile(
+    join(adapter, "deploy.js"),
+    `export default {
+      name: "fake", platform: "browser", output: "fn/handler.mjs",
+      files: () => ({}), command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
+      urlPatterns: [String.raw\`Live at (https://\\S+)\`], urlHint: "the fake dashboard",
+    };`,
+  );
+  return cwd;
+}
+
+afterEach(async () => {
+  for (const root of roots.splice(0)) {
+    const target = resolve(root);
+    if (
+      dirname(target) !== resolve(tmpdir()) ||
+      !basename(target).startsWith("discord0-deploy-")
+    )
+      throw new Error("Unexpected cleanup target");
+    await rm(target, { recursive: true, force: true });
+  }
+});
+
+test("builds the default export through the adapter without copying secrets", async () => {
+  const cwd = await project();
+  const adapter = {
+    module: join(cwd, "node_modules/@discord0/fake/index.js"),
+    target,
+  };
+  const built = await buildDeployment(adapter, "src/index.ts", cwd);
+  expect(built.directory).toBe(join(cwd, ".discord0", "fake"));
+  const code = await readFile(join(built.directory, "fn/handler.mjs"), "utf8");
+  expect(code).toContain("process.env.DEPLOY_TEST_SECRET");
+  expect(code).not.toContain("never-copy-this-secret");
+  expect(await readdir(built.directory)).not.toContain(".env");
+  expect(await Bun.file(join(built.directory, "config.json")).json()).toEqual({
+    name: "test-bot",
+  });
+  const module = await import(
+    pathToFileURL(join(built.directory, "fn/handler.mjs")).href
+  );
+  expect(module.marker).toBe(1);
+  const lifetimes: Promise<void>[] = [];
+  const response = await module.default.fetch(
+    new Request("https://bot.example/interactions", {
+      method: "POST",
+      body: "unchanged",
+    }),
+    { waitUntil: (p: Promise<void>) => lifetimes.push(p) },
+  );
+  expect(response.status).toBe(202);
+  expect(await response.text()).toBe("unchanged");
+  expect(lifetimes).toHaveLength(1);
+  // Rebuilds retain provider project links.
+  await writeFile(join(built.directory, "keep-link.json"), "{}");
+  await buildDeployment(adapter, "src/index.ts", cwd);
+  expect(await Bun.file(join(built.directory, "keep-link.json")).exists()).toBe(
+    true,
+  );
+});
+
+test("build failures keep the previous bundle and generated files stay contained", async () => {
+  const cwd = await project();
+  const adapter = await resolveAdapter("fake", cwd);
+  const built = await buildDeployment(adapter, "src/index.ts", cwd);
+  const previous = await readFile(
+    join(built.directory, "fn/handler.mjs"),
+    "utf8",
+  );
+  await writeFile(join(cwd, "src/index.ts"), "export default ;");
+  await expect(buildDeployment(adapter, "src/index.ts", cwd)).rejects.toThrow(
+    "Deployment build failed",
+  );
+  expect(await readFile(join(built.directory, "fn/handler.mjs"), "utf8")).toBe(
+    previous,
+  );
+  await expect(
+    buildDeployment(adapter, ".discord0/fake/fn/handler.mjs", cwd),
+  ).rejects.toThrow("outside .discord0");
+  await writeFile(join(cwd, "src/index.ts"), "export default { fetch() {} };");
+  await expect(
+    buildDeployment(
+      {
+        ...adapter,
+        target: { ...adapter.target, files: () => ({ "../escape": "" }) },
+      },
+      "src/index.ts",
+      cwd,
+    ),
+  ).rejects.toThrow("outside its directory");
+});
+
+test("resolves @discord0/<adapter> from the project and explains missing installs", async () => {
+  const cwd = await project();
+  const adapter = await resolveAdapter("fake", cwd);
+  expect(adapter.module).toEndWith(join("@discord0", "fake", "index.js"));
+  expect(adapter.target.name).toBe("fake");
+  await expect(resolveAdapter("cloudflare", cwd)).rejects.toThrow(
+    "bun add -d @discord0/cloudflare",
+  );
+});
+
+test("parses deploy arguments and forwards provider flags only after --", () => {
+  expect(
+    parseDeployArgs([
+      "vercel",
+      "custom.ts",
+      "--dry-run",
+      "--guild",
+      "100000000000000456",
+      "--",
+      "--prod",
+    ]),
+  ).toMatchObject({
+    adapter: "vercel",
+    entry: "custom.ts",
+    dryRun: true,
+    prod: false,
+    guild: "100000000000000456",
+    sync: true,
+    providerArgs: ["--prod"],
+  });
+  expect(parseDeployArgs(["netlify", "--prod", "--no-sync"])).toMatchObject({
+    entry: "src/index.ts",
+    prod: true,
+    sync: false,
+  });
+  for (const args of [
+    [],
+    ["Bad Name"],
+    ["vercel", "a", "b"],
+    ["netlify", "--unknown"],
+    ["netlify", "--guild", "123"],
+  ])
+    expect(() => parseDeployArgs(args)).toThrow();
+});
+
+test("the CLI dry run builds from the project without uploading", async () => {
+  const cwd = await project();
+  const result = Bun.spawnSync(
+    [process.execPath, cli, "deploy", "fake", "--prod", "--dry-run"],
+    {
+      cwd,
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(result.stdout.toString()).toContain("bun x fake-cli deploy --prod");
+  const missing = Bun.spawnSync([process.execPath, cli, "deploy", "nowhere"], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(missing.exitCode).toBe(1);
+  expect(missing.stderr.toString()).toContain("bun add -d @discord0/nowhere");
+});
+
+test("deploys, prints the endpoint or hint, then syncs commands", async () => {
+  const cwd = await project();
+  const calls: unknown[] = [];
+  const options = (output: string, exitCode = 0, synced = 0) => ({
+    cwd,
+    run: async (command: string[], directory: string) => {
+      calls.push({ command: command.slice(1), directory });
+      return { exitCode, output };
+    },
+    sync: async (entry: string, project: string, guild: string | undefined) => {
+      calls.push({ sync: [entry, project, guild] });
+      return synced;
+    },
+  });
+  const log = console.log;
+  const error = console.error;
+  const lines: string[] = [];
+  console.log = (...args) => lines.push(args.join(" "));
+  console.error = (...args) => lines.push(args.join(" "));
+  try {
+    expect(
+      await deploy(
+        ["fake", "--prod", "--", "--yes"],
+        options("Live at https://bot.example.com/x"),
+      ),
+    ).toBe(0);
+    expect(
+      await deploy(["fake", "--guild", "100000000000000456"], options("done")),
+    ).toBe(0);
+    expect(await deploy(["fake", "--no-sync"], options("done"))).toBe(0);
+    expect(
+      await deploy(["fake"], options("Live at https://a.example", 7)),
+    ).toBe(7);
+    expect(await deploy(["fake"], options("done", 0, 3))).toBe(3);
+    expect(await deploy(["fake", "--dry-run"], options("unused"))).toBe(0);
+  } finally {
+    console.log = log;
+    console.error = error;
+  }
+  const directory = join(cwd, ".discord0", "fake");
+  expect(calls).toEqual([
+    { command: ["x", "fake-cli", "deploy", "--prod", "--yes"], directory },
+    { sync: ["src/index.ts", cwd, undefined] },
+    { command: ["x", "fake-cli", "deploy"], directory },
+    { sync: ["src/index.ts", cwd, "100000000000000456"] },
+    { command: ["x", "fake-cli", "deploy"], directory },
+    { command: ["x", "fake-cli", "deploy"], directory },
+    { command: ["x", "fake-cli", "deploy"], directory },
+    { sync: ["src/index.ts", cwd, undefined] },
+  ]);
+  const text = lines.join("\n");
+  expect(text).toContain(
+    "Interactions endpoint: https://bot.example.com/interactions",
+  );
+  expect(text).toContain(deploymentHint(target));
+  expect(text).toContain("command sync failed");
+  expect(text).not.toContain("https://a.example/interactions");
+});
+
+test("endpoint detection accepts only credential-free HTTPS URLs", () => {
+  const patterns = { ...target, urlPatterns: [String.raw`URL: (\S+)`] };
+  expect(
+    deploymentEndpoint(patterns, "\x1b[32mURL: https://ok.example/\x1b[0m"),
+  ).toBe("https://ok.example/interactions");
+  for (const output of [
+    "URL: http://insecure.example",
+    "URL: https://user:pass@secret.example",
+    "URL: not-a-url",
+    "nothing here",
+  ])
+    expect(deploymentEndpoint(patterns, output)).toBeUndefined();
+});
+
+test("provider output is mirrored before exit and stdin remains inherited", async () => {
+  const cwd = await project();
+  const deployment = fileURLToPath(
+    new URL("../bin/deploy.ts", import.meta.url),
+  );
+  await writeFile(
+    join(cwd, "provider.ts"),
+    `
+    process.stdout.write("Choose project: ");
+    for await (const chunk of process.stdin) {
+      if (chunk.toString().trim() !== "test-project") process.exit(9);
+      process.stderr.write("Provider diagnostic\\n");
+      process.stdout.write("https://bot.vercel.app");
+      process.exit(0);
+    }
+    process.exit(8);
+  `,
+  );
+  await writeFile(
+    join(cwd, "verify.ts"),
+    `
+    import assert from "node:assert/strict";
+    import { runProvider } from ${JSON.stringify(deployment)};
+    const result = await runProvider([process.execPath, "provider.ts"], process.cwd());
+    assert.equal(result.exitCode, 0);
+    assert.ok(result.output.includes("https://bot.vercel.app"));
+    assert.ok(result.output.includes("Provider diagnostic"));
+  `,
+  );
+  const child = Bun.spawn([process.execPath, "--no-env-file", "verify.ts"], {
+    cwd,
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  try {
+    const reader = child.stdout.getReader();
+    const prompt = await reader.read();
+    expect(new TextDecoder().decode(prompt.value)).toBe("Choose project: ");
+    child.stdin.write("test-project\n");
+    child.stdin.end();
+    const rest = await new Response(
+      new ReadableStream({
+        async start(controller) {
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            controller.enqueue(value);
+          }
+          controller.close();
+        },
+      }),
+    ).text();
+    const stderr = await new Response(child.stderr).text();
+    expect(await child.exited, stderr).toBe(0);
+    expect(rest).toContain("https://bot.vercel.app");
+    expect(stderr).toContain("Provider diagnostic");
+  } finally {
+    child.kill();
+  }
+}, 10_000);
+
+test.skipIf(process.platform === "win32")(
+  "terminal capture preserves interactive prompts and restores terminal mode",
+  async () => {
+    const cwd = await project();
+    const deployment = fileURLToPath(
+      new URL("../bin/deploy.ts", import.meta.url),
+    );
+    await writeFile(
+      join(cwd, "provider.ts"),
+      `
+    import assert from "node:assert/strict";
+    assert.ok(process.stdin.isTTY && process.stdout.isTTY && process.stderr.isTTY);
+    process.stdout.write("Choose project: ");
+    for await (const chunk of process.stdin) {
+      if (chunk.toString().trim() !== "test-project") process.exit(9);
+      process.stdout.write("Production: https://bot.vercel.app\\n");
+      process.exit(0);
+    }
+  `,
+    );
+    await writeFile(
+      join(cwd, "verify.ts"),
+      `
+    import assert from "node:assert/strict";
+    import { runProvider } from ${JSON.stringify(deployment)};
+    const wasRaw = process.stdin.isRaw;
+    const result = await runProvider([process.execPath, "provider.ts"], process.cwd());
+    assert.equal(result.exitCode, 0);
+    assert.ok(result.output.includes("https://bot.vercel.app"));
+    assert.equal(process.stdin.isRaw, wasRaw);
+    console.log("Terminal restored");
+  `,
+    );
+    let output = "";
+    let answered = false;
+    await using terminal = new Bun.Terminal({
+      data(term, chunk) {
+        output += new TextDecoder().decode(chunk);
+        if (!answered && output.includes("Choose project: ")) {
+          answered = true;
+          term.write("test-project\n");
+        }
+      },
+    });
+    const child = Bun.spawn([process.execPath, "--no-env-file", "verify.ts"], {
+      cwd,
+      terminal,
+    });
+    try {
+      const code = await child.exited;
+      expect(code, output).toBe(0);
+      expect(output).toContain("Terminal restored");
+      expect(output).toContain("Production: https://bot.vercel.app");
+    } finally {
+      child.kill();
+    }
+  },
+  10_000,
+);

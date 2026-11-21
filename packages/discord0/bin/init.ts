@@ -1,0 +1,109 @@
+import {
+  cp,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  writeFile,
+} from "node:fs/promises";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const adapters = ["cloudflare", "vercel", "netlify"] as const;
+export type Adapter = (typeof adapters)[number];
+
+const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
+const templateDirectory = join(packageDirectory, "template");
+
+function inside(parent: string, child: string) {
+  const path = relative(parent, child);
+  return (
+    !path ||
+    (!isAbsolute(path) && path !== ".." && !path.startsWith(`..${sep}`))
+  );
+}
+
+/** A version range when published, or `file:` paths into this checkout. */
+async function dependencies(destination: string, adapter: Adapter) {
+  const framework = JSON.parse(
+    await readFile(join(packageDirectory, "package.json"), "utf8"),
+  );
+  const local = (directory: string) =>
+    `file:${relative(destination, directory).split(sep).join("/") || "."}`;
+  // Adapters are versioned with the framework.
+  return framework.private || !framework.version
+    ? {
+        discord0: local(packageDirectory),
+        adapter: local(join(packageDirectory, "..", adapter)),
+      }
+    : { discord0: `^${framework.version}`, adapter: `^${framework.version}` };
+}
+
+/** Copy the starter into a new or empty directory without installing anything. */
+export async function init(directory: string, adapter: Adapter = "cloudflare") {
+  if (!adapters.includes(adapter))
+    throw new Error(
+      `Unknown adapter: ${adapter}. Choose ${adapters.join(", ")}.`,
+    );
+  const destination = resolve(directory);
+  if (inside(templateDirectory, destination))
+    throw new Error("Choose a directory outside the template.");
+
+  let exists = false;
+  try {
+    const target = await lstat(destination);
+    exists = true;
+    if (!target.isDirectory() || target.isSymbolicLink())
+      throw new Error(`Target is not a regular directory: ${destination}`);
+    if ((await readdir(destination)).length)
+      throw new Error(`Directory is not empty: ${destination}`);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
+      throw error;
+  }
+
+  const entries = await readdir(templateDirectory);
+  const manifest = JSON.parse(
+    await readFile(join(templateDirectory, "package.json"), "utf8"),
+  );
+  manifest.name =
+    basename(destination)
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 214) || "discord0-app";
+  if (manifest.name === "discord0") manifest.name = "discord0-app";
+  manifest.scripts.deploy = `discord0 deploy ${adapter}`;
+  const versions = await dependencies(destination, adapter);
+  manifest.dependencies.discord0 = versions.discord0;
+  manifest.devDependencies[`@discord0/${adapter}`] = versions.adapter;
+
+  if (!exists) {
+    await mkdir(dirname(destination), { recursive: true });
+    await mkdir(destination);
+  }
+  // Exclusive creation also protects against files appearing after the check.
+  await writeFile(
+    join(destination, "package.json"),
+    `${JSON.stringify(manifest, null, 2)}\n`,
+    { flag: "wx" },
+  );
+  for (const entry of entries) {
+    if (entry === "package.json") continue;
+    const name = entry === "_gitignore" ? ".gitignore" : entry;
+    await cp(join(templateDirectory, entry), join(destination, name), {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+    });
+  }
+  return destination;
+}

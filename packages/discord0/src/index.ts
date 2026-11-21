@@ -1,0 +1,55 @@
+import { Discord } from "./discord";
+
+export default Discord;
+export {
+  Discord,
+  type AutocompleteHandler,
+  type DiscordOptions,
+  type ErrorHandler,
+  type Handler,
+} from "./discord";
+export type { AppExecutionContext, FetchApplication } from "./http/types";
+export type { InferOptions } from "./commands/infer-options";
+export type {
+  CommandConfig,
+  CommandData,
+  CommandOption,
+  ContextMenuConfig,
+} from "./commands/types";
+export { ValidationError } from "./commands/validation-error";
+export { createModal, type ModalData } from "./components/create-modal";
+export {
+  createCustomId,
+  CustomId,
+  type CustomIdParams,
+  type InferCustomIdParams,
+} from "./components/custom-id";
+export * from "./components/message-components";
+export { AutocompleteContext } from "./interactions/contexts/autocomplete";
+export { CommandContext } from "./interactions/contexts/command";
+export { ComponentContext } from "./interactions/contexts/component";
+export { InteractionContext } from "./interactions/contexts/interaction";
+export { ModalContext } from "./interactions/contexts/modal";
+export { InteractionAlreadyRepliedError } from "./interactions/interaction-already-replied-error";
+export type { InteractionDispatch } from "./interactions/router-types";
+export type {
+  AutocompleteChoices,
+  EditMessageData,
+  InteractionResponse,
+  MessageData,
+} from "./interactions/types";
+export { createREST } from "./rest/create-rest";
+export { DiscordAPIError } from "./rest/discord-api-error";
+export type { RateLimitOptions } from "./rest/rate-limits/types";
+export type { DiscordREST, RESTOptions } from "./rest/types";
+export {
+  ApplicationCommandOptionType,
+  ApplicationCommandType,
+  ButtonStyle,
+  ComponentType,
+  InteractionResponseType,
+  InteractionType,
+  MessageFlags,
+  SeparatorSpacingSize,
+} from "discord-api-types/v10";
+export type { APIInteraction } from "discord-api-types/v10";

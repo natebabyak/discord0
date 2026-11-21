@@ -1,0 +1,20 @@
+{
+  "name": "discord0-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "discord0 deploy cloudflare",
+    "dev": "discord0 dev",
+    "lint": "bun check"
+  },
+  "dependencies": {
+    "discord0": "*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
+  }
+}

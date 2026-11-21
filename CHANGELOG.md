@@ -7,24 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.1.0] - Unreleased
 
-### Added
+### Changed
 
-- Externally invoked tasks are a supported feature. Define a task with
-  `createTask({ expression, timezone })`, optionally validate its input with
-  `.validator(schema)` (Standard Schema v1), and select it with
-  `tasksFeature({ tasks })`. The client gains `runTask`, `registerTask`, and a
-  `tasks` registry snapshot. `createTask` and `Task` are also exported from
-  `discord0/tasks`.
-  - The five-field cron expression and timezone (default `UTC`) are metadata
-    for your host's scheduler. Discord0 starts no timers.
-  - Without a validator, only undefined input is accepted. Validation and
-    handler errors propagate to the caller of `runTask`.
-  - Use durable storage for deduplication when your host can retry invocations.
-- A runnable [Tasks example](examples/tasks/README.md).
-- Custom ID templates route a family of component or modal IDs with one
-  registration. `createCustomId("approve:{itemId}")` builds IDs with
-  `.id({ itemId })` and is passed to `app.component` or `app.modal`, whose
-  handlers read typed values from `ctx.params`.
-  - Exact IDs take precedence. Duplicate or overlapping templates are rejected
-    when registered.
-  - Built IDs are checked against the 100-character custom ID limit.
+- The API is a minimal, Hono-style router: `import Discord from "discord0"`,
+  `const app = new Discord()`, then `app.command`, `app.user`, `app.message`,
+  `app.autocomplete`, `app.component`, `app.modal`, `app.route`, and
+  `app.onError`. Entry points `export default app`.
+  - Handlers receive a context `c` and may return a string or message to reply.
+  - Slash command options are typed from their definitions on `c.options`.
+  - Component and modal custom IDs accept templates directly, such as
+    `"approve:{itemId}"`, with typed `c.params`. Exact IDs take precedence;
+    duplicate or overlapping templates are rejected when registered.
+- The repository is a Turborepo monorepo. `discord0` is one package, and each
+  deployment adapter is its own: `@discord0/cloudflare`, `@discord0/vercel`, and
+  `@discord0/netlify`. Adapters default-export `(app) => handler` and a
+  `DeployTarget` from `/deploy`.
+- The CLI has three commands: `init`, `dev`, and `deploy`. `init` replaces
+  `create` and takes `--adapter`. Command sync moved into `dev --guild <id>`
+  (resyncs when definitions change) and `deploy` (global by default, `--guild`
+  or `--no-sync`).
+- Formatting uses `bun fmt`, linting uses `bun check`, and tests use `bun test`,
+  replacing Oxfmt and Oxlint.
+
+### Removed
+
+- The feature composition API (`createClient`, `*Feature`, `clientFeatures`),
+  `createApp`, the `createCommand` builder, Standard Schema validators, and
+  externally invoked tasks.
+- The examples, and the `core`, `commands`, `components`, `features/*`,
+  `adapters/*`, and `tasks` subpaths.

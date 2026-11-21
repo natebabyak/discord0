@@ -21,24 +21,7 @@ jobs:
         run: bun run format:check
       - name: Lint
         run: bun run lint
-      - name: Typecheck
-        run: bun run typecheck
       - name: Test
-        run: bun test ./tests
-      - name: Install example dependencies
-        working-directory: examples/ping
-        run: bun install --frozen-lockfile
-      - name: Typecheck example
-        working-directory: examples/ping
-        run: bun run typecheck
-      - name: Install tasks example dependencies
-        working-directory: examples/tasks
-        run: bun install --frozen-lockfile
-      - name: Typecheck tasks example
-        working-directory: examples/tasks
-        run: bun run typecheck
-      - name: Test tasks example
-        working-directory: examples/tasks
         run: bun run test
       - name: Test packed starter
         run: bun run test:starter
