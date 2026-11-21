@@ -1,0 +1,46 @@
+{
+  "name": "discord0",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A minimal Discord interactions router for serverless hosts.",
+  "license": "MIT",
+  "bin": {
+    "discord0": "./bin/discord0.ts"
+  },
+  "files": [
+    "src",
+    "bin",
+    "template",
+    "README.md",
+    "LICENSE"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "module": "src/index.ts",
+  "types": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./deploy": "./src/deploy.ts",
+    "./schema": "./src/generated/discord-api.d.ts"
+  },
+  "scripts": {
+    "lint": "bun check",
+    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
+    "test": "bun test ./tests",
+    "test:starter": "bun test ./integration-tests"
+  },
+  "dependencies": {
+    "discord-api-types": "^0.38.57",
+    "openapi-fetch": "^0.17.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "engines": {
+    "bun": ">=1.4.4"
+  }
+}
