@@ -2,6 +2,7 @@ import {
   type APIApplicationCommandAutocompleteInteraction,
   type APIApplicationCommandInteractionDataOption,
   type APIChatInputApplicationCommandInteraction,
+  type APIEntitlement,
   type APIGuildMember,
   type APIMessage,
   type APIMessageComponentInteraction,
@@ -37,6 +38,10 @@ export interface InteractionInit {
   channelId?: string;
   applicationId?: string;
   locale?: `${Locale}`;
+  /** The guild's preferred locale (default: English US when `guildId` is set). */
+  guildLocale?: `${Locale}`;
+  /** Entitlements for the invoking user (default: none). */
+  entitlements?: APIEntitlement[];
   /** The app's permissions in the channel (default: `"0"`). */
   appPermissions?: string;
 }
@@ -75,7 +80,7 @@ function envelope(init: InteractionInit) {
     version: 1 as const,
     app_permissions: init.appPermissions ?? "0",
     locale: (init.locale ?? Locale.EnglishUS) as Locale,
-    entitlements: [],
+    entitlements: init.entitlements ?? [],
     authorizing_integration_owners: {},
     attachment_size_limit: 10_485_760,
     channel_id: channelId,
@@ -99,7 +104,7 @@ function envelope(init: InteractionInit) {
   return {
     ...common,
     guild_id: init.guildId,
-    guild_locale: Locale.EnglishUS,
+    guild_locale: (init.guildLocale ?? Locale.EnglishUS) as Locale,
     member,
     channel: { id: channelId, type: ChannelType.GuildText as const },
   };

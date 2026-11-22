@@ -1,5 +1,13 @@
-import { InteractionResponseType, MessageFlags } from "discord-api-types/v10";
+import {
+  ButtonStyle,
+  InteractionResponseType,
+  MessageFlags,
+} from "discord-api-types/v10";
 
+import {
+  createActionRow,
+  createButton,
+} from "../../components/message-components";
 import type { DiscordREST } from "../../rest/types";
 import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
 import type {
@@ -42,6 +50,47 @@ export class InteractionContext<
   }
   get applicationId(): string {
     return this.interaction.application_id;
+  }
+  /** The user's Discord client locale for this interaction. */
+  get locale() {
+    return this.interaction.locale;
+  }
+  /** The guild's preferred locale, when the interaction is in a guild. */
+  get guildLocale() {
+    return this.interaction.guild_locale;
+  }
+  /** Entitlements for the invoking user on monetized apps. */
+  get entitlements() {
+    return this.interaction.entitlements;
+  }
+
+  /** Whether the invoking user has an active entitlement for `skuId`. */
+  hasEntitlement(skuId: string): boolean {
+    return this.entitlements.some(
+      (entitlement) => entitlement.sku_id === skuId && !entitlement.deleted,
+    );
+  }
+
+  /**
+   * Returns `true` when the user has `skuId`. Otherwise replies with a
+   * premium button (ephemeral by default) and returns `false`.
+   */
+  async requireEntitlement(
+    skuId: string,
+    options: { content?: string; ephemeral?: boolean } = {},
+  ): Promise<boolean> {
+    if (this.hasEntitlement(skuId)) return true;
+    const body = {
+      content: options.content ?? "Premium required.",
+      components: [
+        createActionRow([
+          createButton({ style: ButtonStyle.Premium, sku_id: skuId }),
+        ]),
+      ],
+    };
+    if (options.ephemeral === false) await this.reply(body);
+    else await this.replyEphemeral(body);
+    return false;
   }
 
   protected async acknowledge(

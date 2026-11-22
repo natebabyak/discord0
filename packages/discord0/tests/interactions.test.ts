@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  type APIEntitlement,
   ApplicationCommandOptionType,
   ApplicationCommandType,
   ComponentType,
+  EntitlementType,
   InteractionType,
+  Locale,
 } from "discord-api-types/v10";
 
 import {
@@ -19,6 +22,20 @@ import { syncCommands } from "../src/commands/sync-commands";
 import { createREST } from "../src/rest/create-rest";
 import { restKey } from "../src/rest/internal";
 import { base, channel, deferred, originalMessage, slash } from "./fixtures";
+
+const entitlement = (
+  skuId: string,
+  fields: Partial<APIEntitlement> = {},
+): APIEntitlement => ({
+  id: "200000000000000001",
+  sku_id: skuId,
+  application_id: base.application_id,
+  type: EntitlementType.Purchase,
+  deleted: false,
+  starts_at: null,
+  ends_at: null,
+  ...fields,
+});
 
 const noNetwork = () =>
   createREST({
@@ -618,6 +635,54 @@ describe("contexts", () => {
     const ctx = new CommandContext(slash(), rest, async () => {});
     await ctx.defer(true);
     await ctx.reply({ content: "done", flags: 4 });
+  });
+
+  test("exposes locale, guild locale, and entitlement helpers", async () => {
+    const skuPro = "300000000000000001";
+    const skuOld = "300000000000000002";
+    const interaction = {
+      ...slash(),
+      locale: Locale.French,
+      guild_locale: Locale.German,
+      entitlements: [
+        entitlement(skuPro),
+        entitlement(skuOld, { deleted: true }),
+      ],
+    };
+    const responses: unknown[] = [];
+    const ctx = new CommandContext(interaction, noNetwork(), async (body) => {
+      responses.push(body);
+    });
+    expect(ctx.locale).toBe(Locale.French);
+    expect(ctx.guildLocale).toBe(Locale.German);
+    expect(ctx.entitlements).toHaveLength(2);
+    expect(ctx.hasEntitlement(skuPro)).toBe(true);
+    expect(ctx.hasEntitlement(skuOld)).toBe(false);
+    expect(ctx.hasEntitlement("300000000000000099")).toBe(false);
+    expect(await ctx.requireEntitlement(skuPro)).toBe(true);
+    expect(responses).toEqual([]);
+
+    const locked = new CommandContext(slash(), noNetwork(), async (body) => {
+      responses.push(body);
+    });
+    expect(
+      await locked.requireEntitlement(skuPro, { content: "Buy pro" }),
+    ).toBe(false);
+    expect(responses).toEqual([
+      {
+        type: 4,
+        data: {
+          content: "Buy pro",
+          flags: 64,
+          components: [
+            {
+              type: 1,
+              components: [{ type: 2, style: 6, sku_id: skuPro }],
+            },
+          ],
+        },
+      },
+    ]);
   });
 });
 
