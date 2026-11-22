@@ -23,6 +23,7 @@ Commands:
   sync [entrypoint] [--scope <scope>]   Register commands globally or with one server
   deploy [adapter] [entrypoint] [...]   Bundle, upload, schedule tasks, and sync commands
   task <name> [entrypoint]              Run a scheduled task once, now, with local .env
+  test [bun test options]               Run tests with Bun's test runner
 
 Adapters: ${adapters.join(", ")} (default for init: cloudflare)
 
@@ -196,6 +197,16 @@ if (command === "task") {
       ],
       { stdio: "inherit" },
     ),
+  );
+}
+
+if (command === "test") {
+  // Bun's test runner on the Bun the CLI runs on, so npm, pnpm, and Yarn
+  // projects need no Bun of their own. Arguments pass through to `bun test`.
+  exit(
+    spawnSync(process.execPath, ["test", ...args], {
+      stdio: "inherit",
+    }),
   );
 }
 

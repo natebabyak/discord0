@@ -67,7 +67,13 @@ import type {
   Respond,
 } from "./interactions/types";
 import { createREST } from "./rest/create-rest";
-import { type InternalDiscordOptions, restKey } from "./rest/internal";
+import {
+  type InternalDiscordOptions,
+  restKey,
+  type TestingInfo,
+  testingKey,
+  type TestingOverrides,
+} from "./rest/internal";
 import type { DiscordREST } from "./rest/types";
 import { TaskContext } from "./tasks/context";
 import { checkTimezone, parseCron } from "./tasks/cron";
@@ -211,6 +217,7 @@ export class Discord {
   #rest: DiscordREST | undefined;
   #endpoint: ReturnType<typeof createInteractionHandler> | undefined;
   #eventVerifier: ReturnType<typeof createSignatureVerifier> | undefined;
+  #testing: TestingOverrides | undefined;
   #onError: ErrorHandler = (error) => {
     console.error("Discord interaction failed:", error);
   };
@@ -246,6 +253,20 @@ export class Discord {
         token: this.#options.token ?? env("DISCORD_BOT_TOKEN", "BOT_TOKEN"),
       });
     return this.#rest;
+  }
+
+  /**
+   * Internal: `discord0/testing` swaps in a fake REST client and a test key.
+   * The package doesn't export the symbol, so apps never call this.
+   */
+  [testingKey](overrides: TestingOverrides): TestingInfo {
+    if (this.#testing?.publicKey !== overrides.publicKey) {
+      this.#endpoint = undefined;
+      this.#eventVerifier = undefined;
+    }
+    this.#testing = overrides;
+    this.#rest = overrides.rest;
+    return { path: this.#options.path ?? "/interactions" };
   }
 
   /**
@@ -658,7 +679,9 @@ export class Discord {
 
   #publicKey(): string {
     const publicKey =
-      this.#options.publicKey ?? env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
+      this.#testing?.publicKey ??
+      this.#options.publicKey ??
+      env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
     if (!publicKey)
       throw new Error(
         "Set DISCORD_PUBLIC_KEY or pass publicKey to new Discord() before serving interactions",
@@ -925,6 +948,7 @@ export class Discord {
   }
 
   #report(error: unknown, interaction: APIInteraction): void {
+    this.#testing?.report(error, interaction);
     try {
       this.#onError(error, interaction);
     } catch {

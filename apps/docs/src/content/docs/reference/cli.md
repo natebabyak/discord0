@@ -93,6 +93,16 @@ discord0 task <name> [entrypoint]
 Runs one [scheduled task](/guides/scheduled-tasks/) once, now, loading `.env`
 and `.env.local`. It exits with an error if the task throws.
 
+## `test`
+
+```sh
+discord0 test [bun test options]
+```
+
+Runs `bun test` in the project on the Bun the CLI uses, so npm, pnpm, and Yarn
+projects need no Bun of their own. Options pass through to `bun test`. See
+[Testing](/guides/testing/).
+
 ## Environment variables
 
 | Variable             | Used by                             | Description                                        |
