@@ -55,3 +55,9 @@ Netlify's background functions run for up to 15 minutes, but they answer with
 an immediate `202` and no body, which Discord doesn't accept as an interaction
 response. For longer jobs, trigger a background function from your handler
 and edit the reply from there.
+
+## Scheduled tasks
+
+Each [scheduled task](/guides/scheduled-tasks/) becomes a scheduled function,
+`functions/task-<name>.mjs`. Scheduled functions run in UTC, on published
+deploys only, and stop after 30 seconds.

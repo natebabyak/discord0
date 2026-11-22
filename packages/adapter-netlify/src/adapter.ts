@@ -16,8 +16,12 @@ export default function adapter(): HostedAdapter {
     },
     platform: "node",
     output: "functions/interactions.mjs",
-    entry: 'export const config = { path: "/interactions" };',
-    files: ({ name }) => ({
+    entry: [
+      'export const config = { path: "/interactions" };',
+      // Each generated scheduled function imports this to run its task.
+      "export const task = (name) => runtime.netlifyTask(app, name);",
+    ].join("\n"),
+    files: ({ name, tasks }) => ({
       "package.json": json({
         name,
         private: true,
@@ -27,7 +31,26 @@ export default function adapter(): HostedAdapter {
       "public/index.html": "Discord0 interactions endpoint: /interactions\n",
       "netlify.toml":
         '[build]\n  publish = "public"\n[functions]\n  directory = "functions"\n  node_bundler = "esbuild"\n',
+      // One scheduled function per task; Netlify reads config.schedule from each file.
+      ...Object.fromEntries(
+        tasks.map((task) => [
+          `functions/task-${task.name}.mjs`,
+          [
+            'import { task } from "./interactions.mjs";',
+            `export default task(${JSON.stringify(task.name)});`,
+            `export const config = { schedule: ${JSON.stringify(task.expression)} };`,
+            "",
+          ].join("\n"),
+        ]),
+      ),
     }),
+    // Scheduled functions run in UTC, on published deploys only.
+    tasks: {
+      timezones: false,
+      notes: () => [
+        "Netlify scheduled functions run on published deploys only (--prod) and stop after 30 seconds.",
+      ],
+    },
     command: ({ prod }) => [
       "netlify-cli",
       "deploy",

@@ -32,6 +32,18 @@ Mounting seals the sub-app, so register everything on it first.
 [Features in their own files](apps/docs/src/content/docs/guides/features.md)
 covers nested groups, `route(subApp)` without a name, and the limits it checks.
 
+Scheduled tasks run on a cron schedule. `discord0 deploy` writes each one into
+the host's scheduler (Cloudflare Cron Triggers, Vercel Cron Jobs, Netlify
+scheduled functions, or EventBridge Scheduler on AWS), and the Node.js and Bun
+servers run them in process:
+
+```ts
+app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
+```
+
+[Scheduled tasks](apps/docs/src/content/docs/guides/scheduled-tasks.md) covers
+time zones and each host's limits.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))

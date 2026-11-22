@@ -2,8 +2,10 @@ import { pathToFileURL } from "node:url";
 
 import { syncCommands } from "../src/commands/sync-commands";
 import type { CommandData } from "../src/commands/types";
+import { tasksMarker } from "../src/deploy";
 import { restKey } from "../src/rest/internal";
 import type { DiscordREST } from "../src/rest/types";
+import type { TaskData } from "../src/tasks/types";
 
 interface App {
   fetch(
@@ -11,6 +13,8 @@ interface App {
     execution: { waitUntil(promise: Promise<void>): void },
   ): Response | Promise<Response>;
   commands?: CommandData[];
+  tasks?: TaskData[];
+  runTask?(name: string): Promise<void>;
   [restKey]?: DiscordREST;
 }
 
@@ -77,7 +81,20 @@ if (import.meta.main) {
     }
   } else if (command === "sync") {
     await sync(app, guildId || undefined);
+  } else if (command === "tasks") {
+    console.log(tasksMarker + JSON.stringify(app.tasks ?? []));
+  } else if (command === "task") {
+    // The fourth argument is the task name here.
+    const name = guildId;
+    if (!app.runTask || !app.tasks?.some((task) => task.name === name)) {
+      console.error(
+        `The exported app has no task named ${name}. Tasks: ${app.tasks?.map((task) => task.name).join(", ") || "none"}`,
+      );
+      process.exit(1);
+    }
+    await app.runTask(name!);
+    console.log(`Ran task ${name}.`);
   } else {
-    throw new Error("Expected dev or sync");
+    throw new Error("Expected dev, sync, tasks, or task");
   }
 }

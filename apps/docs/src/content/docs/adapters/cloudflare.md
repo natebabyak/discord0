@@ -80,3 +80,12 @@ For work that takes longer than 30 seconds, send it to
 [Cloudflare Queues](https://developers.cloudflare.com/queues/) or
 [Workflows](https://developers.cloudflare.com/workflows/) and edit the reply
 from there within Discord's 15-minute window.
+
+## Scheduled tasks
+
+Each [scheduled task](/guides/scheduled-tasks/)'s expression becomes a Cron
+Trigger in `wrangler.json`, and the Worker's `scheduled()` handler runs every
+task on the trigger that fired. Cron Triggers run in UTC, so tasks must use
+UTC. Workers Free allows 5 Cron Triggers per account and 10 ms of CPU per run,
+which a task that does much work may exceed; Workers Paid allows 1,000. Trigger
+changes can take up to 15 minutes to apply.

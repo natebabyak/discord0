@@ -2,7 +2,7 @@ import { Readable, type Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
-import type { FetchApplication } from "discord0";
+import type { FetchApplication, TaskApplication } from "discord0";
 
 /** The Lambda Function URL event (payload format 2.0) fields the adapter reads. */
 export interface FunctionUrlEvent {
@@ -112,4 +112,30 @@ export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
   });
 }
 
+/** The input EventBridge Scheduler sends the generated `tasks` function. */
+export interface TaskEvent {
+  task: string;
+  /** Scheduler's `<aws.scheduler.scheduled-time>`, an ISO 8601 time. */
+  scheduledTime?: string;
+}
+
+/**
+ * A Lambda handler that runs the task an EventBridge Scheduler event names.
+ * A failed task rejects, so Scheduler's retry policy applies.
+ */
+export function awsTask(app: FetchApplication) {
+  return async (event: TaskEvent) => {
+    const tasks = app as FetchApplication & Partial<TaskApplication>;
+    if (typeof tasks.runTask !== "function")
+      throw new Error("The app has no scheduled tasks to run");
+    const time = event.scheduledTime
+      ? new Date(event.scheduledTime)
+      : undefined;
+    await tasks.runTask(event.task, {
+      scheduledTime: time && !Number.isNaN(time.getTime()) ? time : undefined,
+    });
+  };
+}
+
+export { toAwsCron } from "./cron";
 export { default } from "./adapter";

@@ -1,5 +1,7 @@
 import type { HostedAdapter } from "discord0";
 
+import { toAwsCron } from "./cron";
+
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
@@ -15,9 +17,9 @@ export default function adapter(): HostedAdapter {
     },
     platform: "node",
     output: "index.mjs",
-    // Lambda calls a named export: `index.handler`.
-    entry: "export { handler };",
-    files: ({ name }) => ({
+    // Lambda calls named exports: `index.handler`, and `index.task` for schedules.
+    entry: "export { handler };\nexport const task = runtime.awsTask(app);",
+    files: ({ name, tasks }) => ({
       "package.json": json({ name, private: true, type: "module" }),
       "serverless.json": json({
         service: name,
@@ -41,9 +43,36 @@ export default function adapter(): HostedAdapter {
             // Streaming sends the response before waitUntil work finishes.
             url: { invokeMode: "RESPONSE_STREAM" },
           },
+          ...(tasks.length
+            ? {
+                tasks: {
+                  handler: "index.task",
+                  // Scheduled work may outlast the interactions timeout.
+                  timeout: 300,
+                  // EventBridge Scheduler honors IANA time zones and daylight saving time.
+                  events: tasks.map((task) => ({
+                    schedule: {
+                      method: "scheduler",
+                      rate: [`cron(${toAwsCron(task.expression)})`],
+                      timezone: task.timezone,
+                      input: {
+                        task: task.name,
+                        scheduledTime: "<aws.scheduler.scheduled-time>",
+                      },
+                    },
+                  })),
+                },
+              }
+            : {}),
         },
       }),
     }),
+    tasks: {
+      timezones: true,
+      notes: () => [
+        "EventBridge Scheduler invokes the tasks function, which stops after 300 seconds; Scheduler is billed per invocation.",
+      ],
+    },
     // Serverless Framework v3 deploys without a vendor account; v4 requires one.
     command: ({ prod }) => [
       "serverless@3",

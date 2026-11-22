@@ -57,3 +57,12 @@ The adapter passes deferred work to
 - `deploy` rewrites `vercel.json` each time, so set a longer duration as the
   project default in **Project Settings → Functions** rather than in the
   generated file.
+
+## Scheduled tasks
+
+Each [scheduled task](/guides/scheduled-tasks/) becomes a Cron Job in
+`vercel.json` that calls `api/tasks.mjs`. Set `CRON_SECRET` in the project:
+Vercel sends it with each cron request, and the route refuses requests without
+it. Cron Jobs run in UTC, on production deployments only. Hobby allows only
+schedules that run at most once a day, and runs them anywhere within the
+scheduled hour.

@@ -104,3 +104,88 @@ test("finds the workers.dev URL in captured Wrangler output", async () => {
     undefined,
   );
 });
+
+/** A project whose app records each task run in globalThis.ran. */
+async function taskProject(tasks: string) {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-cloudflare-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    `import { Discord } from ${JSON.stringify(discord0)};
+    const app = new Discord();
+    const record = (c) => { (globalThis.ran ??= []).push([c.task.name, c.scheduledTime.toISOString()]); };
+    ${tasks}
+    export default app;`,
+  );
+  return cwd;
+}
+
+test("writes Cron Triggers and runs every task on the trigger that fired", async () => {
+  const cwd = await taskProject(`
+    app.task("standup", "0 13 * * 1-5", record);
+    app.task("digest", "0 13 * * 1-5", record);
+    app.task("cleanup", "*/30 * * * *", record);
+  `);
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  const config = await Bun.file(join(built.directory, "wrangler.json")).json();
+  expect(config.triggers).toEqual({ crons: ["0 13 * * 1-5", "*/30 * * * *"] });
+  expect(built.notes[0]).toStartWith("2 Cron Triggers.");
+  const worker = await import(
+    pathToFileURL(join(built.directory, "worker.mjs")).href
+  );
+  const ran: unknown[] = [];
+  (globalThis as { ran?: unknown[] }).ran = ran;
+  const scheduledTime = Date.UTC(2026, 10, 23, 13);
+  await worker.default.scheduled({ cron: "0 13 * * 1-5", scheduledTime }, {});
+  expect(ran).toEqual([
+    ["standup", "2026-11-23T13:00:00.000Z"],
+    ["digest", "2026-11-23T13:00:00.000Z"],
+  ]);
+  await expect(
+    worker.default.scheduled({ cron: "0 0 * * *", scheduledTime }, {}),
+  ).rejects.toThrow('No scheduled task matches the Cron Trigger "0 0 * * *"');
+
+  // With no tasks, the triggers are cleared on the next deploy.
+  const empty = await taskProject("");
+  const cleared = await buildDeployment(target, "src/index.ts", empty);
+  expect(
+    (await Bun.file(join(cleared.directory, "wrangler.json")).json()).triggers,
+  ).toEqual({ crons: [] });
+});
+
+test("scheduled() runs every matching task even when one fails", async () => {
+  const ran: string[] = [];
+  const app = {
+    fetch: () => new Response(),
+    tasks: ["a", "b", "c"].map((name) => ({
+      name,
+      expression: "0 * * * *",
+      timezone: "UTC",
+    })),
+    async runTask(name: string) {
+      ran.push(name);
+      if (name !== "b") throw new Error(`${name} failed`);
+    },
+  };
+  const error = await cloudflare(app)
+    .scheduled({ cron: "0  *  * * *", scheduledTime: 0 }, {})
+    .catch((error: unknown) => error);
+  expect(ran).toEqual(["a", "b", "c"]);
+  expect(error).toBeInstanceOf(AggregateError);
+  expect((error as AggregateError).errors.map(String)).toEqual([
+    "Error: a failed",
+    "Error: c failed",
+  ]);
+});
+
+test("rejects tasks outside UTC, since Cron Triggers run in UTC", async () => {
+  const cwd = await taskProject(
+    `app.task({ name: "standup", expression: "0 9 * * *", timezone: "America/Toronto" }, record);`,
+  );
+  await expect(buildDeployment(target, "src/index.ts", cwd)).rejects.toThrow(
+    "cloudflare schedules in UTC only",
+  );
+});

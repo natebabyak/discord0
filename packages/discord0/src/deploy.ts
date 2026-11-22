@@ -1,4 +1,5 @@
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import {
   basename,
   dirname,
@@ -12,6 +13,23 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
 import { addDevCommand } from "./package-manager";
+import type { TaskData } from "./tasks/types";
+
+/** What `files()` receives about the project being deployed. */
+export interface DeploymentProject {
+  /** The package name, made safe for host project names. */
+  name: string;
+  /** The app's scheduled tasks, already checked against the adapter's `tasks`. */
+  tasks: readonly TaskData[];
+}
+
+/** How a host runs an app's scheduled tasks. */
+export interface AdapterTasks {
+  /** Whether the host honors each task's IANA time zone; otherwise it runs schedules in UTC. */
+  timezones: boolean;
+  /** Caveats printed after a build with tasks, such as plan limits. */
+  notes?(tasks: readonly TaskData[]): string[];
+}
 
 interface AdapterBase {
   /** Name shown in CLI output, and the build directory `.discord0/<name>`. */
@@ -28,10 +46,15 @@ interface AdapterBase {
   output: string;
   /** Modules the host installs instead of bundling. */
   external?: string[];
-  /** Extra source appended to the generated entry module; `handler` is the adapted app. */
+  /**
+   * Extra source appended to the generated entry module. In scope: `app`,
+   * `handler` (the adapted app), and `runtime` (the runtime module's exports).
+   */
   entry?: string;
   /** Host config files, keyed by path inside the build directory. */
-  files?(project: { name: string }): Record<string, string>;
+  files?(project: DeploymentProject): Record<string, string>;
+  /** Set when the adapter schedules `app.task()` handlers; deploy rejects tasks otherwise. */
+  tasks?: AdapterTasks;
 }
 
 /** An adapter whose build `discord0 deploy` uploads with the provider's CLI. */
@@ -75,6 +98,9 @@ export function assertAdapter(
     identifier.test(adapter.runtime.export) &&
     typeof adapter.output === "string" &&
     (adapter.files === undefined || typeof adapter.files === "function") &&
+    (adapter.tasks === undefined ||
+      (typeof adapter.tasks === "object" &&
+        typeof adapter.tasks?.timezones === "boolean")) &&
     (Array.isArray(adapter.start) || typeof adapter.command === "function");
   if (!valid)
     throw new Error(
@@ -115,6 +141,79 @@ function projectName(manifest: { name?: unknown }, cwd: string) {
   );
 }
 
+const utc = new Set(["UTC", "Etc/UTC"]);
+
+/** Lists, inside the build directory, the files the last build generated. */
+const generatedFilesRecord = ".discord0-files.json";
+
+/**
+ * Reads `app.tasks` from the entry point's default export in a child process,
+ * with the project's env files, as `discord0 sync` reads commands.
+ */
+export async function readTasks(
+  entry: string,
+  cwd = process.cwd(),
+): Promise<TaskData[]> {
+  const envFiles = [".env", ".env.local"]
+    .map((name) => join(cwd, name))
+    .filter((path) => existsSync(path));
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      ...envFiles.map((path) => `--env-file=${path}`),
+      fileURLToPath(new URL("../bin/dev.ts", import.meta.url)),
+      "tasks",
+      resolve(cwd, entry),
+      cwd,
+    ],
+    { cwd, stdout: "pipe", stderr: "pipe" },
+  );
+  const [exitCode, stdout, stderr] = await Promise.all([
+    child.exited,
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+  ]);
+  // The app may log while it loads; the result is the last marked line.
+  const line = stdout
+    .split("\n")
+    .findLast((text) => text.startsWith(tasksMarker));
+  if (exitCode !== 0 || !line)
+    throw new Error(
+      `Could not read scheduled tasks from ${entry}:\n${stderr.trim() || stdout.trim()}`,
+    );
+  const tasks: unknown = JSON.parse(line.slice(tasksMarker.length));
+  if (
+    !Array.isArray(tasks) ||
+    !tasks.every(
+      (task) =>
+        typeof task?.name === "string" &&
+        typeof task.expression === "string" &&
+        typeof task.timezone === "string",
+    )
+  )
+    throw new Error(`The app's tasks in ${entry} are not task data`);
+  return tasks;
+}
+
+/** Prefix of the line in which `bin/dev.ts tasks` reports `app.tasks`. */
+export const tasksMarker = "discord0:tasks ";
+
+/** Throws when the adapter cannot run these tasks as scheduled. */
+function checkTasks(adapter: Adapter, tasks: readonly TaskData[]) {
+  if (!tasks.length) return;
+  if (!adapter.tasks)
+    throw new Error(
+      `The ${adapter.name} adapter cannot run scheduled tasks (${tasks.map((task) => task.name).join(", ")}).`,
+    );
+  if (adapter.tasks.timezones) return;
+  for (const task of tasks)
+    if (!utc.has(task.timezone))
+      throw new Error(
+        `Task ${task.name} runs in ${task.timezone}, but ${adapter.name} schedules in UTC only. Write its expression in UTC and drop timezone (a fixed offset drifts an hour across daylight saving time), or deploy with an adapter that honors time zones: aws, node, or bun.`,
+      );
+}
+
 /** Build only application code, never copy local env files or the source tree. */
 export async function buildDeployment(
   adapter: Adapter,
@@ -144,9 +243,9 @@ export async function buildDeployment(
   const runtime = module.startsWith("file:") ? fileURLToPath(module) : module;
   const wrapper = [
     `import app from ${importPath(source)};`,
-    `import { ${adapter.runtime.export} as adapt } from ${importPath(runtime)};`,
+    `import * as runtime from ${importPath(runtime)};`,
     `if (!app || typeof app.fetch !== "function") throw new Error("The entry point must export default an app with fetch(request, execution)");`,
-    `const handler = adapt(app);`,
+    `const handler = runtime.${adapter.runtime.export}(app);`,
     `export default handler;`,
     adapter.entry ?? "",
   ].join("\n");
@@ -180,18 +279,42 @@ export async function buildDeployment(
     throw new Error(
       "Deployment requires a single JavaScript bundle; asset imports are not supported.",
     );
+  const tasks = await readTasks(entry, cwd);
+  checkTasks(adapter, tasks);
   const files = {
     [adapter.output]: await built.outputs[0]!.text(),
-    ...adapter.files?.({ name: projectName(manifest, cwd) }),
+    ...adapter.files?.({ name: projectName(manifest, cwd), tasks }),
   };
-  for (const [path, contents] of Object.entries(files)) {
+  const contained = (path: string) => {
     const file = resolve(output, path);
-    if (relative(output, file).startsWith(".."))
+    const inside = relative(output, file);
+    return inside && !inside.startsWith("..") && !isAbsolute(inside)
+      ? file
+      : undefined;
+  };
+  for (const path of Object.keys(files))
+    if (!contained(path))
       throw new Error(`${adapter.name} wrote outside its directory: ${path}`);
+  for (const [path, contents] of Object.entries(files)) {
+    const file = contained(path)!;
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, contents);
   }
-  return { directory: output };
+  // Remove files an earlier build generated and this one didn't, such as a
+  // deleted task's scheduled function, so the host stops running them.
+  const record = join(output, generatedFilesRecord);
+  const previous: unknown = await Bun.file(record)
+    .json()
+    .catch(() => []);
+  if (Array.isArray(previous))
+    for (const path of previous)
+      if (typeof path === "string" && !(path in files)) {
+        const file = contained(path);
+        if (file) await rm(file, { force: true });
+      }
+  await writeFile(record, `${JSON.stringify(Object.keys(files))}\n`);
+  const notes = tasks.length ? (adapter.tasks?.notes?.(tasks) ?? []) : [];
+  return { directory: output, tasks, notes };
 }
 
 export function deploymentEndpoint(

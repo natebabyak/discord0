@@ -19,6 +19,7 @@ import {
   deploymentHint,
   type HostedAdapter,
   loadAdapter,
+  readTasks,
 } from "../src/deploy";
 import { addDevCommand } from "../src/package-manager";
 
@@ -550,3 +551,119 @@ test.skipIf(process.platform === "win32")(
   },
   10_000,
 );
+
+/** An app entry with tasks, importing this checkout's discord0. */
+const taskApp = (tasks: string) => `
+  import { Discord } from ${JSON.stringify(fileURLToPath(new URL("../src/index.ts", import.meta.url)))};
+  console.log("loading app");
+  const app = new Discord();
+  ${tasks}
+  export default app;
+`;
+
+test("reads app.tasks from the entry and hands them to the adapter's files", async () => {
+  const cwd = await project();
+  expect(await readTasks("src/index.ts", cwd)).toEqual([]);
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(`
+      app.task("standup", "0 13 * * 1-5", () => {});
+      app.task({ name: "digest", expression: "0 9 * * *", timezone: "Etc/UTC" }, () => {});
+    `),
+  );
+  const tasks = [
+    { name: "standup", expression: "0 13 * * 1-5", timezone: "UTC" },
+    { name: "digest", expression: "0 9 * * *", timezone: "Etc/UTC" },
+  ];
+  expect(await readTasks("src/index.ts", cwd)).toEqual(tasks);
+  const seen: unknown[] = [];
+  const adapter: HostedAdapter = {
+    ...fake(cwd),
+    files: (project) => {
+      seen.push(project);
+      return Object.fromEntries(
+        project.tasks.map((task) => [
+          `tasks/${task.name}.txt`,
+          task.expression,
+        ]),
+      );
+    },
+    tasks: { timezones: false, notes: (tasks) => [`${tasks.length} tasks`] },
+  };
+  const built = await buildDeployment(adapter, "src/index.ts", cwd);
+  expect(seen).toEqual([{ name: "test-bot", tasks }]);
+  expect(built.tasks).toEqual(tasks);
+  expect(built.notes).toEqual(["2 tasks"]);
+  expect(
+    await readFile(join(built.directory, "tasks/standup.txt"), "utf8"),
+  ).toBe("0 13 * * 1-5");
+
+  // Removing a task removes its generated file; other files stay.
+  await writeFile(join(built.directory, "keep-link.json"), "{}");
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(`app.task("digest", "0 9 * * *", () => {});`),
+  );
+  await buildDeployment(adapter, "src/index.ts", cwd);
+  expect(await readdir(join(built.directory, "tasks"))).toEqual(["digest.txt"]);
+  expect(await Bun.file(join(built.directory, "keep-link.json")).exists()).toBe(
+    true,
+  );
+});
+
+test("rejects tasks an adapter cannot schedule as written", async () => {
+  const cwd = await project();
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(
+      `app.task({ name: "standup", expression: "0 9 * * 1-5", timezone: "America/Toronto" }, () => {});`,
+    ),
+  );
+  await expect(buildDeployment(fake(cwd), "src/index.ts", cwd)).rejects.toThrow(
+    "The fake adapter cannot run scheduled tasks (standup)",
+  );
+  await expect(
+    buildDeployment(
+      { ...fake(cwd), tasks: { timezones: false } },
+      "src/index.ts",
+      cwd,
+    ),
+  ).rejects.toThrow(
+    "Task standup runs in America/Toronto, but fake schedules in UTC only",
+  );
+  const built = await buildDeployment(
+    { ...fake(cwd), tasks: { timezones: true } },
+    "src/index.ts",
+    cwd,
+  );
+  expect(built.notes).toEqual([]);
+  await writeFile(join(cwd, "src", "index.ts"), "throw new Error('no env');");
+  await expect(readTasks("src/index.ts", cwd)).rejects.toThrow("no env");
+});
+
+test("the CLI dry run lists scheduled tasks and the adapter's notes", async () => {
+  const cwd = await project();
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(`app.task("standup", "0 13 * * 1-5", () => {});`),
+  );
+  const runtime = join(cwd, "node_modules/@discord0/adapter-fake/index.js");
+  await writeFile(
+    join(cwd, "discord0.config.ts"),
+    `export default { adapter: {
+      name: "fake", platform: "browser", output: "fn/handler.mjs",
+      runtime: { module: ${JSON.stringify(runtime)}, export: "fake" },
+      command: () => ["fake-cli", "deploy"], urlPatterns: [], urlHint: "",
+      tasks: { timezones: false, notes: () => ["Plans have limits."] },
+    } };`,
+  );
+  const result = Bun.spawnSync([process.execPath, cli, "deploy", "--dry-run"], {
+    cwd,
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  const output = result.stdout.toString();
+  expect(output).toContain("Scheduled 1 task:\n  standup  0 13 * * 1-5  (UTC)");
+  expect(output).toContain("Note: Plans have limits.");
+});

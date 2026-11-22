@@ -21,7 +21,8 @@ Commands:
   init [directory] [--adapter <name>]   Create a project (default: current directory)
   dev [entrypoint] [--guild <id>]       Serve /interactions locally with hot reload
   sync [entrypoint] [--scope <scope>]   Register commands globally or with one server
-  deploy [adapter] [entrypoint] [...]   Bundle, upload, and sync commands
+  deploy [adapter] [entrypoint] [...]   Bundle, upload, schedule tasks, and sync commands
+  task <name> [entrypoint]              Run a scheduled task once, now, with local .env
 
 Adapters: ${adapters.join(", ")} (default for init: cloudflare)
 
@@ -148,6 +149,52 @@ if (command === "dev") {
         ...(guild ? [guild] : []),
       ],
       { stdio: "inherit", cwd: watchDirectory },
+    ),
+  );
+}
+
+if (command === "task") {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { help: { type: "boolean", short: "h" } },
+    });
+  } catch (error) {
+    fail(message(error));
+  }
+  if (parsed.values.help) {
+    console.log(usage);
+    process.exit(0);
+  }
+  const [name, entryArgument] = parsed.positionals;
+  if (!name || parsed.positionals.length > 2)
+    fail("Pass a task name and at most one entry point.");
+  const projectDirectory = process.cwd();
+  let entry: string;
+  try {
+    const config = await loadConfig(projectDirectory);
+    entry = entryArgument ?? config.entry ?? "src/index.ts";
+  } catch (error) {
+    fail(message(error));
+  }
+  exit(
+    spawnSync(
+      process.execPath,
+      [
+        "--no-env-file",
+        ...[".env", ".env.local"].flatMap((file) => {
+          const path = join(projectDirectory, file);
+          return existsSync(path) ? [`--env-file=${path}`] : [];
+        }),
+        join(import.meta.dir, "dev.ts"),
+        "task",
+        resolve(entry),
+        projectDirectory,
+        name,
+      ],
+      { stdio: "inherit" },
     ),
   );
 }
