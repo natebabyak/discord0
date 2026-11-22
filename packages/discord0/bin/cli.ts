@@ -1,9 +1,9 @@
-#!/usr/bin/env bun
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import { packageManager } from "../src/package-manager";
 import {
   ConfigError,
   devSyncScope,
@@ -178,17 +178,18 @@ if (command === "init") {
     fail(`Unknown adapter: ${adapter}. Choose ${adapters.join(", ")}.`);
   try {
     const destination = await init(directory, adapter);
+    const manager = packageManager();
     console.log(`Created project at ${destination}
 
 Open the new directory and run:
-  bun install
+  ${manager} install
 
 Copy .env.example to .env and fill in your Discord credentials and test
 server ID (DISCORD_GUILD_ID), then run:
-  bun dev
+  ${manager} run dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
-Deploy with bun run deploy.`);
+Deploy with ${manager} run deploy.`);
     process.exit(0);
   } catch (error) {
     console.error(`Could not create project: ${message(error)}`);

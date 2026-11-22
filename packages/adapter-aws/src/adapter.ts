@@ -55,6 +55,6 @@ export default function adapter(): HostedAdapter {
       String.raw`https://[a-z0-9]+\.lambda-url\.[a-z0-9-]+\.on\.aws\b/?`,
     ],
     urlHint:
-      "the function URL from `bun x serverless@3 info` or the Lambda console",
+      "the function URL from `npx serverless@3 info` or the Lambda console",
   };
 }

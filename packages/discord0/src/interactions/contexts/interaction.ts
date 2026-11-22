@@ -21,12 +21,15 @@ export class InteractionContext<
   #state: ResponseState = "pending";
   #acknowledgement: Promise<void> | undefined;
   #ephemeral = false;
+  readonly #rest: DiscordREST;
 
   constructor(
     readonly interaction: I,
-    readonly rest: DiscordREST,
+    rest: DiscordREST,
     private readonly respond: Respond,
-  ) {}
+  ) {
+    this.#rest = rest;
+  }
 
   get acknowledged(): boolean {
     return this.#state !== "pending";
@@ -116,7 +119,7 @@ export class InteractionContext<
 
   async editReply(data: string | EditMessageData) {
     await this.#requireResponse();
-    const result = await this.rest.PATCH(
+    const result = await this.#rest.PATCH(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -133,7 +136,7 @@ export class InteractionContext<
 
   async getReply() {
     await this.#requireResponse();
-    const result = await this.rest.GET(
+    const result = await this.#rest.GET(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -149,7 +152,7 @@ export class InteractionContext<
 
   async deleteReply(): Promise<void> {
     await this.#requireResponse();
-    await this.rest.DELETE(
+    await this.#rest.DELETE(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -164,7 +167,7 @@ export class InteractionContext<
 
   async followUp(data: string | MessageData) {
     await this.#requireResponse();
-    const result = await this.rest.POST(
+    const result = await this.#rest.POST(
       "/webhooks/{webhook_id}/{webhook_token}",
       {
         params: {

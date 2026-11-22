@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
-import { createREST, DiscordAPIError } from "../src";
+import { createREST } from "../src/rest/create-rest";
+import { DiscordAPIError } from "../src/rest/discord-api-error";
 import { deferred } from "./fixtures";
 
 const channel = "100000000000000001";

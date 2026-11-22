@@ -13,7 +13,6 @@ import {
   createFile,
   createMediaGallery,
   createMentionableSelect,
-  createREST,
   createRoleSelect,
   createSection,
   createSeparator,
@@ -25,6 +24,7 @@ import {
   MessageFlags,
 } from "discord0";
 
+import { createREST } from "../src/rest/create-rest";
 import { base, originalMessage, slash } from "./fixtures";
 
 const button = (custom_id = "confirm") =>

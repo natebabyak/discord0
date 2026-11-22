@@ -179,7 +179,7 @@ export async function deploy(
       ...options.providerArgs,
     ];
     if (options.dryRun) {
-      console.log(`From that directory: bun ${command.join(" ")}`);
+      console.log(`From that directory: npx ${command.slice(1).join(" ")}`);
       return 0;
     }
     const result = await run([process.execPath, ...command], built.directory);

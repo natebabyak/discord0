@@ -6,7 +6,7 @@
     "deploy": "discord0 deploy",
     "dev": "discord0 dev",
     "sync": "discord0 sync",
-    "typecheck": "bun check"
+    "typecheck": "tsc"
   },
   "dependencies": {
     "discord0": "*"
@@ -16,6 +16,6 @@
     "typescript": "^7"
   },
   "engines": {
-    "bun": ">=1.4.4"
+    "node": ">=22"
   }
 }

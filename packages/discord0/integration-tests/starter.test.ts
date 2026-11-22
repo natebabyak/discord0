@@ -53,15 +53,11 @@ test("the packed CLI generates a starter that installs, type checks, and builds 
       unpack(`adapter-${adapter}`, temporary, `adapter-${adapter}`);
     run(temporary, [
       process.execPath,
-      join(temporary, "discord0", "bin", "discord0.ts"),
+      join(temporary, "discord0", "bin", "discord0.js"),
       "init",
       "app",
     ]);
     const app = join(temporary, "app");
-    assert.equal(
-      readFileSync(join(app, ".bun-version"), "utf8").trim(),
-      version,
-    );
     // init installs one adapter; add the others to build every target.
     const manifest = JSON.parse(
       readFileSync(join(app, "package.json"), "utf8"),

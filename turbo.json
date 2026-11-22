@@ -7,6 +7,9 @@
     "test": {
       "dependsOn": ["^typecheck"]
     },
+    "test:managers": {
+      "cache": false
+    },
     "test:starter": {
       "cache": false
     }

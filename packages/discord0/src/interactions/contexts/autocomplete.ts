@@ -4,7 +4,6 @@ import {
   InteractionResponseType,
 } from "discord-api-types/v10";
 
-import type { DiscordREST } from "../../rest/types";
 import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
 import type { AutocompleteChoices, Respond } from "../types";
 
@@ -28,7 +27,6 @@ export class AutocompleteContext {
   #acknowledged = false;
   constructor(
     readonly interaction: APIApplicationCommandAutocompleteInteraction,
-    readonly rest: DiscordREST,
     private readonly respond: Respond,
   ) {}
   get acknowledged(): boolean {

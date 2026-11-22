@@ -5,7 +5,7 @@
   "description": "A minimal Discord interactions router for serverless hosts.",
   "license": "MIT",
   "bin": {
-    "discord0": "./bin/discord0.ts"
+    "discord0": "./bin/discord0.js"
   },
   "files": [
     "src",
@@ -25,7 +25,8 @@
     "typecheck": "bun check",
     "openapi": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
     "test": "bun test ./tests",
-    "test:starter": "bun test ./integration-tests"
+    "test:managers": "bun test ./integration-tests/package-managers.test.ts",
+    "test:starter": "bun test ./integration-tests/starter.test.ts"
   },
   "dependencies": {
     "discord-api-types": "^0.38.57",
@@ -38,7 +39,21 @@
   "peerDependencies": {
     "typescript": "^7"
   },
+  "optionalDependencies": {
+    "@oven/bun-darwin-aarch64": "1.4.4",
+    "@oven/bun-darwin-x64": "1.4.4",
+    "@oven/bun-freebsd-aarch64": "1.4.4",
+    "@oven/bun-freebsd-x64": "1.4.4",
+    "@oven/bun-linux-aarch64": "1.4.4",
+    "@oven/bun-linux-aarch64-android": "1.4.4",
+    "@oven/bun-linux-aarch64-musl": "1.4.4",
+    "@oven/bun-linux-x64": "1.4.4",
+    "@oven/bun-linux-x64-android": "1.4.4",
+    "@oven/bun-linux-x64-musl": "1.4.4",
+    "@oven/bun-windows-aarch64": "1.4.4",
+    "@oven/bun-windows-x64": "1.4.4"
+  },
   "engines": {
-    "bun": ">=1.4.4"
+    "node": ">=22"
   }
 }

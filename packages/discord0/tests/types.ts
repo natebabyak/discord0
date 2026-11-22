@@ -1,13 +1,14 @@
+import * as Public from "discord0";
 import type * as SubpathOpenAPI from "discord0/openapi";
 
 // Compile-only contract checks: bun check must reject each marked invalid use.
 import {
   ApplicationCommandOptionType,
-  createREST,
   Discord,
   type InferOptions,
 } from "../src";
 import type * as SourceOpenAPI from "../src/generated/discord-api";
+import { createREST } from "../src/rest/create-rest";
 
 // The discord0/openapi subpath exposes every generated OpenAPI type.
 type Assert<Value extends true> = Value;
@@ -112,4 +113,25 @@ export function typeContracts() {
     ]
   > = {};
   void optional;
+}
+
+// The REST client is internal: the package exports none of it.
+export function internalRESTContracts(
+  // @ts-expect-error Not exported.
+  _client: Public.DiscordREST,
+  // @ts-expect-error Not exported.
+  _options: Public.RESTOptions,
+  // @ts-expect-error Not exported.
+  _limits: Public.RateLimitOptions,
+) {
+  // @ts-expect-error Not exported.
+  void Public.createREST;
+  // @ts-expect-error Not exported.
+  void Public.DiscordAPIError;
+  // @ts-expect-error Apps don't expose their client.
+  void new Public.Discord().rest;
+  // @ts-expect-error Neither do handler contexts.
+  new Public.Discord().command("ping", "Ping", (c) => void c.rest);
+  // @ts-expect-error Nor do the options.
+  void new Public.Discord({ rest: {} });
 }

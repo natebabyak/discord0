@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { createREST } from "../src";
 import { syncCommands } from "../src/commands/sync-commands";
+import { createREST } from "../src/rest/create-rest";
 
 const applicationId = "100000000000000001";
 const guildId = "100000000000000002";

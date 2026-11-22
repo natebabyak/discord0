@@ -10,6 +10,7 @@
     "format:check": "bun fmt --check",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:managers": "turbo run test:managers",
     "test:starter": "turbo run test:starter"
   },
   "devDependencies": {

@@ -30,6 +30,7 @@ export type AdapterName = (typeof adapters)[number];
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
 const configFile = "discord0.config.ts";
+const dotfiles = new Set(["_gitignore", "_yarnrc.yml"]);
 
 function inside(parent: string, child: string) {
   const path = relative(parent, child);
@@ -117,7 +118,8 @@ export async function init(
   );
   for (const entry of entries) {
     if (entry === "package.json" || entry === configFile) continue;
-    const name = entry === "_gitignore" ? ".gitignore" : entry;
+    // Packing drops or applies some dotfiles, so the template stores them as _name.
+    const name = dotfiles.has(entry) ? `.${entry.slice(1)}` : entry;
     await cp(join(templateDirectory, entry), join(destination, name), {
       recursive: true,
       force: false,
