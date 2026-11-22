@@ -28,10 +28,10 @@ npx discord0 dev            # serve /interactions locally and sync commands to y
 npx discord0 deploy         # bundle, upload with the provider's CLI, and sync commands globally
 ```
 
-The documentation at **[discord0.babyak.dev](https://discord0.babyak.dev)**
-walks through each step, from credentials and HTTPS tunnels to deploying,
-`discord0.config.ts`, switching adapters, and each host's limits on deferred
-work.
+The documentation in [`apps/docs`](apps/docs/src/content/docs) walks through
+each step, from credentials and HTTPS tunnels to deploying, `discord0.config.ts`,
+switching adapters, and each host's limits on deferred work. Run `bun run docs`
+in this repo to browse it locally.
 
 ## Packages
 
@@ -80,11 +80,9 @@ publish with Bun, which replaces the adapters' `workspace:^` peer ranges with
 the released version.
 
 The documentation site in `apps/docs` is a [Starlight](https://starlight.astro.build)
-site that can use Svelte components through `@astrojs/svelte`. The Docs
-workflow deploys it to Cloudflare Workers at https://discord0.babyak.dev on
-every push to `main` that changes it, using the `CLOUDFLARE_API_TOKEN` and
-`CLOUDFLARE_ACCOUNT_ID` repository secrets. It isn't published to npm, and the
-packages ship without READMEs: this file is the only one.
+site that can use Svelte components through `@astrojs/svelte`. It isn't
+deployed yet; run it locally with `bun run docs`. It isn't published to npm,
+and the packages ship without READMEs: this file is the only one.
 
 All packages are private until published. Projects generated from this checkout
 depend on it through `file:` paths.
