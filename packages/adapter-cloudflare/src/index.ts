@@ -38,7 +38,8 @@ function prepare(app: FetchApplication) {
 
 /**
  * A module Worker. Pass a factory to build the app from explicit bindings;
- * it runs per request, so cache the app yourself to share rate limits.
+ * it runs per request, so cache the app yourself to reuse in-memory rate
+ * limits within one isolate (or pass `rateLimitStore` to share across many).
  *
  * `scheduled()` runs every `app.task()` whose expression matches the Cron
  * Trigger that fired, so tasks sharing a schedule share one trigger.

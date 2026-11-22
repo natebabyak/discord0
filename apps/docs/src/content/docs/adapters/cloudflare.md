@@ -36,7 +36,9 @@ which `deploy` prints.
 
 To read bindings explicitly instead of through `process.env`, export the
 adapter's `cloudflare()` with a factory. It runs on each request, so cache the
-app if you want it to share rate-limit state:
+app if you want one Worker isolate to reuse its in-memory rate-limit state.
+Across many isolates, pass a shared `rateLimitStore` (see the root README and
+[`examples/rate-limit-store`](https://github.com/natebabyak/discord0/tree/main/examples/rate-limit-store)):
 
 ```ts
 import { cloudflare } from "@discord0/adapter-cloudflare";

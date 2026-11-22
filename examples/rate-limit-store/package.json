@@ -1,0 +1,16 @@
+{
+  "name": "@discord0/example-rate-limit-store",
+  "private": true,
+  "description": "Reference RateLimitStore backends for sharing Discord's global cap across isolates.",
+  "type": "module",
+  "scripts": {
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

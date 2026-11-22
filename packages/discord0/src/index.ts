@@ -85,6 +85,11 @@ export type {
   WebhookVerifier,
 } from "./webhooks/types";
 export type { DiscordWebhook, ExecuteWebhookData } from "./rest/messages";
+export {
+  MemoryRateLimitStore,
+  type RateLimitBucket,
+  type RateLimitStore,
+} from "./rest/rate-limits/store";
 export { defineConfig, type Discord0Config, type SyncScope } from "./config";
 export {
   buildDeployment,

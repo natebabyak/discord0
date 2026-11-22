@@ -2,22 +2,24 @@ import { abortable } from "../../utils/abortable";
 import { sleep } from "../../utils/sleep";
 import { getRoute } from "./get-route";
 import { retryAfter, seconds } from "./parse-retry-after";
+import { MemoryRateLimitStore, type RateLimitStore } from "./store";
 import type { RateLimitOptions } from "./types";
 
 /** Per-client queues; bucket hashes are scoped to Discord's major resource IDs. */
 export class RateLimiter {
   readonly #maxRetries: number;
   readonly #offset: number;
+  readonly #store: RateLimitStore;
   readonly #queues = new Map<string, Promise<void>>();
   readonly #routes = new Map<string, string>();
   readonly #buckets = new Map<string, number>();
-  readonly #globalRequests: number[] = [];
   #globalResetAt = 0;
   #lastSweepAt = 0;
 
   constructor(options: RateLimitOptions = {}) {
     this.#maxRetries = options.maxRetries ?? 5;
     this.#offset = options.offsetMs ?? 50;
+    this.#store = options.store ?? new MemoryRateLimitStore();
     if (
       !Number.isInteger(this.#maxRetries) ||
       this.#maxRetries < 0 ||
@@ -67,25 +69,42 @@ export class RateLimiter {
             if (key !== bucketKey()) return undefined;
             for (;;) {
               const now = Date.now();
-              while (
-                this.#globalRequests.length &&
-                this.#globalRequests[0]! <= now - 1000
-              )
-                this.#globalRequests.shift();
+              // Local state already says wait: sleep without a store round trip.
               const until = Math.max(
                 this.#buckets.get(key) ?? 0,
                 global ? this.#globalResetAt : 0,
-                // Discord's default bot-wide limit is 50 requests per second.
-                global && this.#globalRequests.length >= 50
-                  ? this.#globalRequests[0]! + 1000 + this.#offset
-                  : 0,
               );
-              const delay = until - Date.now();
-              if (delay <= 0) break;
-              await sleep(delay, request.signal);
+              const delay = until - now;
+              if (delay > 0) {
+                await sleep(delay, request.signal);
+                continue;
+              }
+              if (!global) break;
+              // One global queue per client so parallel buckets cannot race the
+              // shared store; skip the store when local state already says wait.
+              const retryAt = await this.#exclusive("global", async () => {
+                const reserved = await this.#store.reserveGlobal(
+                  Date.now(),
+                  1,
+                );
+                this.#globalResetAt = Math.max(
+                  this.#globalResetAt,
+                  reserved.resetAt,
+                );
+                if (reserved.granted === 0)
+                  return Math.max(reserved.retryAt, this.#globalResetAt);
+                return 0;
+              });
+              if (retryAt > Date.now()) {
+                await sleep(
+                  retryAt - Date.now() + this.#offset,
+                  request.signal,
+                );
+                continue;
+              }
+              break;
             }
             request.signal.throwIfAborted();
-            if (global) this.#globalRequests.push(Date.now());
             const result = await transport(
               new Request(request, {
                 method: request.method,
@@ -94,7 +113,10 @@ export class RateLimiter {
               }),
             );
             const hash = result.headers.get("X-RateLimit-Bucket");
-            if (hash) this.#routes.set(route, hash);
+            if (hash) {
+              this.#routes.set(route, hash);
+              await this.#store.setRouteHash(route, hash);
+            }
             const actualKey = bucketKey();
             const reset =
               seconds(result.headers.get("X-RateLimit-Reset-After")) ??
@@ -104,11 +126,21 @@ export class RateLimiter {
                   ? undefined
                   : Math.max(0, epoch - Date.now());
               })();
-            if (
-              result.headers.get("X-RateLimit-Remaining") === "0" &&
-              reset !== undefined
-            ) {
-              this.#delayBucket(actualKey, Date.now() + reset + this.#offset);
+            const remainingHeader = result.headers.get("X-RateLimit-Remaining");
+            if (remainingHeader !== null) {
+              const remaining = Number(remainingHeader);
+              if (Number.isFinite(remaining) && remaining >= 0) {
+                const resetAt =
+                  remaining === 0 && reset !== undefined
+                    ? Date.now() + reset + this.#offset
+                    : (this.#buckets.get(actualKey) ?? 0);
+                if (remaining === 0 && reset !== undefined)
+                  this.#delayBucket(actualKey, resetAt);
+                await this.#store.setBucket(actualKey, {
+                  remaining,
+                  resetAt,
+                });
+              }
             }
             if (result.status === 429) {
               let body: unknown;
@@ -139,7 +171,14 @@ export class RateLimiter {
                   result.headers.get("X-RateLimit-Global") === "true")
               ) {
                 this.#globalResetAt = Math.max(this.#globalResetAt, until);
-              } else this.#delayBucket(actualKey, until);
+                await this.#store.setGlobalReset(until);
+              } else {
+                this.#delayBucket(actualKey, until);
+                await this.#store.setBucket(actualKey, {
+                  remaining: 0,
+                  resetAt: until,
+                });
+              }
             }
             return result;
           });
