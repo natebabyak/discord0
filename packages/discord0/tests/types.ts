@@ -4,8 +4,10 @@ import type * as SubpathOpenAPI from "discord0/openapi";
 // Compile-only contract checks: bun check must reject each marked invalid use.
 import {
   ApplicationCommandOptionType,
+  type CommandConfig,
   Discord,
   type InferOptions,
+  type LocalizationMap,
 } from "../src";
 import type * as SourceOpenAPI from "../src/generated/discord-api";
 import { createREST } from "../src/rest/create-rest";
@@ -159,6 +161,52 @@ export function typeContracts() {
     ]
   > = {};
   void optional;
+
+  const localizations: LocalizationMap = {
+    "en-US": "Ping",
+    fr: "Pingue",
+  };
+  const localized: CommandConfig = {
+    name: "ping",
+    description: "Ping",
+    name_localizations: localizations,
+    description_localizations: { "en-GB": "Pong check" },
+    options: [
+      {
+        type: ApplicationCommandOptionType.String,
+        name: "text",
+        description: "Text",
+        name_localizations: { ja: "テキスト" },
+        choices: [
+          {
+            name: "One",
+            value: "one",
+            name_localizations: { de: "Eins" },
+          },
+        ],
+      },
+    ],
+  };
+  void localized;
+  // @ts-expect-error Locale keys use hyphens (`en-US`), not underscores.
+  const badLocale: LocalizationMap = { en_US: "Ping" };
+  void badLocale;
+  app.command(
+    {
+      name: "greet",
+      description: "Greet",
+      // @ts-expect-error Unknown locale keys are rejected.
+      name_localizations: { en_US: "Greet" },
+    },
+    () => "hi",
+  );
+  app.command("locale", "Locale", (c) => {
+    const locale: string = c.locale;
+    const guildLocale: string | undefined = c.guildLocale;
+    const entitled: boolean = c.hasEntitlement("sku");
+    void c.entitlements;
+    void [locale, guildLocale, entitled];
+  });
 }
 
 // The REST client is internal: the package exports none of it.

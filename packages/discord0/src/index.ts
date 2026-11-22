@@ -20,6 +20,8 @@ export type {
   CommandData,
   CommandOption,
   ContextMenuConfig,
+  LocaleKey,
+  LocalizationMap,
   RouteConfig,
 } from "./commands/types";
 export { ValidationError } from "./commands/validation-error";

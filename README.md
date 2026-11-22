@@ -75,6 +75,40 @@ Developer Portal, then turn on **Events** and enable each type you handle.
 [Webhook events from Discord](apps/docs/src/content/docs/guides/events.md)
 covers the event context, `eventsPath`, and testing.
 
+## Localization and entitlements
+
+Command names, descriptions, options, and choices accept
+`name_localizations` / `description_localizations` keyed by Discord locale
+codes (`en-US`, `fr`, …). A typo like `en_US` fails to compile.
+
+Interaction contexts expose `c.locale` and `c.guildLocale`. Pick reply text
+from a plain map; discord0 does not ship an i18n library:
+
+```ts
+const hello = { "en-US": "Hello!", fr: "Bonjour !" } as const;
+
+app.command(
+  {
+    name: "hello",
+    description: "Say hello",
+    name_localizations: { fr: "bonjour" },
+    description_localizations: { fr: "Dire bonjour" },
+  },
+  (c) => hello[c.locale] ?? hello["en-US"],
+);
+```
+
+Monetized apps get `c.entitlements`, `c.hasEntitlement(skuId)`, and
+`c.requireEntitlement(skuId)`, which replies with a premium button when the
+user lacks the SKU:
+
+```ts
+app.command("pro", "Premium feature", async (c) => {
+  if (!(await c.requireEntitlement(skuId))) return;
+  return "Welcome to pro.";
+});
+```
+
 ## Testing
 
 `discord0/testing` runs an app the way Discord would, with no Discord and no
