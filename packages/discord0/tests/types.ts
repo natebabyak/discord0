@@ -210,6 +210,7 @@ export function typeContracts() {
 }
 
 // The REST client is internal: the package exports none of it.
+// RateLimitStore is public so apps can share state across isolates.
 export function internalRESTContracts(
   // @ts-expect-error Not exported.
   _client: Public.DiscordREST,
@@ -217,6 +218,7 @@ export function internalRESTContracts(
   _options: Public.RESTOptions,
   // @ts-expect-error Not exported.
   _limits: Public.RateLimitOptions,
+  store: Public.RateLimitStore,
 ) {
   // @ts-expect-error Not exported.
   void Public.createREST;
@@ -228,4 +230,6 @@ export function internalRESTContracts(
   new Public.Discord().command("ping", "Ping", (c) => void c.rest);
   // @ts-expect-error Nor do the options.
   void new Public.Discord({ rest: {} });
+  void new Public.Discord({ rateLimitStore: store });
+  void new Public.MemoryRateLimitStore();
 }

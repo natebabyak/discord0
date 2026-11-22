@@ -147,6 +147,33 @@ runner and assertions. The starter ships the `/ping` test above, runs it with
 [Testing](apps/docs/src/content/docs/guides/testing.md) covers every helper,
 the result fields, and faking Discord's answers.
 
+## Shared rate limits across isolates
+
+Discord's bot-wide cap is 50 requests per second per token. discord0 tracks
+that window (and per-route buckets) in memory on each REST client. A single
+long-lived process is fine with the default. On serverless hosts, though, a
+traffic spike can wake many cold isolates that each believe they have the full
+budget, and they hit 429s or a temporary Cloudflare ban together.
+
+When more than one concurrent isolate shares the same bot token, pass a
+`rateLimitStore` so they coordinate:
+
+```ts
+import { Discord, MemoryRateLimitStore } from "discord0";
+
+const app = new Discord({
+  rateLimitStore: new MemoryRateLimitStore(), // or your Redis / Durable Object store
+});
+```
+
+`MemoryRateLimitStore` is the in-process default; give the same instance to
+every client in one process when you construct more than one. For Redis or a
+Cloudflare Durable Object, see
+[`examples/rate-limit-store`](examples/rate-limit-store). The limiter skips the
+store when local state already requires waiting, and contacts it when taking a
+global slot or persisting bucket / global-reset updates — so a remote backend
+does not add a round trip to every request that was already going to wait.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))
@@ -218,7 +245,9 @@ deployed yet; run it locally with `bun run docs`. It isn't published to npm,
 and the packages ship without READMEs: this file is the only one.
 
 `examples/` holds small apps that run in the workspace, such as
-[`examples/tasks`](examples/tasks), a scheduled task with its tests.
+[`examples/tasks`](examples/tasks), a scheduled task with its tests, and
+[`examples/rate-limit-store`](examples/rate-limit-store), reference
+`RateLimitStore` backends for sharing Discord's global cap across isolates.
 
 All packages are private until published. Projects generated from this checkout
 depend on it through `file:` paths.

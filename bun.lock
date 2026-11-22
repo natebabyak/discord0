@@ -21,6 +21,16 @@
         "svelte": "^5.59.1",
       },
     },
+    "examples/rate-limit-store": {
+      "name": "@discord0/example-rate-limit-store",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
     "examples/tasks": {
       "name": "@discord0/example-tasks",
       "dependencies": {
@@ -249,6 +259,8 @@
     "@discord0/adapter-vercel": ["@discord0/adapter-vercel@workspace:packages/adapter-vercel"],
 
     "@discord0/docs": ["@discord0/docs@workspace:apps/docs"],
+
+    "@discord0/example-rate-limit-store": ["@discord0/example-rate-limit-store@workspace:examples/rate-limit-store"],
 
     "@discord0/example-tasks": ["@discord0/example-tasks@workspace:examples/tasks"],
 

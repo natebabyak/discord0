@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createREST } from "../src/rest/create-rest";
 import { DiscordAPIError } from "../src/rest/discord-api-error";
+import { MemoryRateLimitStore } from "../src/rest/rate-limits/store";
 import { deferred } from "./fixtures";
 
 const channel = "100000000000000001";
@@ -325,6 +326,34 @@ test("REST proactively limits bot requests globally while allowing interaction c
     },
   );
   expect(times).toHaveLength(50);
+  await Promise.all(requests);
+  expect(times).toHaveLength(51);
+  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(1000);
+});
+
+test("two clients sharing one store respect a single global cap", async () => {
+  const store = new MemoryRateLimitStore();
+  const times: number[] = [];
+  const firstBatch = deferred<void>();
+  const fetch = async () => {
+    times.push(Date.now());
+    if (times.length === 50) firstBatch.resolve();
+    return Response.json({ id: "ok" });
+  };
+  const left = createREST({ store, offsetMs: 0, fetch });
+  const right = createREST({ store, offsetMs: 0, fetch });
+  const requests = Array.from({ length: 51 }, (_, i) => {
+    const rest = i % 2 === 0 ? left : right;
+    return rest.GET("/channels/{channel_id}", {
+      params: {
+        path: { channel_id: String(100000000000000000n + BigInt(i)) },
+      },
+    });
+  });
+  await firstBatch.promise;
+  expect(times).toHaveLength(50);
+  const early = times.filter((time) => time - times[0]! < 1000);
+  expect(early).toHaveLength(50);
   await Promise.all(requests);
   expect(times).toHaveLength(51);
   expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(1000);

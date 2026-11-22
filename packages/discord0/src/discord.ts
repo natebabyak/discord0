@@ -79,6 +79,7 @@ import {
   testingKey,
   type TestingOverrides,
 } from "./rest/internal";
+import type { RateLimitStore } from "./rest/rate-limits/store";
 import type { DiscordREST } from "./rest/types";
 import { TaskContext } from "./tasks/context";
 import { checkTimezone, parseCron } from "./tasks/cron";
@@ -141,6 +142,11 @@ export interface DiscordOptions {
   autoDeferEphemeral?: boolean;
   /** Replace the built-in fallback replies (error, unavailable, no response). */
   messages?: InteractionMessages;
+  /**
+   * Shared rate-limit state for the internal REST client. Use when many
+   * concurrent isolates share one bot token; the default is per-process memory.
+   */
+  rateLimitStore?: RateLimitStore;
 }
 
 type SlashHandler = Handler<CommandContext<Record<string, unknown>>>;
@@ -273,6 +279,7 @@ export class Discord {
       this.#options[restKey] ??
       createREST({
         token: this.#options.token ?? env("DISCORD_BOT_TOKEN", "BOT_TOKEN"),
+        store: this.#options.rateLimitStore,
       });
     return this.#rest;
   }
