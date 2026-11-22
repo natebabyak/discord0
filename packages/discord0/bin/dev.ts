@@ -8,6 +8,7 @@ import { restKey } from "../src/rest/internal";
 import type { DiscordREST } from "../src/rest/types";
 import type { TaskData } from "../src/tasks/types";
 import type { WebhookData } from "../src/webhooks/types";
+import { startQuickTunnel, tunnelHint } from "./tunnel";
 
 interface App {
   fetch(
@@ -69,15 +70,37 @@ export function serve(app: App) {
 }
 
 // `bun --hot` keeps globalThis across reloads; resync only when commands change.
-const state = globalThis as { discord0LastSync?: string };
+const state = globalThis as {
+  discord0LastSync?: string;
+  discord0Tunnel?: { stop: () => void };
+  discord0TunnelHinted?: boolean;
+};
 
 if (import.meta.main) {
-  const [command, entry, projectDirectory, guildId] = process.argv.slice(2);
+  const [command, entry, projectDirectory, ...rest] = process.argv.slice(2);
+  const tunnel = rest.includes("--tunnel");
+  const guildId = rest.find((argument) => argument !== "--tunnel");
   if (!entry) throw new Error("Pass the bot entry point");
   if (projectDirectory) process.chdir(projectDirectory);
   const app = await load(entry);
   if (command === "dev") {
-    serve(app);
+    const server = serve(app);
+    if (tunnel) {
+      // Start once across hot reloads; a new tunnel URL each reload would be noisy.
+      if (!state.discord0Tunnel) {
+        const started = await startQuickTunnel(server.url);
+        if (started) {
+          state.discord0Tunnel = started;
+          process.once("exit", () => {
+            state.discord0Tunnel?.stop();
+            state.discord0Tunnel = undefined;
+          });
+        }
+      }
+    } else if (!state.discord0TunnelHinted) {
+      state.discord0TunnelHinted = true;
+      console.log(tunnelHint());
+    }
     if (guildId) {
       const commands = JSON.stringify(app.commands ?? []);
       if (commands !== state.discord0LastSync) {

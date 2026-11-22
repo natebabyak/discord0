@@ -75,6 +75,7 @@ describe("discord0 init", () => {
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(result.stdout.toString()).toContain(`${packageManager()} install`);
     expect(result.stdout.toString()).toContain("DISCORD_GUILD_ID");
+    expect(result.stdout.toString()).toContain("--tunnel");
     const destination = join(cwd, "my-app");
     for (const source of await templateFiles(templateDirectory)) {
       if (source === "package.json") continue;
@@ -164,6 +165,8 @@ describe("discord0 init", () => {
       const result = run(cwd, args);
       expect(result.exitCode).toBe(0);
       expect(result.stdout.toString()).toContain("Usage:");
+      if (args[0] === "dev" || args[0] === "--help")
+        expect(result.stdout.toString()).toContain("--tunnel");
     }
     for (const args of [
       [],
@@ -441,6 +444,7 @@ describe("discord0 dev", () => {
     try {
       const url = await read(/http:\/\/127\.0\.0\.1:\d+\/interactions/);
       expect(url, output || (await errors)).toBeDefined();
+      expect(await read(/dev --tunnel/)).toBeDefined();
       expect(await read(/Synced 1 commands \(guild \d+\)/)).toBeDefined();
       expect(await (await fetch(url!)).text()).toBe("before:test-key");
       await writeFile(entry, source("after:"));

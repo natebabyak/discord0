@@ -33,6 +33,7 @@ so the server always matches your code.
 
 - `--guild <id>` syncs to another server for this run.
 - `--no-sync` skips syncing.
+- `--tunnel` starts a Cloudflare Quick Tunnel (see below).
 - `sync: { dev: false }` in the config turns it off for good.
 
 If no server ID is set, `dev` prints a reminder and serves without syncing.
@@ -40,19 +41,29 @@ If no server ID is set, `dev` prints a reminder and serves without syncing.
 ## HTTPS tunnel
 
 Discord sends interactions only to public HTTPS URLs, so a local server needs
-a tunnel. Any tunnel that forwards to port 3000 works:
+a tunnel. Pass `--tunnel` to start a Cloudflare Quick Tunnel in the same
+process (no account needed):
 
 ```sh
-# Cloudflare Quick Tunnel; no account needed
+npx discord0 dev --tunnel
+```
+
+It prints an `https://…/interactions` URL. Set that as **Interactions Endpoint
+URL** on your application's **General Information** page in the
+[Developer Portal](https://discord.com/developers/applications). Without the
+flag, `dev` prints a one-line tip and otherwise behaves as before.
+
+If `cloudflared` cannot start (for example `bun x cloudflared` fails), `dev`
+keeps serving locally and prints install instructions. You can also start a
+tunnel yourself in another terminal:
+
+```sh
+# Cloudflare Quick Tunnel
 cloudflared tunnel --url http://127.0.0.1:3000
 
 # ngrok
 ngrok http 3000
 ```
-
-Copy the HTTPS URL the tool prints, add `/interactions`, and set it as
-**Interactions Endpoint URL** on your application's **General Information**
-page in the [Developer Portal](https://discord.com/developers/applications).
 
 Quick tunnels get a new URL each time they start, so update the endpoint after
 restarting the tunnel. An application has one endpoint at a time; if you also

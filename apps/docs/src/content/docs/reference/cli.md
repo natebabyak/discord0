@@ -31,7 +31,7 @@ new or empty. It doesn't install anything.
 ## `dev`
 
 ```sh
-discord0 dev [entrypoint] [--guild <id>] [--no-sync]
+discord0 dev [entrypoint] [--guild <id>] [--no-sync] [--tunnel]
 ```
 
 Serves the app at `http://127.0.0.1:3000/interactions` (set `PORT` to change
@@ -42,6 +42,7 @@ the port) with hot reload, loading `.env` and `.env.local`. See
 | -------------- | ------------------------------------------------------------------------------------------------- |
 | `--guild <id>` | Sync commands to this server on start and whenever they change. Default: `guild` from the config. |
 | `--no-sync`    | Don't sync commands.                                                                              |
+| `--tunnel`     | Start a Cloudflare Quick Tunnel and print the HTTPS `/interactions` URL for the Developer Portal. |
 
 ## `sync`
 

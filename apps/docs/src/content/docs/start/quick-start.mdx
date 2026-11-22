@@ -23,9 +23,10 @@ You need:
   you start it from Node.js, so you don't have to install Bun yourself.
 - A Discord account and a server where you can add apps. A private test server
   works best; create one from the **+** button in the Discord server list.
-- An HTTPS tunnel tool for local testing, such as
+- Optional: an HTTPS tunnel for local testing. `discord0 dev --tunnel` starts
+  a Cloudflare Quick Tunnel for you; you can also use
   [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
-  or [ngrok](https://ngrok.com/docs/getting-started/).
+  or [ngrok](https://ngrok.com/docs/getting-started/) yourself.
 
 ## Create a project
 
@@ -65,34 +66,29 @@ Pick the host you plan to deploy to. You can
    cp .env.example .env
    ```
 
-3. Start the local server:
+3. Start the local server with a Quick Tunnel:
 
    ```sh
-   npx discord0 dev
+   npx discord0 dev --tunnel
    ```
 
-   It prints the local endpoint and registers `/ping` with your test server:
+   It prints the local endpoint, a public `https://…/interactions` URL, and
+   registers `/ping` with your test server:
 
    ```txt
    Discord interactions listening at http://127.0.0.1:3000/interactions
+   Tunnel ready. Paste this Interactions Endpoint URL into the Developer Portal:
+     https://example.trycloudflare.com/interactions
    Synced 1 commands (guild 123456789012345678).
    ```
 
-4. Discord can only reach HTTPS URLs, so start a tunnel to port 3000 in a
-   second terminal:
-
-   ```sh
-   cloudflared tunnel --url http://127.0.0.1:3000
-   ```
-
-5. In the [Developer Portal](https://discord.com/developers/applications),
+4. In the [Developer Portal](https://discord.com/developers/applications),
    open your application's **General Information** page and set
-   **Interactions Endpoint URL** to the tunnel URL followed by
-   `/interactions`, such as `https://example.trycloudflare.com/interactions`.
-   Save the change. Discord sends a signed test request, and the save only
-   succeeds if `discord0 dev` answers it.
+   **Interactions Endpoint URL** to the printed HTTPS URL. Save the change.
+   Discord sends a signed test request, and the save only succeeds if
+   `discord0 dev` answers it.
 
-6. In your test server, type `/ping`. The app replies **Pong!**
+5. In your test server, type `/ping`. The app replies **Pong!**
 
 </Steps>
 
