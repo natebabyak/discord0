@@ -2,10 +2,13 @@
   "name": "discord0-monorepo",
   "private": true,
   "workspaces": [
+    "apps/*",
     "packages/*"
   ],
   "type": "module",
   "scripts": {
+    "build": "turbo run build",
+    "docs": "bun --filter @discord0/docs dev",
     "format": "bun fmt",
     "format:check": "bun fmt --check",
     "typecheck": "turbo run typecheck",

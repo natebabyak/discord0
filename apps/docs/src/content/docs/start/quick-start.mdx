@@ -1,0 +1,109 @@
+---
+title: Quick start
+description: Go from an empty directory to a working /ping command.
+sidebar:
+  order: 1
+---
+
+import { Aside, Steps } from "@astrojs/starlight/components";
+
+import AdapterPicker from "../../../components/AdapterPicker.svelte";
+
+This page takes you from `npx discord0 init` to a `/ping` command that replies
+in your own Discord server. It uses the default Cloudflare Workers adapter and
+npm, but every step works the same way with the other adapters and with pnpm,
+Yarn, or Bun.
+
+## Before you start
+
+You need:
+
+- [Node.js](https://nodejs.org) 22 or newer, or [Bun](https://bun.sh) 1.4.4 or
+  newer. The `discord0` CLI runs on Bun, and installs its own copy of Bun when
+  you start it from Node.js, so you don't have to install Bun yourself.
+- A Discord account and a server where you can add apps. A private test server
+  works best; create one from the **+** button in the Discord server list.
+- An HTTPS tunnel tool for local testing, such as
+  [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
+  or [ngrok](https://ngrok.com/docs/getting-started/).
+
+## Create a project
+
+Pick the host you plan to deploy to. You can
+[switch later](/guides/switching-adapters/).
+
+<AdapterPicker client:load />
+
+<Steps>
+
+1. Create the project and install its dependencies:
+
+   ```sh
+   npx discord0 init my-bot
+   cd my-bot
+   npm install
+   ```
+
+   `init` copies a starter into `my-bot` without installing anything. The
+   starter has one command in `src/index.ts`:
+
+   ```ts title="src/index.ts"
+   import { Discord } from "discord0";
+
+   const app = new Discord();
+
+   app.command("ping", "Replies with Pong!", () => "Pong!");
+
+   export default app;
+   ```
+
+2. Create a Discord application, add it to your test server, and copy its
+   credentials into `.env`. [Credentials](/start/credentials/) walks through
+   each value.
+
+   ```sh
+   cp .env.example .env
+   ```
+
+3. Start the local server:
+
+   ```sh
+   npx discord0 dev
+   ```
+
+   It prints the local endpoint and registers `/ping` with your test server:
+
+   ```txt
+   Discord interactions listening at http://127.0.0.1:3000/interactions
+   Synced 1 commands (guild 123456789012345678).
+   ```
+
+4. Discord can only reach HTTPS URLs, so start a tunnel to port 3000 in a
+   second terminal:
+
+   ```sh
+   cloudflared tunnel --url http://127.0.0.1:3000
+   ```
+
+5. In the [Developer Portal](https://discord.com/developers/applications),
+   open your application's **General Information** page and set
+   **Interactions Endpoint URL** to the tunnel URL followed by
+   `/interactions`, such as `https://example.trycloudflare.com/interactions`.
+   Save the change. Discord sends a signed test request, and the save only
+   succeeds if `discord0 dev` answers it.
+
+6. In your test server, type `/ping`. The app replies **Pong!**
+
+</Steps>
+
+<Aside type="tip">
+  The starter's `dev`, `deploy`, `sync`, and `typecheck` scripts run the same
+  commands, so `npm run dev`, `pnpm dev`, `yarn dev`, and `bun dev` work too.
+</Aside>
+
+## Next steps
+
+- [Local development](/start/local-development/) covers hot reload, command
+  sync, and tunnels in more detail.
+- [Deploy](/start/deploy/) puts the app on your host, so it keeps running when
+  your computer is off.

@@ -1,0 +1,13 @@
+// Serves the built site from Cloudflare Workers static assets.
+// `bun run deploy` (or the Docs workflow) builds, then uploads dist/.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "discord0-docs",
+  "compatibility_date": "2026-11-03",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page",
+  },
+  "routes": [{ "pattern": "discord0.babyak.dev", "custom_domain": true }],
+  "workers_dev": false,
+}
