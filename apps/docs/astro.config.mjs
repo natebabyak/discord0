@@ -45,6 +45,7 @@ export default defineConfig({
             { slug: "guides/features" },
             { slug: "guides/scheduled-tasks" },
             { slug: "guides/webhooks" },
+            { slug: "guides/events" },
           ],
         },
         {

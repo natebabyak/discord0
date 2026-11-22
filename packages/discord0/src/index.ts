@@ -55,6 +55,16 @@ export type {
   TaskData,
   TaskHandler,
 } from "./tasks/types";
+export { EventContext } from "./events/context";
+export type {
+  DiscordEvent,
+  EventBody,
+  EventData,
+  EventDataMap,
+  EventHandler,
+  EventsData,
+  EventType,
+} from "./events/types";
 export { WebhookContext, WebhookRequest } from "./webhooks/context";
 export { verifyHmac, type HmacOptions } from "./webhooks/verify-hmac";
 export type {

@@ -66,9 +66,11 @@ discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
 Bundles the entry point's default export with the adapter into
 `.discord0/<adapter>`, writes each [scheduled task](/guides/scheduled-tasks/)
-and [webhook route](/guides/webhooks/) into the host's config, uploads it with
-the provider's CLI, then syncs commands. It prints each webhook URL next to the
-Interactions endpoint. An adapter name loads `@discord0/adapter-<name>` instead
+and [webhook route](/guides/webhooks/), and the
+[events endpoint](/guides/events/) when the app handles webhook events, into the
+host's config, uploads it with the provider's CLI, then syncs commands. It
+prints each webhook URL and the Webhook Events URL next to the Interactions
+endpoint. An adapter name loads `@discord0/adapter-<name>` instead
 of the config's adapter. The `node` and `bun` adapters build a server to run
 yourself instead of uploading. See [Deploy](/start/deploy/).
 

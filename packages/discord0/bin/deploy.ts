@@ -4,6 +4,7 @@ import {
   buildDeployment,
   deploymentEndpoint,
   deploymentHint,
+  eventsEndpoint,
   isSelfHosted,
   loadAdapter,
   webhookEndpoints,
@@ -14,8 +15,8 @@ import { syncProject } from "./sync";
 export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
 Bundles the entry point's default export with the adapter, writes each
-app.task() schedule and app.webhook() path into the host's config, uploads it
-with the provider's CLI, then syncs commands. The adapter and entry point
+app.task() schedule, app.webhook() path, and app.event() endpoint into the
+host's config, uploads it with the provider's CLI, then syncs commands. The adapter and entry point
 default to adapter and entry in discord0.config.ts; an adapter name loads
 @discord0/adapter-<name> instead.
 
@@ -188,6 +189,10 @@ export async function deploy(
         ),
       ].join("\n"),
     );
+  if (built.events)
+    console.log(
+      `Routed webhook events at ${built.events.path}: ${built.events.types.join(", ")}`,
+    );
   if (isSelfHosted(adapter)) {
     console.log(
       `Start it from that directory with: ${adapter.start.join(" ")}\nSet DISCORD_PUBLIC_KEY and DISCORD_BOT_TOKEN in its environment, and serve it over HTTPS.`,
@@ -212,6 +217,10 @@ export async function deploy(
     if (endpoint)
       for (const url of webhookEndpoints(endpoint, built.webhooks))
         console.log(`Webhook endpoint: ${url}`);
+    if (endpoint && built.events)
+      console.log(
+        `Webhook Events URL: ${eventsEndpoint(endpoint, built.events)}\nSet it under Webhooks in the Developer Portal, and enable: ${built.events.types.join(", ")}`,
+      );
   }
   if (!target) return 0;
   const synced = await sync(entry, cwd, target.guild);
