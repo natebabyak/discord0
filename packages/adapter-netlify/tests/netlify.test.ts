@@ -4,10 +4,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
+import { buildDeployment, deploymentEndpoint } from "discord0";
 
 import { netlify } from "../src";
-import { target } from "../src/deploy";
+import adapter from "../src/adapter";
+
+const target = adapter();
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -44,8 +46,10 @@ test("builds a function routed at /interactions", async () => {
     join(cwd, "src", "index.ts"),
     "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
   );
-  const module = fileURLToPath(new URL("../src/index.ts", import.meta.url));
-  const built = await buildDeployment({ module, target }, "src/index.ts", cwd);
+  expect(fileURLToPath(target.runtime.module)).toBe(
+    fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
   expect(
     await readFile(join(built.directory, "netlify.toml"), "utf8"),
   ).toContain('directory = "functions"');

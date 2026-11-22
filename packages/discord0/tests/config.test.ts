@@ -14,9 +14,20 @@ import { defineConfig } from "../src/config";
 const guild = "100000000000000789";
 
 test("defineConfig returns the config it is given", () => {
-  const config = { adapter: "vercel", sync: { deploy: false as const } };
+  const adapter = {
+    name: "fake",
+    runtime: { module: "/fake/index.js", export: "fake" },
+    platform: "node" as const,
+    output: "index.mjs",
+    start: ["node", "index.mjs"],
+  };
+  const config = { adapter, sync: { deploy: false as const } };
   expect(defineConfig(config)).toBe(config);
   expect(validateConfig(config)).toBe(config);
+  for (const bad of ["cloudflare", { name: "x" }])
+    expect(() => validateConfig({ adapter: bad })).toThrow(
+      "adapter must be an adapter",
+    );
 });
 
 test("dev syncs to the config guild unless turned off", () => {

@@ -5,8 +5,11 @@ import { join } from "node:path";
 import { Writable } from "node:stream";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import type { FetchApplication } from "discord0";
-import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
+import {
+  buildDeployment,
+  deploymentEndpoint,
+  type FetchApplication,
+} from "discord0";
 
 import {
   aws,
@@ -15,7 +18,9 @@ import {
   type ResponseMetadata,
   toRequest,
 } from "../src";
-import { target } from "../src/deploy";
+import adapter from "../src/adapter";
+
+const target = adapter();
 
 type Handler = (
   event: FunctionUrlEvent,
@@ -150,8 +155,10 @@ test("builds a streaming Lambda with a Function URL", async () => {
     join(cwd, "src", "index.ts"),
     "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
   );
-  const module = fileURLToPath(new URL("../src/index.ts", import.meta.url));
-  const built = await buildDeployment({ module, target }, "src/index.ts", cwd);
+  expect(fileURLToPath(target.runtime.module)).toBe(
+    fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
   const config = await Bun.file(
     join(built.directory, "serverless.json"),
   ).json();

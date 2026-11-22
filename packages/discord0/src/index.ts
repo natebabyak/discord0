@@ -50,3 +50,12 @@ export {
   SeparatorSpacingSize,
 } from "discord-api-types/v10";
 export type { APIInteraction } from "discord-api-types/v10";
+export { defineConfig, type Discord0Config, type SyncScope } from "./config";
+export {
+  buildDeployment,
+  deploymentEndpoint,
+  deploymentHint,
+  type Adapter,
+  type HostedAdapter,
+  type SelfHostedAdapter,
+} from "./deploy";

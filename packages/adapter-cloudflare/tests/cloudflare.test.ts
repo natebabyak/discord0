@@ -4,11 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import type { FetchApplication } from "discord0";
-import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
+import {
+  buildDeployment,
+  deploymentEndpoint,
+  type FetchApplication,
+} from "discord0";
 
 import { cloudflare } from "../src";
-import { target } from "../src/deploy";
+import adapter from "../src/adapter";
+
+const target = adapter();
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -56,8 +61,10 @@ test("builds a module Worker with nodejs_compat", async () => {
     join(cwd, "src", "index.ts"),
     "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('worker'); } };",
   );
-  const module = fileURLToPath(new URL("../src/index.ts", import.meta.url));
-  const built = await buildDeployment({ module, target }, "src/index.ts", cwd);
+  expect(fileURLToPath(target.runtime.module)).toBe(
+    fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
   const config = await Bun.file(join(built.directory, "wrangler.json")).json();
   expect(config).toMatchObject({
     name: "my-bot",

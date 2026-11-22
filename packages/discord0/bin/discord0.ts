@@ -11,7 +11,7 @@ import {
   parseGuild,
   resolveSync,
 } from "./config";
-import { type Adapter, adapters, init } from "./init";
+import { type AdapterName, adapters, init } from "./init";
 import { sync, usage as syncUsage } from "./sync";
 
 const packageDirectory = join(import.meta.dir, "..");
@@ -171,7 +171,7 @@ if (command === "init") {
     process.exit(0);
   }
   const directory = parsed.positionals[0] ?? ".";
-  const adapter = parsed.values.adapter as Adapter;
+  const adapter = parsed.values.adapter as AdapterName;
   if (parsed.positionals.length > 1 || !directory.trim())
     fail("Pass at most one directory.");
   if (!adapters.includes(adapter))
@@ -188,7 +188,7 @@ server ID (DISCORD_GUILD_ID), then run:
   bun dev
 
 Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
-Deploy with bun run deploy. See README.md for details.`);
+Deploy with bun run deploy.`);
     process.exit(0);
   } catch (error) {
     console.error(`Could not create project: ${message(error)}`);

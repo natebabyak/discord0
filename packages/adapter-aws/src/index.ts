@@ -111,3 +111,5 @@ export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
     }
   });
 }
+
+export { default } from "./adapter";

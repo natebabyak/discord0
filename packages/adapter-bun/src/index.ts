@@ -83,3 +83,5 @@ export async function serve(
   );
   return { server, url, close };
 }
+
+export { default } from "./adapter";

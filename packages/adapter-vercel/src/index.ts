@@ -9,3 +9,5 @@ export function vercel(app: FetchApplication) {
     },
   };
 }
+
+export { default } from "./adapter";

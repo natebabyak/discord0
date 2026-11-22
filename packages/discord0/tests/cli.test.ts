@@ -93,7 +93,7 @@ describe("discord0 init", () => {
     expect(manifest.scripts.sync).toBe("discord0 sync");
     expect(
       await readFile(join(destination, "discord0.config.ts"), "utf8"),
-    ).toContain('adapter: "cloudflare"');
+    ).toContain('import adapter from "@discord0/adapter-cloudflare";');
     expect(resolve(destination, manifest.dependencies.discord0.slice(5))).toBe(
       resolve(packageDirectory),
     );
@@ -110,7 +110,7 @@ describe("discord0 init", () => {
     const other = await Bun.file(join(cwd, "other", "package.json")).json();
     expect(
       await readFile(join(cwd, "other", "discord0.config.ts"), "utf8"),
-    ).toContain('adapter: "vercel"');
+    ).toContain('import adapter from "@discord0/adapter-vercel";');
     expect(Object.keys(other.devDependencies)).toContain(
       "@discord0/adapter-vercel",
     );
@@ -184,9 +184,10 @@ describe("discord0 init", () => {
   test("cannot copy the template into itself", async () => {
     const cwd = await temporaryDirectory();
     const copy = join(cwd, "package");
-    await cp(join(packageDirectory, "bin"), join(copy, "bin"), {
-      recursive: true,
-    });
+    for (const directory of ["bin", "src"])
+      await cp(join(packageDirectory, directory), join(copy, directory), {
+        recursive: true,
+      });
     await cp(
       join(packageDirectory, "package.json"),
       join(copy, "package.json"),

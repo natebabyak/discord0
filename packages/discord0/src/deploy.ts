@@ -8,27 +8,33 @@ import {
   resolve,
   sep,
 } from "node:path";
+import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
-/**
- * The contract between `discord0 deploy <name>` and an adapter package.
- * `@discord0/adapter-<name>/deploy` exports one of these as `target`; the
- * package root exports `<name>(app) => providerHandler`.
- */
-export interface DeployTarget {
-  /** Provider name shown in CLI output, and the adapter function's export name. */
+interface AdapterBase {
+  /** Name shown in CLI output, and the build directory `.discord0/<name>`. */
   name: string;
-  /** Bun.build target for the bundled function. */
-  platform: "browser" | "node";
-  /** Bundle path inside the deployment directory, such as `worker.mjs`. */
+  /**
+   * The module, as an absolute path or `file:` URL such as
+   * `import.meta.resolve("./index.ts")`, and its named export that wraps the
+   * app: `(app) => handler`.
+   */
+  runtime: { module: string; export: string };
+  /** Bun.build target for the bundle. */
+  platform: "browser" | "node" | "bun";
+  /** Bundle path inside the build directory, such as `worker.mjs`. */
   output: string;
-  /** Modules the provider installs instead of bundling. */
+  /** Modules the host installs instead of bundling. */
   external?: string[];
   /** Extra source appended to the generated entry module; `handler` is the adapted app. */
   entry?: string;
-  /** Provider config files, keyed by path inside the deployment directory. */
-  files(project: { name: string }): Record<string, string>;
-  /** Arguments after `bun x` that upload the deployment directory. */
+  /** Host config files, keyed by path inside the build directory. */
+  files?(project: { name: string }): Record<string, string>;
+}
+
+/** An adapter whose build `discord0 deploy` uploads with the provider's CLI. */
+export interface HostedAdapter extends AdapterBase {
+  /** Arguments after `bun x` that upload the build directory. */
   command(options: { prod: boolean }): string[];
   /** Regular expressions, tried in order, whose first group or match is the host URL. */
   urlPatterns: string[];
@@ -36,43 +42,65 @@ export interface DeployTarget {
   urlHint: string;
 }
 
-export interface ResolvedAdapter {
-  /** Absolute path of the runtime adapter module. */
-  module: string;
-  target: DeployTarget;
+/** An adapter whose build is a server you run yourself. */
+export interface SelfHostedAdapter extends AdapterBase {
+  /** The command, run in the build directory, that starts the server. */
+  start: string[];
 }
 
-/** Find @discord0/adapter-<name> in the project, so each provider is its own install. */
-export async function resolveAdapter(
-  name: string,
-  cwd: string,
-): Promise<ResolvedAdapter> {
+/**
+ * What an adapter package's default export returns. Set it as `adapter` in
+ * `discord0.config.ts`, like `adapter: adapter()`.
+ */
+export type Adapter = HostedAdapter | SelfHostedAdapter;
+
+const identifier = /^[A-Za-z_$][\w$]*$/;
+const adapterName = /^[a-z0-9][a-z0-9-]*$/;
+
+/** Throws unless `value` is an adapter; `source` names it in the error. */
+export function assertAdapter(
+  value: unknown,
+  source: string,
+): asserts value is Adapter {
+  const adapter = value as Partial<HostedAdapter & SelfHostedAdapter> | null;
+  const valid =
+    typeof adapter === "object" &&
+    adapter !== null &&
+    typeof adapter.name === "string" &&
+    adapterName.test(adapter.name) &&
+    typeof adapter.runtime?.module === "string" &&
+    typeof adapter.runtime.export === "string" &&
+    identifier.test(adapter.runtime.export) &&
+    typeof adapter.output === "string" &&
+    (adapter.files === undefined || typeof adapter.files === "function") &&
+    (Array.isArray(adapter.start) || typeof adapter.command === "function");
+  if (!valid)
+    throw new Error(
+      `${source} must be an adapter, such as adapter() from @discord0/adapter-cloudflare`,
+    );
+}
+
+export function isSelfHosted(adapter: Adapter): adapter is SelfHostedAdapter {
+  return "start" in adapter;
+}
+
+/** Load @discord0/adapter-<name> from the project and call its default export. */
+export async function loadAdapter(name: string, cwd: string): Promise<Adapter> {
   const specifier = `@discord0/adapter-${name}`;
-  let module: string;
-  let deploy: string;
+  let path: string;
   try {
-    module = Bun.resolveSync(specifier, cwd);
+    path = Bun.resolveSync(specifier, cwd);
   } catch {
     throw new Error(
       `Could not find ${specifier}. Install it with: bun add -d ${specifier}`,
     );
   }
-  try {
-    deploy = Bun.resolveSync(`${specifier}/deploy`, cwd);
-  } catch {
-    // Self-hosted adapters such as node and bun have nothing to upload.
-    throw new Error(
-      `${specifier} has no deploy target. Run it on your own server; see its README.`,
-    );
-  }
-  const target: DeployTarget | undefined = (await import(deploy)).target;
-  if (!target || typeof target.files !== "function")
-    throw new Error(`${specifier}/deploy must export a DeployTarget as target`);
-  if (!/^[A-Za-z_$][\w$]*$/.test(target.name))
-    throw new Error(
-      `${specifier}/deploy has an invalid target name: ${target.name}`,
-    );
-  return { module, target };
+  const create: unknown = (await import(path)).default;
+  if (typeof create !== "function")
+    throw new Error(`${specifier} must export default an adapter function`);
+  const adapter: unknown = create();
+  assertAdapter(adapter, `${specifier}'s default export`);
+  return adapter;
 }
 
 function projectName(manifest: { name?: unknown }, cwd: string) {
@@ -87,11 +115,10 @@ function projectName(manifest: { name?: unknown }, cwd: string) {
 
 /** Build only application code, never copy local env files or the source tree. */
 export async function buildDeployment(
-  adapter: ResolvedAdapter,
+  adapter: Adapter,
   entry: string,
   cwd = process.cwd(),
 ) {
-  const { target } = adapter;
   const source = resolve(cwd, entry);
   if (!(await stat(source)).isFile())
     throw new Error(`Entry point is not a file: ${source}`);
@@ -108,24 +135,26 @@ export async function buildDeployment(
     throw new Error(
       "Choose an entry point outside .discord0 (generated deployment files).",
     );
-  const output = join(generated, target.name);
+  const output = join(generated, adapter.name);
   const importPath = (path: string) =>
     JSON.stringify(path.replaceAll("\\", "/"));
+  const { module } = adapter.runtime;
+  const runtime = module.startsWith("file:") ? fileURLToPath(module) : module;
   const wrapper = [
     `import app from ${importPath(source)};`,
-    `import { ${target.name} as adapter } from ${importPath(adapter.module)};`,
+    `import { ${adapter.runtime.export} as adapt } from ${importPath(runtime)};`,
     `if (!app || typeof app.fetch !== "function") throw new Error("The entry point must export default an app with fetch(request, execution)");`,
-    `const handler = adapter(app);`,
+    `const handler = adapt(app);`,
     `export default handler;`,
-    target.entry ?? "",
+    adapter.entry ?? "",
   ].join("\n");
   const built = await Bun.build({
     throw: false,
     entrypoints: ["discord0:deployment"],
-    target: target.platform,
+    target: adapter.platform,
     format: "esm",
     env: "disable",
-    external: target.external ?? [],
+    external: adapter.external ?? [],
     plugins: [
       {
         name: "discord0-deployment",
@@ -150,22 +179,25 @@ export async function buildDeployment(
       "Deployment requires a single JavaScript bundle; asset imports are not supported.",
     );
   const files = {
-    [target.output]: await built.outputs[0]!.text(),
-    ...target.files({ name: projectName(manifest, cwd) }),
+    [adapter.output]: await built.outputs[0]!.text(),
+    ...adapter.files?.({ name: projectName(manifest, cwd) }),
   };
   for (const [path, contents] of Object.entries(files)) {
     const file = resolve(output, path);
     if (relative(output, file).startsWith(".."))
-      throw new Error(`${target.name} wrote outside its directory: ${path}`);
+      throw new Error(`${adapter.name} wrote outside its directory: ${path}`);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(file, contents);
   }
   return { directory: output };
 }
 
-export function deploymentEndpoint(target: DeployTarget, output: string) {
+export function deploymentEndpoint(
+  adapter: Pick<HostedAdapter, "urlPatterns">,
+  output: string,
+) {
   const text = stripVTControlCharacters(output);
-  for (const pattern of target.urlPatterns) {
+  for (const pattern of adapter.urlPatterns) {
     const match = new RegExp(pattern, "im").exec(text);
     if (!match) continue;
     try {
@@ -179,6 +211,6 @@ export function deploymentEndpoint(target: DeployTarget, output: string) {
   return undefined;
 }
 
-export function deploymentHint(target: DeployTarget) {
-  return `Could not find a deployment URL. Use ${target.urlHint} and append /interactions.`;
+export function deploymentHint(adapter: Pick<HostedAdapter, "urlHint">) {
+  return `Could not find a deployment URL. Use ${adapter.urlHint} and append /interactions.`;
 }

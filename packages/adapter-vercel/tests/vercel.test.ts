@@ -4,9 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { buildDeployment, deploymentEndpoint } from "discord0/deploy";
+import { buildDeployment, deploymentEndpoint } from "discord0";
 
-import { target } from "../src/deploy";
+import adapter from "../src/adapter";
+
+const target = adapter();
 
 const lifetimes: Promise<unknown>[] = [];
 mock.module("@vercel/functions", () => ({
@@ -42,8 +44,10 @@ test("builds a Node function with a rewrite and an installed SDK", async () => {
     join(cwd, "src", "index.ts"),
     "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
   );
-  const module = fileURLToPath(new URL("../src/index.ts", import.meta.url));
-  const built = await buildDeployment({ module, target }, "src/index.ts", cwd);
+  expect(fileURLToPath(target.runtime.module)).toBe(
+    fileURLToPath(new URL("../src/index.ts", import.meta.url)),
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
   expect(
     (await Bun.file(join(built.directory, "vercel.json")).json()).rewrites,
   ).toEqual([{ source: "/interactions", destination: "/api/interactions" }]);

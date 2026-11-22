@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 
 const packages = fileURLToPath(new URL("../../", import.meta.url));
 const root = join(packages, "..");
-const adapters = ["cloudflare", "vercel", "netlify", "aws"];
+const adapters = ["cloudflare", "vercel", "netlify", "aws", "node", "bun"];
 
 function run(cwd: string, command: [string, ...string[]]) {
   const result = spawnSync(command[0], command.slice(1), {
