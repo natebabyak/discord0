@@ -23,6 +23,8 @@ jobs:
         run: bun run typecheck
       - name: Test
         run: bun run test
+      - name: Build docs
+        run: bun run build
       - name: Test packed starter
         run: bun run test:starter
 

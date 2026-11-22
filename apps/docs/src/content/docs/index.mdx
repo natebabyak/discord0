@@ -1,0 +1,49 @@
+---
+title: Discord0
+description: A minimal, Hono-style router for Discord HTTP interactions, deployed to serverless hosts.
+template: splash
+hero:
+  tagline: A minimal, Hono-style router for Discord HTTP interactions that scales to zero on serverless hosts.
+  actions:
+    - text: Quick start
+      link: /start/quick-start/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/natebabyak/discord0
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from "@astrojs/starlight/components";
+
+```ts title="src/index.ts"
+import { Discord } from "discord0";
+
+const app = new Discord();
+
+app.command("ping", "Replies with Pong!", () => "Pong!");
+app.component("approve:{id}", (c) => c.update(`Approved ${c.params.id}`));
+
+export default app;
+```
+
+<CardGrid>
+  <Card title="One app, six hosts" icon="rocket">
+    The same code runs on Cloudflare Workers, Vercel, Netlify, AWS Lambda, or a
+    Node.js or Bun server. Pick a host with an
+    [adapter](/guides/switching-adapters/).
+  </Card>
+  <Card title="Slow handlers just work" icon="seti:clock">
+    Handlers that take longer than two seconds are deferred for you, and the
+    adapter keeps the host alive until the reply is sent. [Deferred
+    work](/guides/deferred-work/) explains the limits.
+  </Card>
+  <Card title="Local first" icon="laptop">
+    `discord0 dev` serves `/interactions` with hot reload and syncs your
+    commands to a test server as you edit.
+  </Card>
+  <Card title="Ship with one command" icon="cloud-download">
+    `discord0 deploy` bundles your app, uploads it with the provider's CLI, and
+    registers your commands.
+  </Card>
+</CardGrid>
