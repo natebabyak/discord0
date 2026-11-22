@@ -310,6 +310,10 @@ export async function buildDeployment(
     target: adapter.platform,
     format: "esm",
     env: "disable",
+    minify: true,
+    // Linked map stays next to the bundle for local stack traces; adapters
+    // that upload a whole directory exclude `*.map` so hosts do not serve it.
+    sourcemap: "linked",
     external: adapter.external ?? [],
     plugins: [
       {
@@ -330,12 +334,30 @@ export async function buildDeployment(
   });
   if (!built.success)
     throw new AggregateError(built.logs, "Deployment build failed");
-  if (built.outputs.length !== 1)
+  const script = built.outputs.find((file) => file.kind === "entry-point");
+  const map = built.outputs.find((file) => file.kind === "sourcemap");
+  if (
+    !script ||
+    built.outputs.some(
+      (file) => file.kind !== "entry-point" && file.kind !== "sourcemap",
+    )
+  )
     throw new Error(
       "Deployment requires a single JavaScript bundle; asset imports are not supported.",
     );
+  // Bun names the virtual entry `discord0:deployment.js`; point the map at the
+  // real output filename so linked maps resolve next to the written file.
+  const mapFile = `${adapter.output}.map`;
+  const mapName = basename(mapFile);
+  let bundle = await script.text();
+  if (map)
+    bundle = bundle.replace(
+      /\/\/# sourceMappingURL=.*$/m,
+      `//# sourceMappingURL=${mapName}`,
+    );
   const files = {
-    [adapter.output]: await built.outputs[0]!.text(),
+    [adapter.output]: bundle,
+    ...(map ? { [mapFile]: await map.text() } : {}),
     ...adapter.files?.(project),
   };
   const contained = (path: string) => {

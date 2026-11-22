@@ -41,6 +41,8 @@ export default function adapter(): HostedAdapter {
         engines: { node: "22.x" },
         dependencies: { "@vercel/functions": "^3.0.0" },
       }),
+      // Keep linked sourcemaps local; Vercel would otherwise upload the whole tree.
+      ".vercelignore": "*.map\n.discord0-files.json\n",
       "vercel.json": json({
         framework: null,
         rewrites: rewrites(webhooks),

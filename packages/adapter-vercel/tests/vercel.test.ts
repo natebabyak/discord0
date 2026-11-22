@@ -68,11 +68,18 @@ test("builds a Node function with a rewrite and an installed SDK", async () => {
   expect(
     (await Bun.file(join(built.directory, "package.json")).json()).dependencies,
   ).toHaveProperty("@vercel/functions");
+  expect(await readFile(join(built.directory, ".vercelignore"), "utf8")).toBe(
+    "*.map\n.discord0-files.json\n",
+  );
   const code = await readFile(
     join(built.directory, "api/interactions.mjs"),
     "utf8",
   );
-  expect(code).toContain('from "@vercel/functions"');
+  expect(code).toContain("@vercel/functions");
+  expect(code).toContain("//# sourceMappingURL=interactions.mjs.map");
+  expect(
+    await Bun.file(join(built.directory, "api/interactions.mjs.map")).exists(),
+  ).toBe(true);
   // Stand in for the SDK Vercel installs, without contacting Vercel.
   const sdk = join(built.directory, "node_modules", "@vercel", "functions");
   await mkdir(sdk, { recursive: true });
