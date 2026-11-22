@@ -11,7 +11,6 @@
     "src",
     "bin",
     "template",
-    "README.md",
     "LICENSE"
   ],
   "type": "module",
@@ -20,13 +19,11 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./config": "./src/config.ts",
-    "./deploy": "./src/deploy.ts",
-    "./schema": "./src/generated/discord-api.d.ts"
+    "./openapi": "./src/generated/discord-api.d.ts"
   },
   "scripts": {
     "typecheck": "bun check",
-    "schema": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
+    "openapi": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
     "test": "bun test ./tests",
     "test:starter": "bun test ./integration-tests"
   },

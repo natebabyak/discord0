@@ -17,23 +17,29 @@ import {
   buildDeployment,
   deploymentEndpoint,
   deploymentHint,
-  type DeployTarget,
-  resolveAdapter,
+  type HostedAdapter,
+  loadAdapter,
 } from "../src/deploy";
 
 const roots: string[] = [];
 const cli = fileURLToPath(new URL("../bin/discord0.ts", import.meta.url));
 
-const target = {
-  name: "fake",
-  platform: "browser",
-  output: "fn/handler.mjs",
-  entry: "export const marker = 1; export { handler };",
-  files: ({ name }) => ({ "config.json": JSON.stringify({ name }) }),
-  command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
-  urlPatterns: [String.raw`Live at (https://\S+)`],
-  urlHint: "the fake dashboard",
-} satisfies DeployTarget;
+/** The fake adapter, with the runtime installed in `cwd`. */
+const fake = (cwd: string) =>
+  ({
+    name: "fake",
+    runtime: {
+      module: join(cwd, "node_modules/@discord0/adapter-fake/index.js"),
+      export: "fake",
+    },
+    platform: "browser",
+    output: "fn/handler.mjs",
+    entry: "export const marker = 1; export { handler };",
+    files: ({ name }) => ({ "config.json": JSON.stringify({ name }) }),
+    command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
+    urlPatterns: [String.raw`Live at (https://\S+)`],
+    urlHint: "the fake dashboard",
+  }) satisfies HostedAdapter;
 
 /** A project with an app and a fake @discord0/adapter-fake installed. */
 async function project() {
@@ -66,20 +72,18 @@ async function project() {
     JSON.stringify({
       name: "@discord0/adapter-fake",
       type: "module",
-      exports: { ".": "./index.js", "./deploy": "./deploy.js" },
+      exports: { ".": "./index.js" },
     }),
   );
   await writeFile(
     join(adapter, "index.js"),
-    "export const fake = (app) => ({ fetch: (request, ctx) => app.fetch(request, ctx) });",
-  );
-  await writeFile(
-    join(adapter, "deploy.js"),
-    `export const target = {
+    `export const fake = (app) => ({ fetch: (request, ctx) => app.fetch(request, ctx) });
+    export default () => ({
       name: "fake", platform: "browser", output: "fn/handler.mjs",
+      runtime: { module: import.meta.url, export: "fake" },
       files: () => ({}), command: ({ prod }) => ["fake-cli", "deploy", ...(prod ? ["--prod"] : [])],
       urlPatterns: [String.raw\`Live at (https://\\S+)\`], urlHint: "the fake dashboard",
-    };`,
+    });`,
   );
   return cwd;
 }
@@ -98,10 +102,7 @@ afterEach(async () => {
 
 test("builds the default export through the adapter without copying secrets", async () => {
   const cwd = await project();
-  const adapter = {
-    module: join(cwd, "node_modules/@discord0/adapter-fake/index.js"),
-    target,
-  };
+  const adapter = fake(cwd);
   const built = await buildDeployment(adapter, "src/index.ts", cwd);
   expect(built.directory).toBe(join(cwd, ".discord0", "fake"));
   const code = await readFile(join(built.directory, "fn/handler.mjs"), "utf8");
@@ -136,7 +137,7 @@ test("builds the default export through the adapter without copying secrets", as
 
 test("build failures keep the previous bundle and generated files stay contained", async () => {
   const cwd = await project();
-  const adapter = await resolveAdapter("fake", cwd);
+  const adapter = await loadAdapter("fake", cwd);
   const built = await buildDeployment(adapter, "src/index.ts", cwd);
   const previous = await readFile(
     join(built.directory, "fn/handler.mjs"),
@@ -155,10 +156,7 @@ test("build failures keep the previous bundle and generated files stay contained
   await writeFile(join(cwd, "src/index.ts"), "export default { fetch() {} };");
   await expect(
     buildDeployment(
-      {
-        ...adapter,
-        target: { ...adapter.target, files: () => ({ "../escape": "" }) },
-      },
+      { ...adapter, files: () => ({ "../escape": "" }) },
       "src/index.ts",
       cwd,
     ),
@@ -167,23 +165,30 @@ test("build failures keep the previous bundle and generated files stay contained
 
 test("resolves @discord0/adapter-<name> from the project and explains missing installs", async () => {
   const cwd = await project();
-  const adapter = await resolveAdapter("fake", cwd);
-  expect(adapter.module).toEndWith(
+  const adapter = await loadAdapter("fake", cwd);
+  expect(adapter.runtime.module).toEndWith(
     join("@discord0", "adapter-fake", "index.js"),
   );
-  expect(adapter.target.name).toBe("fake");
-  await expect(resolveAdapter("cloudflare", cwd)).rejects.toThrow(
+  expect(adapter.name).toBe("fake");
+  await expect(loadAdapter("cloudflare", cwd)).rejects.toThrow(
     "bun add -d @discord0/adapter-cloudflare",
   );
-  const server = join(cwd, "node_modules", "@discord0", "adapter-server");
-  await mkdir(server, { recursive: true });
-  await writeFile(
-    join(server, "package.json"),
-    JSON.stringify({ name: "@discord0/adapter-server", main: "index.js" }),
+  const install = async (name: string, source: string) => {
+    const directory = join(cwd, "node_modules", "@discord0", `adapter-${name}`);
+    await mkdir(directory, { recursive: true });
+    await writeFile(
+      join(directory, "package.json"),
+      JSON.stringify({ name: `@discord0/adapter-${name}`, main: "index.js" }),
+    );
+    await writeFile(join(directory, "index.js"), source);
+  };
+  await install("named", "export const named = () => {};");
+  await expect(loadAdapter("named", cwd)).rejects.toThrow(
+    "@discord0/adapter-named must export default an adapter function",
   );
-  await writeFile(join(server, "index.js"), "export const server = () => {};");
-  await expect(resolveAdapter("server", cwd)).rejects.toThrow(
-    "@discord0/adapter-server has no deploy target",
+  await install("empty", "export default () => ({});");
+  await expect(loadAdapter("empty", cwd)).rejects.toThrow(
+    "@discord0/adapter-empty's default export must be an adapter",
   );
 });
 
@@ -304,7 +309,7 @@ test("deploys, prints the endpoint or hint, then syncs commands", async () => {
   expect(text).toContain(
     "Interactions endpoint: https://bot.example.com/interactions",
   );
-  expect(text).toContain(deploymentHint(target));
+  expect(text).toContain(deploymentHint(fake(cwd)));
   expect(text).toContain("command sync failed");
   expect(text).not.toContain("https://a.example/interactions");
 });
@@ -316,7 +321,8 @@ test("deploy takes the adapter, entry, and sync scope from discord0.config.ts", 
     await rename(join(cwd, "src", "index.ts"), join(cwd, "src", "bot.ts"));
     await writeFile(
       join(cwd, "discord0.config.ts"),
-      `export default { entry: "src/bot.ts", adapter: "fake", guild: "100000000000000789", sync: ${sync} };`,
+      `import adapter from "@discord0/adapter-fake";
+export default { entry: "src/bot.ts", adapter: adapter(), guild: "100000000000000789", sync: ${sync} };`,
     );
     return cwd;
   };
@@ -363,8 +369,49 @@ test("deploy takes the adapter, entry, and sync scope from discord0.config.ts", 
   ]);
 });
 
+test("self-hosted adapters build a server, print how to start it, and never upload", async () => {
+  const cwd = await project();
+  const runtime = join(cwd, "node_modules/@discord0/adapter-fake/index.js");
+  await writeFile(
+    join(cwd, "discord0.config.ts"),
+    `export default { adapter: {
+      name: "server", platform: "node", output: "index.mjs", start: ["node", "index.mjs"],
+      runtime: { module: ${JSON.stringify(runtime)}, export: "fake" },
+    } };`,
+  );
+  const calls: unknown[] = [];
+  const options = {
+    cwd,
+    run: async (command: string[]) => {
+      calls.push(command);
+      return { exitCode: 0, output: "" };
+    },
+    sync: async (entry: string) => {
+      calls.push({ sync: entry });
+      return 0;
+    },
+  };
+  const log = console.log;
+  const lines: string[] = [];
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    expect(await deploy(["--dry-run"], options)).toBe(0);
+    expect(await deploy(["--prod"], options)).toBe(0);
+  } finally {
+    console.log = log;
+  }
+  expect(calls).toEqual([{ sync: "src/index.ts" }]);
+  expect(lines.join("\n")).toContain(
+    "Start it from that directory with: node index.mjs",
+  );
+  const server = await import(
+    pathToFileURL(join(cwd, ".discord0", "server", "index.mjs")).href
+  );
+  expect(typeof server.default.fetch).toBe("function");
+});
+
 test("endpoint detection accepts only credential-free HTTPS URLs", () => {
-  const patterns = { ...target, urlPatterns: [String.raw`URL: (\S+)`] };
+  const patterns = { ...fake(""), urlPatterns: [String.raw`URL: (\S+)`] };
   expect(
     deploymentEndpoint(patterns, "\x1b[32mURL: https://ok.example/\x1b[0m"),
   ).toBe("https://ok.example/interactions");

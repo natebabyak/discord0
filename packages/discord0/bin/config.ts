@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
 
 import type { Discord0Config, SyncScope } from "../src/config";
+import { assertAdapter } from "../src/deploy";
 
 export const configFiles = [
   "discord0.config.ts",
@@ -13,7 +14,6 @@ export const configFiles = [
 ];
 
 const guildPattern = /^\d{17,20}$/;
-const adapterPattern = /^[a-z0-9][a-z0-9-]*$/;
 
 export function parseGuild(value: string | undefined) {
   if (value !== undefined && !guildPattern.test(value))
@@ -59,11 +59,12 @@ export function validateConfig(
   const { entry, adapter, guild, sync } = config;
   if (entry !== undefined && (typeof entry !== "string" || !entry.trim()))
     fail("entry must be a file path");
-  if (
-    adapter !== undefined &&
-    (typeof adapter !== "string" || !adapterPattern.test(adapter))
-  )
-    fail('adapter must be an adapter name, such as "cloudflare"');
+  if (adapter !== undefined)
+    try {
+      assertAdapter(adapter, "adapter");
+    } catch (error) {
+      fail((error as Error).message);
+    }
   if (
     guild !== undefined &&
     (typeof guild !== "string" || !guildPattern.test(guild))

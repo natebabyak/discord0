@@ -1,3 +1,5 @@
+import type { Adapter } from "./deploy";
+
 /** Where command definitions are registered: every server, or one test server. */
 export type SyncScope = "global" | "guild";
 
@@ -5,8 +7,11 @@ export type SyncScope = "global" | "guild";
 export interface Discord0Config {
   /** The module that default-exports the app (default: `src/index.ts`). */
   entry?: string;
-  /** Adapter `discord0 deploy` uses when none is passed, such as `"cloudflare"`. */
-  adapter?: string;
+  /**
+   * What `discord0 deploy` builds for when no adapter name is passed, such as
+   * `adapter()` imported from `@discord0/adapter-cloudflare`.
+   */
+  adapter?: Adapter;
   /** Test server ID for guild-scoped syncs. */
   guild?: string;
   /** When commands sync automatically. */

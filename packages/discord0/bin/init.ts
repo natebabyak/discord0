@@ -17,8 +17,15 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const adapters = ["cloudflare", "vercel", "netlify", "aws"] as const;
-export type Adapter = (typeof adapters)[number];
+export const adapters = [
+  "cloudflare",
+  "vercel",
+  "netlify",
+  "aws",
+  "node",
+  "bun",
+] as const;
+export type AdapterName = (typeof adapters)[number];
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const templateDirectory = join(packageDirectory, "template");
@@ -33,7 +40,7 @@ function inside(parent: string, child: string) {
 }
 
 /** A version range when published, or `file:` paths into this checkout. */
-async function dependencies(destination: string, adapter: Adapter) {
+async function dependencies(destination: string, adapter: AdapterName) {
   const framework = JSON.parse(
     await readFile(join(packageDirectory, "package.json"), "utf8"),
   );
@@ -49,7 +56,10 @@ async function dependencies(destination: string, adapter: Adapter) {
 }
 
 /** Copy the starter into a new or empty directory without installing anything. */
-export async function init(directory: string, adapter: Adapter = "cloudflare") {
+export async function init(
+  directory: string,
+  adapter: AdapterName = "cloudflare",
+) {
   if (!adapters.includes(adapter))
     throw new Error(
       `Unknown adapter: ${adapter}. Choose ${adapters.join(", ")}.`,
@@ -100,8 +110,8 @@ export async function init(directory: string, adapter: Adapter = "cloudflare") {
   await writeFile(
     join(destination, configFile),
     config.replace(
-      'adapter: "cloudflare"',
-      `adapter: ${JSON.stringify(adapter)}`,
+      '"@discord0/adapter-cloudflare"',
+      JSON.stringify(`@discord0/adapter-${adapter}`),
     ),
     { flag: "wx" },
   );

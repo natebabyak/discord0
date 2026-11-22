@@ -1,4 +1,4 @@
-import type * as SubpathSchema from "discord0/schema";
+import type * as SubpathOpenAPI from "discord0/openapi";
 
 // Compile-only contract checks: bun check must reject each marked invalid use.
 import {
@@ -7,21 +7,21 @@ import {
   Discord,
   type InferOptions,
 } from "../src";
-import type * as RootSchema from "../src/generated/discord-api";
+import type * as SourceOpenAPI from "../src/generated/discord-api";
 
-// Every schema export remains available from the root without runtime imports.
+// The discord0/openapi subpath exposes every generated OpenAPI type.
 type Assert<Value extends true> = Value;
 type Same<Left, Right> = [Left] extends [Right]
   ? [Right] extends [Left]
     ? true
     : false
   : false;
-export type SchemaContracts = [
-  Assert<Same<RootSchema.paths, SubpathSchema.paths>>,
-  Assert<Same<RootSchema.components, SubpathSchema.components>>,
-  Assert<Same<RootSchema.operations, SubpathSchema.operations>>,
-  Assert<Same<RootSchema.webhooks, SubpathSchema.webhooks>>,
-  Assert<Same<RootSchema.$defs, SubpathSchema.$defs>>,
+export type OpenAPIContracts = [
+  Assert<Same<SourceOpenAPI.paths, SubpathOpenAPI.paths>>,
+  Assert<Same<SourceOpenAPI.components, SubpathOpenAPI.components>>,
+  Assert<Same<SourceOpenAPI.operations, SubpathOpenAPI.operations>>,
+  Assert<Same<SourceOpenAPI.webhooks, SubpathOpenAPI.webhooks>>,
+  Assert<Same<SourceOpenAPI.$defs, SubpathOpenAPI.$defs>>,
 ];
 
 export function typeContracts() {

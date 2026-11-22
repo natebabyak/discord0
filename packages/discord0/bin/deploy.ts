@@ -4,18 +4,21 @@ import {
   buildDeployment,
   deploymentEndpoint,
   deploymentHint,
-  resolveAdapter,
+  isSelfHosted,
+  loadAdapter,
 } from "../src/deploy";
 import { loadConfig, parseGuild, parseScope, resolveSync } from "./config";
 import { syncProject } from "./sync";
 
 export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
-Bundles the entry point's default export with @discord0/adapter-<name>, uploads it
-with the provider's CLI, then syncs commands. The adapter and entry point default
-to adapter and entry in discord0.config.ts.
+Bundles the entry point's default export with the adapter, uploads it with the
+provider's CLI, then syncs commands. The adapter and entry point default to
+adapter and entry in discord0.config.ts; an adapter name loads
+@discord0/adapter-<name> instead.
 
-Adapters: cloudflare, vercel, netlify, aws (install @discord0/adapter-<name> first)
+Adapters: cloudflare, vercel, netlify, aws, node, bun
+(node and bun build a server to run yourself instead of uploading)
 
 Options:
   --prod        Production on Vercel/Netlify, the prod stage on AWS
@@ -152,32 +155,40 @@ export async function deploy(
     return 0;
   }
   const config = await loadConfig(cwd);
-  const name = options.adapter ?? config.adapter;
-  if (!name)
+  const entry = options.entry ?? config.entry ?? "src/index.ts";
+  // Resolve before building, so a bad sync setting fails fast.
+  const target = resolveSync(options, config.sync?.deploy ?? "global", config);
+  const adapter = options.adapter
+    ? await loadAdapter(options.adapter, cwd)
+    : config.adapter;
+  if (!adapter)
     throw new Error(
       `Choose an adapter, or set adapter in discord0.config.ts.\n\n${usage}`,
     );
-  const entry = options.entry ?? config.entry ?? "src/index.ts";
-  // Resolve before uploading, so a bad sync setting fails fast.
-  const target = resolveSync(options, config.sync?.deploy ?? "global", config);
-  const adapter = await resolveAdapter(name, cwd);
   const built = await buildDeployment(adapter, entry, cwd);
-  const command = [
-    "x",
-    ...adapter.target.command({ prod: options.prod }),
-    ...options.providerArgs,
-  ];
-  console.log(`Built ${adapter.target.name} deployment in ${built.directory}`);
-  if (options.dryRun) {
-    console.log(`From that directory: bun ${command.join(" ")}`);
-    return 0;
+  console.log(`Built ${adapter.name} deployment in ${built.directory}`);
+  if (isSelfHosted(adapter)) {
+    console.log(
+      `Start it from that directory with: ${adapter.start.join(" ")}\nSet DISCORD_PUBLIC_KEY and DISCORD_BOT_TOKEN in its environment, and serve it over HTTPS.`,
+    );
+    if (options.dryRun) return 0;
+  } else {
+    const command = [
+      "x",
+      ...adapter.command({ prod: options.prod }),
+      ...options.providerArgs,
+    ];
+    if (options.dryRun) {
+      console.log(`From that directory: bun ${command.join(" ")}`);
+      return 0;
+    }
+    const result = await run([process.execPath, ...command], built.directory);
+    if (result.exitCode !== 0) return result.exitCode;
+    const endpoint = deploymentEndpoint(adapter, result.output);
+    console.log(
+      `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter)}`,
+    );
   }
-  const result = await run([process.execPath, ...command], built.directory);
-  if (result.exitCode !== 0) return result.exitCode;
-  const endpoint = deploymentEndpoint(adapter.target, result.output);
-  console.log(
-    `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter.target)}`,
-  );
   if (!target) return 0;
   const synced = await sync(entry, cwd, target.guild);
   if (synced !== 0)
