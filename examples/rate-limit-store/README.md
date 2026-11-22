@@ -8,10 +8,10 @@ temporary Cloudflare ban.
 Pass one `RateLimitStore` through `new Discord({ rateLimitStore })` so every
 isolate that shares the token coordinates:
 
-| File | Backend |
-| ---- | ------- |
-| [`src/upstash-redis-store.ts`](src/upstash-redis-store.ts) | [Upstash Redis](https://upstash.com) over REST (`fetch` only) |
-| [`src/durable-object-store.ts`](src/durable-object-store.ts) | Cloudflare Durable Object sketch |
+| File                                                         | Backend                                                       |
+| ------------------------------------------------------------ | ------------------------------------------------------------- |
+| [`src/upstash-redis-store.ts`](src/upstash-redis-store.ts)   | [Upstash Redis](https://upstash.com) over REST (`fetch` only) |
+| [`src/durable-object-store.ts`](src/durable-object-store.ts) | Cloudflare Durable Object sketch                              |
 
 ```ts
 import { Discord, MemoryRateLimitStore } from "discord0";

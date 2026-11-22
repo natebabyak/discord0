@@ -83,10 +83,7 @@ export class RateLimiter {
               // One global queue per client so parallel buckets cannot race the
               // shared store; skip the store when local state already says wait.
               const retryAt = await this.#exclusive("global", async () => {
-                const reserved = await this.#store.reserveGlobal(
-                  Date.now(),
-                  1,
-                );
+                const reserved = await this.#store.reserveGlobal(Date.now(), 1);
                 this.#globalResetAt = Math.max(
                   this.#globalResetAt,
                   reserved.resetAt,

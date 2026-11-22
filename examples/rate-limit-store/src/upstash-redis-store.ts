@@ -102,9 +102,7 @@ export function upstashRateLimitStore(options: {
 
     async setBucket(key, bucket) {
       const raw = await redis<string | null>("GET", bucketKey(key));
-      const previous = raw
-        ? (JSON.parse(raw) as RateLimitBucket)
-        : undefined;
+      const previous = raw ? (JSON.parse(raw) as RateLimitBucket) : undefined;
       const next: RateLimitBucket = {
         remaining: bucket.remaining,
         resetAt: Math.max(previous?.resetAt ?? 0, bucket.resetAt),
