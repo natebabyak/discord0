@@ -57,3 +57,12 @@ pending promise before the handler returns.
 - You're billed for the full duration, including deferred work.
 - Function URLs don't support response streaming inside a VPC, so the
   function can't be attached to one.
+
+## Scheduled tasks
+
+With [scheduled tasks](/guides/scheduled-tasks/), `serverless.json` adds a
+`tasks` function with a 300-second timeout and an EventBridge Scheduler
+schedule for each task, in the task's time zone. Deploy converts each
+expression to EventBridge's six-field form; an expression that sets both a day
+of the month and a day of the week can't be converted, so split it into two
+tasks. Scheduler bills per invocation.

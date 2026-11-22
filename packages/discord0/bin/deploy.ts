@@ -12,8 +12,9 @@ import { syncProject } from "./sync";
 
 export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
-Bundles the entry point's default export with the adapter, uploads it with the
-provider's CLI, then syncs commands. The adapter and entry point default to
+Bundles the entry point's default export with the adapter, writes each
+app.task() schedule into the host's config, uploads it with the provider's CLI,
+then syncs commands. The adapter and entry point default to
 adapter and entry in discord0.config.ts; an adapter name loads
 @discord0/adapter-<name> instead.
 
@@ -167,6 +168,16 @@ export async function deploy(
     );
   const built = await buildDeployment(adapter, entry, cwd);
   console.log(`Built ${adapter.name} deployment in ${built.directory}`);
+  if (built.tasks.length)
+    console.log(
+      [
+        `Scheduled ${built.tasks.length === 1 ? "1 task" : `${built.tasks.length} tasks`}:`,
+        ...built.tasks.map(
+          (task) => `  ${task.name}  ${task.expression}  (${task.timezone})`,
+        ),
+        ...built.notes.map((note) => `Note: ${note}`),
+      ].join("\n"),
+    );
   if (isSelfHosted(adapter)) {
     console.log(
       `Start it from that directory with: ${adapter.start.join(" ")}\nSet DISCORD_PUBLIC_KEY and DISCORD_BOT_TOKEN in its environment, and serve it over HTTPS.`,

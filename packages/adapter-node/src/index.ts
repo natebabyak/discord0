@@ -10,7 +10,9 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
-import type { FetchApplication } from "discord0";
+import type { FetchApplication, TaskApplication } from "discord0";
+
+import { scheduleTasks } from "./schedule";
 
 /** A Node.js request listener that also reports when deferred work has finished. */
 export interface NodeHandler {
@@ -124,14 +126,36 @@ export interface ServeOptions {
   hostname?: string;
   /** Signals that shut the server down gracefully. Pass `false` to handle them yourself. */
   signals?: NodeJS.Signals[] | false;
+  /**
+   * Run the app's scheduled tasks in this process (default: true, unless
+   * `DISCORD0_TASKS` is `off`). Every process that runs them runs each task,
+   * so turn this off in all but one replica.
+   */
+  tasks?: boolean;
 }
 
 export interface DiscordServer {
   server: Server;
   url: URL;
-  /** Stop accepting requests, then wait for in-flight requests and `waitUntil` work. */
+  /** Stop accepting requests and scheduling tasks, then wait for in-flight requests, `waitUntil` work, and task runs. */
   close(): Promise<void>;
 }
+
+function hasTasks(
+  app: FetchApplication,
+): app is FetchApplication & TaskApplication {
+  const candidate = app as Partial<TaskApplication>;
+  return (
+    Array.isArray(candidate.tasks) && typeof candidate.runTask === "function"
+  );
+}
+
+const count = (length: number) =>
+  length === 1 ? "1 scheduled task" : `${length} scheduled tasks`;
+
+/** Whether `DISCORD0_TASKS` leaves in-process tasks on. */
+export const tasksEnabled = (value = process.env.DISCORD0_TASKS) =>
+  !["off", "false", "0"].includes(value?.trim().toLowerCase() ?? "");
 
 /**
  * Start a server for the app. On SIGINT or SIGTERM it stops accepting requests,
@@ -143,6 +167,7 @@ export async function serve(
     port = Number(process.env.PORT || 3000),
     hostname,
     signals = ["SIGINT", "SIGTERM"],
+    tasks = tasksEnabled(),
   }: ServeOptions = {},
 ): Promise<DiscordServer> {
   const handler = node(app);
@@ -154,16 +179,21 @@ export async function serve(
       resolve();
     });
   });
+  const scheduler =
+    tasks && hasTasks(app) && app.tasks.length
+      ? Object.assign(scheduleTasks(app), { count: app.tasks.length })
+      : undefined;
   let closing: Promise<void> | undefined;
   const close = () =>
     (closing ??= (async () => {
+      scheduler?.stop();
       const closed = new Promise<void>((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
       // Keep-alive sockets would otherwise hold close() open.
       server.closeIdleConnections();
       await closed;
-      await handler.idle();
+      await Promise.all([handler.idle(), scheduler?.idle()]);
     })());
   const shutdown = async (signal: NodeJS.Signals) => {
     for (const name of signals || []) process.off(name, shutdown);
@@ -183,7 +213,17 @@ export async function serve(
   console.log(
     `Discord interactions listening at ${new URL("/interactions", url)}`,
   );
+  if (scheduler)
+    console.log(
+      `Running ${count(scheduler.count)} in this process; set DISCORD0_TASKS=off in other replicas`,
+    );
   return { server, url, close };
 }
 
+export {
+  dueTasks,
+  scheduleTasks,
+  type ScheduleOptions,
+  type TaskScheduler,
+} from "./schedule";
 export { default } from "./adapter";

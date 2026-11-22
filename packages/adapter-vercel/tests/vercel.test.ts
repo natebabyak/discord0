@@ -108,3 +108,73 @@ test.each([
   expect(deploymentEndpoint(target, output)).toBe(endpoint);
   expect(deploymentEndpoint(target, `\x1b[32m${output}\x1b[0m`)).toBe(endpoint);
 });
+
+test("writes a cron job per task, served by a route that checks CRON_SECRET", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-vercel-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    `import { Discord } from ${JSON.stringify(discord0)};
+    const app = new Discord();
+    const record = (c) => { (globalThis.ran ??= []).push(c.task.name); };
+    app.task("standup", "0 13 * * 1-5", record);
+    app.task("cleanup", "*/30 * * * *", record);
+    export default app;`,
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  const config = await Bun.file(join(built.directory, "vercel.json")).json();
+  expect(config.crons).toEqual([
+    { path: "/api/tasks?task=standup", schedule: "0 13 * * 1-5" },
+    { path: "/api/tasks?task=cleanup", schedule: "*/30 * * * *" },
+  ]);
+  expect(built.notes).toHaveLength(2);
+  expect(built.notes[1]).toStartWith("cleanup runs more than once a day");
+  const sdk = join(built.directory, "node_modules", "@vercel", "functions");
+  await mkdir(sdk, { recursive: true });
+  await writeFile(
+    join(sdk, "package.json"),
+    '{"type":"module","exports":"./index.js"}',
+  );
+  await writeFile(join(sdk, "index.js"), "export const waitUntil = () => {};");
+  const route = await import(
+    pathToFileURL(join(built.directory, "api/tasks.mjs")).href
+  );
+  const ran: unknown[] = [];
+  (globalThis as { ran?: unknown[] }).ran = ran;
+  const call = (task: string, authorization?: string) =>
+    route.default.fetch(
+      new Request(`https://bot.example/api/tasks?task=${task}`, {
+        headers: authorization ? { authorization } : {},
+      }),
+    );
+  const previous = process.env.CRON_SECRET;
+  try {
+    delete process.env.CRON_SECRET;
+    expect((await call("standup")).status).toBe(503);
+    process.env.CRON_SECRET = "s3cret";
+    expect((await call("standup")).status).toBe(401);
+    expect((await call("standup", "Bearer wrong")).status).toBe(401);
+    expect((await call("missing", "Bearer s3cret")).status).toBe(404);
+    expect((await call("standup", "Bearer s3cret")).status).toBe(204);
+  } finally {
+    if (previous === undefined) delete process.env.CRON_SECRET;
+    else process.env.CRON_SECRET = previous;
+  }
+  expect(ran).toEqual(["standup"]);
+
+  // Without tasks, the crons and the route go away.
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    "export default { fetch: () => new Response() };",
+  );
+  await buildDeployment(target, "src/index.ts", cwd);
+  expect(
+    (await Bun.file(join(built.directory, "vercel.json")).json()).crons,
+  ).toEqual([]);
+  expect(await Bun.file(join(built.directory, "api/tasks.mjs")).exists()).toBe(
+    false,
+  );
+});

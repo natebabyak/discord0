@@ -69,3 +69,11 @@ work finishes:
   ([Pod termination](https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle/#pod-termination))
 - systemd waits `TimeoutStopSec`, 90 seconds by default.
   ([systemd.service](https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html#TimeoutStopSec=))
+
+## Scheduled tasks
+
+`serve()` runs [scheduled tasks](/guides/scheduled-tasks/) in the server
+process, in each task's time zone, while the server is up. Every copy of the
+server runs every task, so if you run more than one, set `DISCORD0_TASKS=off`
+in all but one, or pass `tasks: false` to `serve()`. On shutdown, the server
+waits for running tasks to finish.

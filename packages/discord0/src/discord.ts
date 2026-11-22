@@ -59,6 +59,14 @@ import type {
 import { createREST } from "./rest/create-rest";
 import { type InternalDiscordOptions, restKey } from "./rest/internal";
 import type { DiscordREST } from "./rest/types";
+import { TaskContext } from "./tasks/context";
+import { checkTimezone, parseCron } from "./tasks/cron";
+import type {
+  RunTaskOptions,
+  TaskConfig,
+  TaskData,
+  TaskHandler,
+} from "./tasks/types";
 
 type Awaitable<T> = T | Promise<T>;
 /** Return a message to reply with it, or respond through the context. */
@@ -123,6 +131,10 @@ const commandKinds: Record<string, string> = {
 
 const commandKey = (type: number, path: string) => `${type}:${path}`;
 
+/** Task names become file and function names on some hosts. */
+const taskName = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+type TaskEntry = TaskData & { handler: TaskHandler };
+
 /** Every handled command under `node`, keyed by type and full path. */
 function* leaves(
   node: TopLevel<CommandRun>,
@@ -164,6 +176,8 @@ export class Discord {
   /** Component and modal registrations in order, copied by `route()`. */
   readonly #componentList: CustomIdEntry<ComponentHandler>[] = [];
   readonly #modalList: CustomIdEntry<ModalHandler>[] = [];
+  /** Scheduled tasks keyed by name, in registration order. */
+  readonly #tasks = new Map<string, TaskEntry>();
   /** Set once another app mounts this one; names that mount. */
   #sealedBy: string | undefined;
   #hasOnError = false;
@@ -196,6 +210,73 @@ export class Discord {
    */
   get commands(): CommandData[] {
     return [...this.#top.values()].map(toCommandData);
+  }
+
+  /**
+   * Scheduled tasks in registration order, including mounted sub-apps' tasks.
+   * `discord0 deploy` reads them to write the host's schedule.
+   */
+  get tasks(): TaskData[] {
+    return [...this.#tasks.values()].map(({ name, expression, timezone }) => ({
+      name,
+      expression,
+      timezone,
+    }));
+  }
+
+  /**
+   * Registers a scheduled task. `discord0 deploy` adds its schedule to the
+   * host, which then calls the handler; the app itself starts no timers.
+   *
+   * ```ts
+   * app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
+   * ```
+   */
+  task(name: string, expression: string, handler: TaskHandler): this;
+  task(config: TaskConfig, handler: TaskHandler): this;
+  task(
+    config: string | TaskConfig,
+    expression: string | TaskHandler,
+    handler?: TaskHandler,
+  ): this {
+    this.#assertOpen();
+    const input: TaskConfig =
+      typeof config === "string"
+        ? { name: config, expression: expression as string }
+        : config;
+    const run = (handler ?? expression) as TaskHandler;
+    if (typeof input.name !== "string" || !taskName.test(input.name))
+      throw new TypeError(
+        `Invalid task name "${input.name}": use 1-64 lowercase letters, digits, hyphens, and underscores`,
+      );
+    if (typeof run !== "function")
+      throw new TypeError(`Task ${input.name} needs a handler`);
+    const timezone = input.timezone ?? "UTC";
+    checkTimezone(timezone);
+    const entry: TaskEntry = {
+      name: input.name,
+      expression: parseCron(input.expression),
+      timezone,
+      handler: run,
+    };
+    if (this.#tasks.has(entry.name))
+      throw new Error(`Duplicate task: ${entry.name}`);
+    this.#tasks.set(entry.name, entry);
+    return this;
+  }
+
+  /**
+   * Runs a task now and resolves when its handler finishes; handler errors
+   * reject. Adapters call it when the host's schedule fires, and it works
+   * from tests, scripts, and schedulers of your own.
+   */
+  async runTask(name: string, options: RunTaskOptions = {}): Promise<void> {
+    const entry = this.#tasks.get(name);
+    if (!entry) throw new Error(`Unknown task: ${name}`);
+    const { handler, ...task } = entry;
+    await handler(
+      new TaskContext(task, options.scheduledTime ?? new Date(), this[restKey]),
+    );
   }
 
   /**
@@ -319,8 +400,8 @@ export class Discord {
    *
    * With a name, the sub-app's slash commands become subcommands of that
    * command (`/ticket open`), and its own mounts become subcommand groups.
-   * Without one, its commands join this app at the top level. Components and
-   * modals keep their custom IDs either way.
+   * Without one, its commands join this app at the top level. Components,
+   * modals, and tasks keep their custom IDs and names either way.
    *
    * Mounting seals the sub-app: register everything on it first, and mount
    * inner sub-apps before outer ones. The sub-app must not set constructor
@@ -504,6 +585,8 @@ export class Discord {
     const modals = this.#modals.clone();
     for (const { customId, handler } of sub.#modalList)
       modals.add(customIdPattern(customId), handler);
+    for (const name of sub.#tasks.keys())
+      if (this.#tasks.has(name)) throw new Error(`Duplicate task: ${name}`);
 
     // Everything is checked; commit.
     this.#addTop(nodes);
@@ -513,6 +596,7 @@ export class Discord {
     this.#modals = modals;
     this.#componentList.push(...sub.#componentList);
     this.#modalList.push(...sub.#modalList);
+    for (const [name, task] of sub.#tasks) this.#tasks.set(name, task);
   }
 
   async #route(interaction: APIInteraction, respond: Respond): Promise<void> {

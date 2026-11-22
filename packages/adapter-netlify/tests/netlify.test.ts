@@ -110,3 +110,72 @@ test("captured Netlify output without a URL falls back to the hint", async () =>
   expect(deploymentEndpoint(target, output)).toBeUndefined();
   expect(target.urlHint).toContain("netlify-cli status");
 });
+
+test("generates one scheduled function per task", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-netlify-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  const entry = (
+    tasks: string,
+  ) => `import { Discord } from ${JSON.stringify(discord0)};
+    const app = new Discord();
+    const record = (c) => { (globalThis.ran ??= []).push(c.task.name); };
+    ${tasks}
+    export default app;`;
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    entry(`app.task("standup", "0 13 * * 1-5", record);
+    app.task("cleanup", "*/30 * * * *", record);`),
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  expect(built.notes[0]).toContain("30 seconds");
+  const source = await readFile(
+    join(built.directory, "functions/task-standup.mjs"),
+    "utf8",
+  );
+  expect(source).toContain(
+    'export const config = { schedule: "0 13 * * 1-5" };',
+  );
+  const ran: unknown[] = [];
+  (globalThis as { ran?: unknown[] }).ran = ran;
+  for (const name of ["standup", "cleanup"]) {
+    const fn = await import(
+      pathToFileURL(join(built.directory, `functions/task-${name}.mjs`)).href
+    );
+    expect(fn.config.schedule).toBe(
+      name === "standup" ? "0 13 * * 1-5" : "*/30 * * * *",
+    );
+    const response = await fn.default(
+      new Request("https://x/", {
+        method: "POST",
+        body: JSON.stringify({ next_run: "2026-11-23T13:00:00Z" }),
+      }),
+    );
+    expect(response.status).toBe(204);
+  }
+  expect(ran).toEqual(["standup", "cleanup"]);
+  // The interactions function keeps its path.
+  const interactions = await import(
+    pathToFileURL(join(built.directory, "functions/interactions.mjs")).href
+  );
+  expect(interactions.config).toEqual({ path: "/interactions" });
+
+  // A removed task's scheduled function is deleted, so Netlify stops running it.
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    entry(`app.task("standup", "0 13 * * 1-5", record);`),
+  );
+  await buildDeployment(target, "src/index.ts", cwd);
+  expect(
+    await Bun.file(
+      join(built.directory, "functions/task-cleanup.mjs"),
+    ).exists(),
+  ).toBe(false);
+  expect(
+    await Bun.file(
+      join(built.directory, "functions/task-standup.mjs"),
+    ).exists(),
+  ).toBe(true);
+});

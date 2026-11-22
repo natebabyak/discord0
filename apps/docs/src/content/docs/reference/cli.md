@@ -65,7 +65,8 @@ discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 ```
 
 Bundles the entry point's default export with the adapter into
-`.discord0/<adapter>`, uploads it with the provider's CLI, then syncs
+`.discord0/<adapter>`, writes each [scheduled task](/guides/scheduled-tasks/)
+into the host's config, uploads it with the provider's CLI, then syncs
 commands. An adapter name loads `@discord0/adapter-<name>` instead of the
 config's adapter. The `node` and `bun` adapters build a server to run yourself
 instead of uploading. See [Deploy](/start/deploy/).
@@ -80,6 +81,15 @@ instead of uploading. See [Deploy](/start/deploy/).
 
 Flags after `--` pass through to the provider's CLI unchanged.
 
+## `task`
+
+```sh
+discord0 task <name> [entrypoint]
+```
+
+Runs one [scheduled task](/guides/scheduled-tasks/) once, now, loading `.env`
+and `.env.local`. It exits with an error if the task throws.
+
 ## Environment variables
 
 | Variable             | Used by                             | Description                                        |
@@ -89,3 +99,5 @@ Flags after `--` pass through to the provider's CLI unchanged.
 | `APPLICATION_ID`     | `sync`, `dev`, `deploy`             | Optional. Looked up from the bot token when unset. |
 | `DISCORD_GUILD_ID`   | `discord0.config.ts` in the starter | Your test server's ID.                             |
 | `PORT`               | `dev`, the Node.js and Bun servers  | The port to listen on. Default: 3000.              |
+| `CRON_SECRET`        | The Vercel task route               | Required for scheduled tasks on Vercel.            |
+| `DISCORD0_TASKS`     | The Node.js and Bun servers         | `off` stops this server running scheduled tasks.   |

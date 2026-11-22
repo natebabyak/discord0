@@ -14,5 +14,12 @@ export default function adapter(): SelfHostedAdapter {
     platform: "bun",
     output: "index.js",
     start: ["bun", "index.js"],
+    // serve() runs tasks with Bun.cron in the server process, in each task's time zone.
+    tasks: {
+      timezones: true,
+      notes: () => [
+        "Tasks run inside the server while it's up. Run more than one replica? Set DISCORD0_TASKS=off in all but one.",
+      ],
+    },
   };
 }

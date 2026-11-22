@@ -16,6 +16,7 @@ import {
   type FunctionUrlEvent,
   type LambdaStreaming,
   type ResponseMetadata,
+  toAwsCron,
   toRequest,
 } from "../src";
 import adapter from "../src/adapter";
@@ -209,4 +210,101 @@ functions:
   expect(
     deploymentEndpoint(target, "See https://docs.aws.amazon.com/lambda/"),
   ).toBeUndefined();
+});
+
+test("converts five-field cron to EventBridge's six fields", () => {
+  expect(toAwsCron("0 13 * * *")).toBe("0 13 * * ? *");
+  expect(toAwsCron("*/15 9-17 * * 1-5")).toBe("*/15 9-17 ? * 2-6 *");
+  expect(toAwsCron("0 0 * * 0,6")).toBe("0 0 ? * 1,7 *");
+  // A step counts days; only the start shifts.
+  expect(toAwsCron("0 0 * * */2")).toBe("0 0 ? * */2 *");
+  expect(toAwsCron("0 0 * * 1-5/2")).toBe("0 0 ? * 2-6/2 *");
+  expect(toAwsCron("30 6 1,15 */3 *")).toBe("30 6 1,15 */3 ? *");
+  expect(() => toAwsCron("0 0 1 * 1")).toThrow("cannot combine");
+});
+
+test("schedules each task with EventBridge Scheduler in its time zone", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-aws-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    `import { Discord } from ${JSON.stringify(discord0)};
+    const app = new Discord();
+    const record = (c) => { (globalThis.ran ??= []).push([c.task.name, c.scheduledTime.toISOString()]); };
+    app.task({ name: "standup", expression: "0 9 * * 1-5", timezone: "America/Toronto" }, record);
+    app.task("cleanup", "0 3 * * *", record);
+    export default app;`,
+  );
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  const config = await Bun.file(
+    join(built.directory, "serverless.json"),
+  ).json();
+  expect(config.functions.tasks).toEqual({
+    handler: "index.task",
+    timeout: 300,
+    events: [
+      {
+        schedule: {
+          method: "scheduler",
+          rate: ["cron(0 9 ? * 2-6 *)"],
+          timezone: "America/Toronto",
+          input: {
+            task: "standup",
+            scheduledTime: "<aws.scheduler.scheduled-time>",
+          },
+        },
+      },
+      {
+        schedule: {
+          method: "scheduler",
+          rate: ["cron(0 3 * * ? *)"],
+          timezone: "UTC",
+          input: {
+            task: "cleanup",
+            scheduledTime: "<aws.scheduler.scheduled-time>",
+          },
+        },
+      },
+    ],
+  });
+  globalThis.awslambda = fakeLambda().lambda;
+  const fn = await import(
+    pathToFileURL(join(built.directory, "index.mjs")).href
+  );
+  const ran: unknown[] = [];
+  (globalThis as { ran?: unknown[] }).ran = ran;
+  await fn.task({ task: "standup", scheduledTime: "2026-11-23T14:00:00Z" });
+  await expect(fn.task({ task: "missing" })).rejects.toThrow(
+    "Unknown task: missing",
+  );
+  expect(ran).toEqual([["standup", "2026-11-23T14:00:00.000Z"]]);
+
+  // Without tasks there is no tasks function.
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    "export default { fetch: () => new Response() };",
+  );
+  await buildDeployment(target, "src/index.ts", cwd);
+  expect(
+    (await Bun.file(join(built.directory, "serverless.json")).json()).functions,
+  ).not.toHaveProperty("tasks");
+});
+
+test("rejects schedules EventBridge cannot express", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-aws-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    `import { Discord } from ${JSON.stringify(discord0)};
+    export default new Discord().task("both", "0 0 1 * 1", () => {});`,
+  );
+  await expect(buildDeployment(target, "src/index.ts", cwd)).rejects.toThrow(
+    "split it into two tasks",
+  );
 });

@@ -47,12 +47,22 @@ export {
   SeparatorSpacingSize,
 } from "discord-api-types/v10";
 export type { APIInteraction } from "discord-api-types/v10";
+export { TaskContext, type CreateMessageData } from "./tasks/context";
+export type {
+  RunTaskOptions,
+  TaskApplication,
+  TaskConfig,
+  TaskData,
+  TaskHandler,
+} from "./tasks/types";
 export { defineConfig, type Discord0Config, type SyncScope } from "./config";
 export {
   buildDeployment,
   deploymentEndpoint,
   deploymentHint,
   type Adapter,
+  type AdapterTasks,
+  type DeploymentProject,
   type HostedAdapter,
   type SelfHostedAdapter,
 } from "./deploy";

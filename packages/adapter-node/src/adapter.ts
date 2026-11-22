@@ -14,5 +14,12 @@ export default function adapter(): SelfHostedAdapter {
     platform: "node",
     output: "index.mjs",
     start: ["node", "index.mjs"],
+    // serve() runs tasks in the server process, in each task's time zone.
+    tasks: {
+      timezones: true,
+      notes: () => [
+        "Tasks run inside the server while it's up. Run more than one replica? Set DISCORD0_TASKS=off in all but one.",
+      ],
+    },
   };
 }
