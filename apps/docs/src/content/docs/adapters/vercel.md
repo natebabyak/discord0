@@ -48,6 +48,11 @@ Variables apply to new deployments, so deploy again after adding them.
 The adapter passes deferred work to
 [`waitUntil()` from `@vercel/functions`](https://vercel.com/docs/functions/functions-api-reference/vercel-functions-package#waituntil).
 
+When you leave `autoDeferAfterMs` unset, the adapter defaults it to **1000ms**
+so cold starts (~0.7–1.6s before the handler) still leave room inside Discord's
+3-second acknowledgement window. Set `autoDeferAfterMs` on `new Discord()` to
+override. See [Deferred work](/guides/deferred-work/#per-host-defaults).
+
 - **The function's maximum duration.** Promises passed to `waitUntil` share
   the function's timeout, and are cancelled if the function times out.
 - With [fluid compute](https://vercel.com/docs/fluid-compute), on by default,

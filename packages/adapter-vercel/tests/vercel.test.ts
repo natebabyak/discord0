@@ -14,7 +14,7 @@ const lifetimes: Promise<unknown>[] = [];
 mock.module("@vercel/functions", () => ({
   waitUntil: (promise: Promise<unknown>) => lifetimes.push(promise),
 }));
-const { vercel } = await import("../src");
+const { defaultAutoDeferAfterMs, vercel } = await import("../src");
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -33,6 +33,20 @@ test("passes @vercel/functions waitUntil to the app", async () => {
   }).fetch(request);
   expect(await response.text()).toBe("ok");
   expect(lifetimes).toContain(completion);
+});
+
+test("applies the host autoDefer default when the app left it unset", () => {
+  expect(defaultAutoDeferAfterMs).toBe(1000);
+  let seen: number | undefined;
+  vercel({
+    fetch: () => new Response("ok"),
+    applyHostDefaults(defaults: { autoDeferAfterMs?: number }) {
+      seen = defaults.autoDeferAfterMs;
+    },
+  } as Parameters<typeof vercel>[0] & {
+    applyHostDefaults(defaults: { autoDeferAfterMs?: number }): void;
+  });
+  expect(seen).toBe(1000);
 });
 
 test("builds a Node function with a rewrite and an installed SDK", async () => {

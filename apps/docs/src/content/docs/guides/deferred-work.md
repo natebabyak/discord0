@@ -28,7 +28,8 @@ Two options control this:
 
 ```ts
 const app = new Discord({
-  // When to defer, in milliseconds. Must be below 3000. Default: 2000.
+  // When to defer, in milliseconds. Must be below 3000. Default: 2000,
+  // or a lower host default from the adapter when you leave it unset.
   autoDeferAfterMs: 1500,
   // Whether an automatic deferral is ephemeral (visible only to the user
   // who ran the command). Default: true.
@@ -39,6 +40,27 @@ const app = new Discord({
 A deferred reply keeps the visibility it was deferred with. With the default
 `autoDeferEphemeral: true`, a slow handler's reply is ephemeral even if it
 returns a public message; set it to `false` for public replies.
+
+### Per-host defaults
+
+`autoDeferAfterMs` is measured from when your handler starts, not from when
+Discord sent the request. On serverless hosts, cold starts can use much of
+Discord's 3-second window before that. When you leave `autoDeferAfterMs`
+unset, hosted adapters apply a lower default so the acknowledgement still
+fits:
+
+| Adapter                                            | Default `autoDeferAfterMs` | Why                                                               |
+| -------------------------------------------------- | -------------------------- | ----------------------------------------------------------------- |
+| [Cloudflare Workers](/adapters/cloudflare/)        | 2000                       | Cold starts are typically tens of milliseconds                    |
+| [Vercel Functions](/adapters/vercel/)              | 1000                       | Cold starts often ~0.7–1.6s before the handler runs               |
+| [Netlify Functions](/adapters/netlify/)            | 500                        | Cold starts can use most of the 3s window before the handler runs |
+| [AWS Lambda](/adapters/aws/)                       | 1000                       | Cold starts often ~0.7–1.5s before the handler runs               |
+| [Node.js](/adapters/node/) / [Bun](/adapters/bun/) | 2000                       | Long-lived process; no cold start before the handler              |
+
+These values come from published cold-start measurements for each platform
+(not yet from Discord0's own hosted verification in NAT-220). Setting
+`autoDeferAfterMs` in `new Discord({ ... })` always wins over the adapter
+default.
 
 To defer yourself, call `c.defer()` (or `c.defer(true)` for ephemeral) before
 the slow work, then return the message or call `c.reply()`. After the first
@@ -61,8 +83,41 @@ function alive until that work settles. Adapters wire this up for you:
 | Node.js    | The process keeps running; graceful shutdown waits for pending work                      |
 | Bun        | The process keeps running; graceful shutdown waits for pending work                      |
 
-Errors in deferred work are logged with `console.error`, and the app edits the
+Errors in deferred work are reported with `onError`, and the app edits the
 reply to an error message when it can.
+
+## Fallback messages and lifecycle hooks
+
+The three built-in fallback replies are replaceable, for localization or a
+support link:
+
+```ts
+const app = new Discord({
+  messages: {
+    error: "Something went wrong. https://example.com/support",
+    unavailable: "This control is no longer available.",
+    noResponse: "No reply was produced.",
+  },
+});
+```
+
+For logging, tracing, or metrics without wrapping every handler:
+
+```ts
+app
+  .beforeHandle((interaction) => {
+    console.log("handling", interaction.id);
+  })
+  .afterHandle((interaction, durationMs) => {
+    console.log("done", interaction.id, durationMs);
+  })
+  .onError((error, interaction, durationMs) => {
+    console.error("failed", interaction.id, durationMs, error);
+  });
+```
+
+`beforeHandle`, `afterHandle`, and `onError` may only be set on the main app,
+not on a mounted sub-app.
 
 If you call `app.fetch` from your own server code, pass an execution context so
 deferred work isn't dropped:

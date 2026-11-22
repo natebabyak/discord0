@@ -1,7 +1,8 @@
-import type {
-  AppExecutionContext,
-  FetchApplication,
-  TaskApplication,
+import {
+  type AppExecutionContext,
+  applyHostDefaults,
+  type FetchApplication,
+  type TaskApplication,
 } from "discord0";
 
 /** The `controller` Workers passes to `scheduled()` when a Cron Trigger fires. */
@@ -11,6 +12,12 @@ export interface ScheduledController {
   /** When the trigger was scheduled to fire, in milliseconds since the epoch. */
   scheduledTime: number;
 }
+
+/**
+ * Worker cold starts are typically tens of milliseconds, so the global
+ * 2000ms auto-defer default still fits Discord's 3s window.
+ */
+export const defaultAutoDeferAfterMs = 2000;
 
 const normalize = (expression: string) =>
   expression.trim().split(/\s+/).join(" ");
@@ -24,6 +31,11 @@ function hasTasks(
   );
 }
 
+function prepare(app: FetchApplication) {
+  applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
+  return app;
+}
+
 /**
  * A module Worker. Pass a factory to build the app from explicit bindings;
  * it runs per request, so cache the app yourself to share rate limits.
@@ -35,7 +47,7 @@ export function cloudflare<Env = unknown>(
   application: FetchApplication | ((env: Env) => FetchApplication),
 ) {
   const build = (env: Env) =>
-    typeof application === "function" ? application(env) : application;
+    prepare(typeof application === "function" ? application(env) : application);
   return {
     fetch(request: Request, env: Env, execution: AppExecutionContext) {
       return build(env).fetch(request, {

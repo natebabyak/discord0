@@ -1,8 +1,20 @@
 import { waitUntil } from "@vercel/functions";
-import type { FetchApplication, TaskApplication } from "discord0";
+import {
+  applyHostDefaults,
+  type FetchApplication,
+  type TaskApplication,
+} from "discord0";
+
+/**
+ * Cold starts often use ~0.7–1.6s before the handler runs (see deferred-work
+ * guide). Defer sooner than the global 2000ms default so Discord's 3s window
+ * still has room for the acknowledgement.
+ */
+export const defaultAutoDeferAfterMs = 1000;
 
 /** A Vercel Fetch function that keeps deferred replies alive with `waitUntil`. */
 export function vercel(app: FetchApplication) {
+  applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
   return {
     fetch(request: Request) {
       return app.fetch(request, { waitUntil });

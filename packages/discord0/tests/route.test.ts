@@ -497,7 +497,13 @@ describe("mount validation", () => {
       ),
     ).toThrow('route("x"): The sub-app was built with constructor options');
     expect(() => app().route(leaf("a").onError(() => {}))).toThrow(
-      "route(): The sub-app sets onError",
+      "route(): The sub-app sets lifecycle hooks",
+    );
+    expect(() => app().route(leaf("b").beforeHandle(() => {}))).toThrow(
+      "route(): The sub-app sets lifecycle hooks",
+    );
+    expect(() => app().route(leaf("c").afterHandle(() => {}))).toThrow(
+      "route(): The sub-app sets lifecycle hooks",
     );
     const bot = app();
     expect(() => bot.route(bot)).toThrow("route(): An app cannot mount itself");

@@ -2,7 +2,18 @@ import { Readable, type Writable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
-import type { FetchApplication, TaskApplication } from "discord0";
+import {
+  applyHostDefaults,
+  type FetchApplication,
+  type TaskApplication,
+} from "discord0";
+
+/**
+ * Cold starts often use ~0.7–1.5s before the handler runs (see deferred-work
+ * guide). Defer sooner than the global 2000ms default so Discord's 3s window
+ * still has room for the acknowledgement.
+ */
+export const defaultAutoDeferAfterMs = 1000;
 
 /** The Lambda Function URL event (payload format 2.0) fields the adapter reads. */
 export interface FunctionUrlEvent {
@@ -81,6 +92,7 @@ export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
     throw new Error(
       "aws() needs the Lambda Node.js runtime's response streaming (globalThis.awslambda)",
     );
+  applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
   return lambda.streamifyResponse(async (event, responseStream) => {
     const lifetimes: Promise<void>[] = [];
     try {

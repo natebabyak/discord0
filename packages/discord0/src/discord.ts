@@ -47,6 +47,7 @@ import type {
   EventType,
 } from "./events/types";
 import { createInteractionHandler } from "./http/create-interaction-handler";
+import type { HostDefaults } from "./http/host-defaults";
 import type { AppExecutionContext } from "./http/types";
 import { createSignatureVerifier } from "./http/verify-signature";
 import { AutocompleteContext } from "./interactions/contexts/autocomplete";
@@ -56,6 +57,10 @@ import { ModalContext } from "./interactions/contexts/modal";
 import { CustomIdRouter } from "./interactions/custom-id-router";
 import { handleAutocomplete } from "./interactions/handle-autocomplete";
 import { handleMessage } from "./interactions/handle-message";
+import {
+  type InteractionMessages,
+  resolveMessages,
+} from "./interactions/messages";
 import type {
   InteractionDispatch,
   InteractionHandlingOptions,
@@ -107,6 +112,14 @@ export type AutocompleteHandler = (
 export type ErrorHandler = (
   error: unknown,
   interaction: APIInteraction,
+  durationMs: number,
+) => void;
+/** Runs before a verified interaction is routed. */
+export type BeforeHandleHandler = (interaction: APIInteraction) => void;
+/** Runs after routing finishes, with how long handling took. */
+export type AfterHandleHandler = (
+  interaction: APIInteraction,
+  durationMs: number,
 ) => void;
 
 export interface DiscordOptions {
@@ -126,6 +139,8 @@ export interface DiscordOptions {
   autoDeferAfterMs?: number;
   /** Privacy of automatic deferrals (default: true). */
   autoDeferEphemeral?: boolean;
+  /** Replace the built-in fallback replies (error, unavailable, no response). */
+  messages?: InteractionMessages;
 }
 
 type SlashHandler = Handler<CommandContext<Record<string, unknown>>>;
@@ -193,7 +208,10 @@ function* leaves(
  */
 export class Discord {
   readonly #options: DiscordOptions & InternalDiscordOptions;
-  readonly #delay: number;
+  #delay: number;
+  /** True when the constructor set `autoDeferAfterMs`, so adapters leave it alone. */
+  readonly #autoDeferFromUser: boolean;
+  readonly #messages: Required<InteractionMessages>;
   /** Top-level commands in registration order, keyed by type and name. */
   readonly #top = new Map<string, TopLevel<CommandRun>>();
   /** Handled commands keyed by type and full path, such as `1:ticket open`. */
@@ -213,18 +231,22 @@ export class Discord {
   readonly #events = new Map<string, EventHandler[]>();
   /** Set once another app mounts this one; names that mount. */
   #sealedBy: string | undefined;
-  #hasOnError = false;
+  #hasLifecycleHook = false;
   #rest: DiscordREST | undefined;
   #endpoint: ReturnType<typeof createInteractionHandler> | undefined;
   #eventVerifier: ReturnType<typeof createSignatureVerifier> | undefined;
   #testing: TestingOverrides | undefined;
+  #beforeHandle: BeforeHandleHandler | undefined;
+  #afterHandle: AfterHandleHandler | undefined;
   #onError: ErrorHandler = (error) => {
     console.error("Discord interaction failed:", error);
   };
 
   constructor(options: DiscordOptions & InternalDiscordOptions = {}) {
     this.#options = options;
+    this.#autoDeferFromUser = options.autoDeferAfterMs !== undefined;
     this.#delay = options.autoDeferAfterMs ?? 2000;
+    this.#messages = resolveMessages(options.messages);
     if (!Number.isFinite(this.#delay) || this.#delay < 0 || this.#delay >= 3000)
       throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
     if (
@@ -572,7 +594,7 @@ export class Discord {
    *
    * Mounting seals the sub-app: register everything on it first, and mount
    * inner sub-apps before outer ones. The sub-app must not set constructor
-   * options or `onError`, since this app's settings apply to its handlers.
+   * options or lifecycle hooks, since this app's settings apply to its handlers.
    */
   route(app: Discord): this;
   route(name: string, description: string, app: Discord): this;
@@ -606,27 +628,72 @@ export class Discord {
     return this;
   }
 
-  /** Reports handler errors. Users still see a generic ephemeral error. */
+  /** Runs before each verified interaction is routed. */
+  beforeHandle(handler: BeforeHandleHandler): this {
+    this.#assertOpen();
+    this.#beforeHandle = handler;
+    this.#hasLifecycleHook = true;
+    return this;
+  }
+
+  /** Runs after routing finishes, with duration in milliseconds. */
+  afterHandle(handler: AfterHandleHandler): this {
+    this.#assertOpen();
+    this.#afterHandle = handler;
+    this.#hasLifecycleHook = true;
+    return this;
+  }
+
+  /**
+   * Reports handler errors with how long handling took. Users still see a
+   * generic ephemeral error (or `messages.error`).
+   */
   onError(handler: ErrorHandler): this {
     this.#assertOpen();
     this.#onError = handler;
-    this.#hasOnError = true;
+    this.#hasLifecycleHook = true;
+    return this;
+  }
+
+  /**
+   * Applies adapter defaults for options the app left unset. User constructor
+   * values always win. Adapters call this when wrapping the app.
+   */
+  applyHostDefaults(defaults: HostDefaults): this {
+    if (this.#autoDeferFromUser || defaults.autoDeferAfterMs === undefined)
+      return this;
+    const delay = defaults.autoDeferAfterMs;
+    if (!Number.isFinite(delay) || delay < 0 || delay >= 3000)
+      throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
+    this.#delay = delay;
     return this;
   }
 
   /** Routes an already verified interaction, for tests and custom transports. */
   dispatch(interaction: APIInteraction): InteractionDispatch {
+    const started = Date.now();
+    this.#invokeHook(() => this.#beforeHandle?.(interaction));
     const {
       promise: response,
       resolve,
       reject,
     } = Promise.withResolvers<InteractionResponse>();
-    const completion = this.#route(interaction, async (body) => {
-      resolve(body);
-    }).catch((error: unknown) => {
-      this.#report(error, interaction);
-      reject(error);
-    });
+    const completion = this.#route(
+      interaction,
+      async (body) => {
+        resolve(body);
+      },
+      started,
+    )
+      .catch((error: unknown) => {
+        this.#report(error, interaction, Date.now() - started);
+        reject(error);
+      })
+      .finally(() => {
+        this.#invokeHook(() =>
+          this.#afterHandle?.(interaction, Date.now() - started),
+        );
+      });
     return { response, completion };
   }
 
@@ -779,9 +846,9 @@ export class Discord {
 
   #mount(config: RouteConfig | undefined, sub: Discord): void {
     if (sub === this) throw new Error("An app cannot mount itself");
-    if (sub.#hasOnError)
+    if (sub.#hasLifecycleHook)
       throw new Error(
-        "The sub-app sets onError, which only the main app may set",
+        "The sub-app sets lifecycle hooks (beforeHandle, afterHandle, or onError), which only the main app may set",
       );
     if (Reflect.ownKeys(sub.#options).length)
       throw new Error(
@@ -845,12 +912,17 @@ export class Discord {
       this.#events.set(type, [...(this.#events.get(type) ?? []), ...handlers]);
   }
 
-  async #route(interaction: APIInteraction, respond: Respond): Promise<void> {
+  async #route(
+    interaction: APIInteraction,
+    respond: Respond,
+    started: number,
+  ): Promise<void> {
+    const handling = this.#handling(interaction, started);
     switch (interaction.type) {
       case InteractionType.Ping:
         return respond({ type: InteractionResponseType.Pong });
       case InteractionType.ApplicationCommand:
-        if (await this.#command(interaction, respond)) return;
+        if (await this.#command(interaction, respond, handling)) return;
         break;
       case InteractionType.ApplicationCommandAutocomplete: {
         const path = interactionPaths(interaction.data).find(({ path }) =>
@@ -859,7 +931,7 @@ export class Discord {
         return handleAutocomplete(
           new AutocompleteContext(interaction, respond),
           path && this.#autocomplete.get(path.path),
-          this.#handling(interaction),
+          handling,
         );
       }
       case InteractionType.MessageComponent: {
@@ -871,11 +943,7 @@ export class Discord {
           respond,
           match.params,
         );
-        return handleMessage(
-          ctx,
-          () => match.handler(ctx),
-          this.#handling(interaction),
-        );
+        return handleMessage(ctx, () => match.handler(ctx), handling);
       }
       case InteractionType.ModalSubmit: {
         const match = this.#modals.match(interaction.data.custom_id);
@@ -886,16 +954,12 @@ export class Discord {
           respond,
           match.params,
         );
-        return handleMessage(
-          ctx,
-          () => match.handler(ctx),
-          this.#handling(interaction),
-        );
+        return handleMessage(ctx, () => match.handler(ctx), handling);
       }
     }
     await respond({
       type: InteractionResponseType.ChannelMessageWithSource,
-      data: { content: "This interaction is no longer available.", flags: 64 },
+      data: { content: this.#messages.unavailable, flags: 64 },
     });
   }
 
@@ -903,8 +967,8 @@ export class Discord {
   async #command(
     interaction: APIApplicationCommandInteraction,
     respond: Respond,
+    handling: InteractionHandlingOptions,
   ): Promise<boolean> {
-    const handling = this.#handling(interaction);
     if (interaction.data.type !== ApplicationCommandType.ChatInput) {
       const menu = this.#index.get(
         commandKey(interaction.data.type, interaction.data.name),
@@ -939,20 +1003,33 @@ export class Discord {
     return false;
   }
 
-  #handling(interaction: APIInteraction): InteractionHandlingOptions {
+  #handling(
+    interaction: APIInteraction,
+    started: number,
+  ): InteractionHandlingOptions {
     return {
       delay: this.#delay,
       ephemeral: this.#options.autoDeferEphemeral ?? true,
-      reportError: (error) => this.#report(error, interaction),
+      messages: this.#messages,
+      reportError: (error) =>
+        this.#report(error, interaction, Date.now() - started),
     };
   }
 
-  #report(error: unknown, interaction: APIInteraction): void {
+  #report(
+    error: unknown,
+    interaction: APIInteraction,
+    durationMs: number,
+  ): void {
     this.#testing?.report(error, interaction);
+    this.#invokeHook(() => this.#onError(error, interaction, durationMs));
+  }
+
+  #invokeHook(run: () => void): void {
     try {
-      this.#onError(error, interaction);
+      run();
     } catch {
-      /* Logging must not prevent an acknowledgement. */
+      /* Logging and metrics must not prevent an acknowledgement. */
     }
   }
 }
