@@ -55,6 +55,16 @@ export type {
   TaskData,
   TaskHandler,
 } from "./tasks/types";
+export { WebhookContext, WebhookRequest } from "./webhooks/context";
+export { verifyHmac, type HmacOptions } from "./webhooks/verify-hmac";
+export type {
+  WebhookConfig,
+  WebhookData,
+  WebhookHandler,
+  WebhookOptions,
+  WebhookVerifier,
+} from "./webhooks/types";
+export type { DiscordWebhook, ExecuteWebhookData } from "./rest/messages";
 export { defineConfig, type Discord0Config, type SyncScope } from "./config";
 export {
   buildDeployment,

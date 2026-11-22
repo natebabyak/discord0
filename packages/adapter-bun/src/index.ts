@@ -1,6 +1,6 @@
 import { constants } from "node:os";
 
-import type { FetchApplication, TaskApplication } from "discord0";
+import type { FetchApplication, TaskApplication, WebhookData } from "discord0";
 
 /** A `Bun.serve` handler that also reports when deferred work has finished. */
 export interface BunHandler {
@@ -155,6 +155,9 @@ export async function serve(
   console.log(
     `Discord interactions listening at ${new URL("/interactions", url)}`,
   );
+  const { webhooks } = app as { webhooks?: readonly WebhookData[] };
+  for (const webhook of Array.isArray(webhooks) ? webhooks : [])
+    console.log(`Webhook listening at ${new URL(webhook.path, url)}`);
   if (scheduler) {
     const { count: length } = scheduler;
     console.log(

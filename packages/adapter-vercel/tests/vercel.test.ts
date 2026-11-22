@@ -178,3 +178,30 @@ test("writes a cron job per task, served by a route that checks CRON_SECRET", as
     false,
   );
 });
+
+test("rewrites each webhook path to the interactions function", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-vercel-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  const entry = (
+    path: string,
+  ) => `import { Discord } from ${JSON.stringify(discord0)};
+    export default new Discord().webhook(${JSON.stringify(path)}, { verify: false }, () => {});`;
+  await writeFile(join(cwd, "src", "index.ts"), entry("/webhooks/github"));
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  expect(built.webhooks).toEqual([
+    { path: "/webhooks/github", methods: ["POST"] },
+  ]);
+  expect(
+    (await Bun.file(join(built.directory, "vercel.json")).json()).rewrites,
+  ).toEqual([
+    { source: "/interactions", destination: "/api/interactions" },
+    { source: "/webhooks/github", destination: "/api/interactions" },
+  ]);
+  await writeFile(join(cwd, "src", "index.ts"), entry("/api/github"));
+  await expect(buildDeployment(target, "src/index.ts", cwd)).rejects.toThrow(
+    "under /api",
+  );
+});

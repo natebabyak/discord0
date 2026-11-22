@@ -14,6 +14,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { addDevCommand } from "./package-manager";
 import type { TaskData } from "./tasks/types";
+import type { WebhookData } from "./webhooks/types";
 
 /** What `files()` receives about the project being deployed. */
 export interface DeploymentProject {
@@ -21,6 +22,8 @@ export interface DeploymentProject {
   name: string;
   /** The app's scheduled tasks, already checked against the adapter's `tasks`. */
   tasks: readonly TaskData[];
+  /** The app's webhook routes, which the host must send to the app besides `/interactions`. */
+  webhooks: readonly WebhookData[];
 }
 
 /** How a host runs an app's scheduled tasks. */
@@ -47,10 +50,11 @@ interface AdapterBase {
   /** Modules the host installs instead of bundling. */
   external?: string[];
   /**
-   * Extra source appended to the generated entry module. In scope: `app`,
-   * `handler` (the adapted app), and `runtime` (the runtime module's exports).
+   * Extra source appended to the generated entry module, or a function of the
+   * project that returns it. In scope: `app`, `handler` (the adapted app), and
+   * `runtime` (the runtime module's exports).
    */
-  entry?: string;
+  entry?: string | ((project: DeploymentProject) => string);
   /** Host config files, keyed by path inside the build directory. */
   files?(project: DeploymentProject): Record<string, string>;
   /** Set when the adapter schedules `app.task()` handlers; deploy rejects tasks otherwise. */
@@ -146,14 +150,21 @@ const utc = new Set(["UTC", "Etc/UTC"]);
 /** Lists, inside the build directory, the files the last build generated. */
 const generatedFilesRecord = ".discord0-files.json";
 
+/** What deploy reads from the app: its schedules and webhook routes. */
+export interface AppData {
+  tasks: TaskData[];
+  webhooks: WebhookData[];
+}
+
 /**
- * Reads `app.tasks` from the entry point's default export in a child process,
- * with the project's env files, as `discord0 sync` reads commands.
+ * Reads `app.tasks` and `app.webhooks` from the entry point's default export
+ * in a child process, with the project's env files, as `discord0 sync` reads
+ * commands.
  */
-export async function readTasks(
+export async function readAppData(
   entry: string,
   cwd = process.cwd(),
-): Promise<TaskData[]> {
+): Promise<AppData> {
   const envFiles = [".env", ".env.local"]
     .map((name) => join(cwd, name))
     .filter((path) => existsSync(path));
@@ -163,7 +174,7 @@ export async function readTasks(
       "--no-env-file",
       ...envFiles.map((path) => `--env-file=${path}`),
       fileURLToPath(new URL("../bin/dev.ts", import.meta.url)),
-      "tasks",
+      "app",
       resolve(cwd, entry),
       cwd,
     ],
@@ -177,12 +188,13 @@ export async function readTasks(
   // The app may log while it loads; the result is the last marked line.
   const line = stdout
     .split("\n")
-    .findLast((text) => text.startsWith(tasksMarker));
+    .findLast((text) => text.startsWith(appMarker));
   if (exitCode !== 0 || !line)
     throw new Error(
-      `Could not read scheduled tasks from ${entry}:\n${stderr.trim() || stdout.trim()}`,
+      `Could not read scheduled tasks and webhooks from ${entry}:\n${stderr.trim() || stdout.trim()}`,
     );
-  const tasks: unknown = JSON.parse(line.slice(tasksMarker.length));
+  const { tasks, webhooks }: { tasks?: unknown; webhooks?: unknown } =
+    JSON.parse(line.slice(appMarker.length));
   if (
     !Array.isArray(tasks) ||
     !tasks.every(
@@ -193,11 +205,21 @@ export async function readTasks(
     )
   )
     throw new Error(`The app's tasks in ${entry} are not task data`);
-  return tasks;
+  if (
+    !Array.isArray(webhooks) ||
+    !webhooks.every(
+      (webhook) =>
+        typeof webhook?.path === "string" &&
+        webhook.path.startsWith("/") &&
+        Array.isArray(webhook.methods),
+    )
+  )
+    throw new Error(`The app's webhooks in ${entry} are not webhook data`);
+  return { tasks, webhooks };
 }
 
-/** Prefix of the line in which `bin/dev.ts tasks` reports `app.tasks`. */
-export const tasksMarker = "discord0:tasks ";
+/** Prefix of the line in which `bin/dev.ts app` reports `app.tasks` and `app.webhooks`. */
+export const appMarker = "discord0:app ";
 
 /** Throws when the adapter cannot run these tasks as scheduled. */
 function checkTasks(adapter: Adapter, tasks: readonly TaskData[]) {
@@ -237,6 +259,13 @@ export async function buildDeployment(
       "Choose an entry point outside .discord0 (generated deployment files).",
     );
   const output = join(generated, adapter.name);
+  const { tasks, webhooks } = await readAppData(entry, cwd);
+  checkTasks(adapter, tasks);
+  const project: DeploymentProject = {
+    name: projectName(manifest, cwd),
+    tasks,
+    webhooks,
+  };
   const importPath = (path: string) =>
     JSON.stringify(path.replaceAll("\\", "/"));
   const { module } = adapter.runtime;
@@ -247,7 +276,9 @@ export async function buildDeployment(
     `if (!app || typeof app.fetch !== "function") throw new Error("The entry point must export default an app with fetch(request, execution)");`,
     `const handler = runtime.${adapter.runtime.export}(app);`,
     `export default handler;`,
-    adapter.entry ?? "",
+    (typeof adapter.entry === "function"
+      ? adapter.entry(project)
+      : adapter.entry) ?? "",
   ].join("\n");
   const built = await Bun.build({
     throw: false,
@@ -279,11 +310,9 @@ export async function buildDeployment(
     throw new Error(
       "Deployment requires a single JavaScript bundle; asset imports are not supported.",
     );
-  const tasks = await readTasks(entry, cwd);
-  checkTasks(adapter, tasks);
   const files = {
     [adapter.output]: await built.outputs[0]!.text(),
-    ...adapter.files?.({ name: projectName(manifest, cwd), tasks }),
+    ...adapter.files?.(project),
   };
   const contained = (path: string) => {
     const file = resolve(output, path);
@@ -314,7 +343,7 @@ export async function buildDeployment(
       }
   await writeFile(record, `${JSON.stringify(Object.keys(files))}\n`);
   const notes = tasks.length ? (adapter.tasks?.notes?.(tasks) ?? []) : [];
-  return { directory: output, tasks, notes };
+  return { directory: output, tasks, webhooks, notes };
 }
 
 export function deploymentEndpoint(
@@ -334,6 +363,14 @@ export function deploymentEndpoint(
     }
   }
   return undefined;
+}
+
+/** The URL of each webhook route, next to the interactions endpoint. */
+export function webhookEndpoints(
+  endpoint: string,
+  webhooks: readonly WebhookData[],
+) {
+  return webhooks.map((webhook) => new URL(webhook.path, endpoint).href);
 }
 
 export function deploymentHint(adapter: Pick<HostedAdapter, "urlHint">) {

@@ -6,6 +6,7 @@ import {
   deploymentHint,
   isSelfHosted,
   loadAdapter,
+  webhookEndpoints,
 } from "../src/deploy";
 import { loadConfig, parseGuild, parseScope, resolveSync } from "./config";
 import { syncProject } from "./sync";
@@ -13,9 +14,9 @@ import { syncProject } from "./sync";
 export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
 
 Bundles the entry point's default export with the adapter, writes each
-app.task() schedule into the host's config, uploads it with the provider's CLI,
-then syncs commands. The adapter and entry point default to
-adapter and entry in discord0.config.ts; an adapter name loads
+app.task() schedule and app.webhook() path into the host's config, uploads it
+with the provider's CLI, then syncs commands. The adapter and entry point
+default to adapter and entry in discord0.config.ts; an adapter name loads
 @discord0/adapter-<name> instead.
 
 Adapters: cloudflare, vercel, netlify, aws, node, bun
@@ -178,6 +179,15 @@ export async function deploy(
         ...built.notes.map((note) => `Note: ${note}`),
       ].join("\n"),
     );
+  if (built.webhooks.length)
+    console.log(
+      [
+        `Routed ${built.webhooks.length === 1 ? "1 webhook" : `${built.webhooks.length} webhooks`}:`,
+        ...built.webhooks.map(
+          (webhook) => `  ${webhook.path}  (${webhook.methods.join(", ")})`,
+        ),
+      ].join("\n"),
+    );
   if (isSelfHosted(adapter)) {
     console.log(
       `Start it from that directory with: ${adapter.start.join(" ")}\nSet DISCORD_PUBLIC_KEY and DISCORD_BOT_TOKEN in its environment, and serve it over HTTPS.`,
@@ -199,6 +209,9 @@ export async function deploy(
     console.log(
       `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter)}`,
     );
+    if (endpoint)
+      for (const url of webhookEndpoints(endpoint, built.webhooks))
+        console.log(`Webhook endpoint: ${url}`);
   }
   if (!target) return 0;
   const synced = await sync(entry, cwd, target.guild);
