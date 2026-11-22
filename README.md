@@ -58,6 +58,23 @@ app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
 [Webhooks from other services](apps/docs/src/content/docs/guides/webhooks.md)
 covers verification, the handler's context, and each host's routing.
 
+Webhook events from Discord, such as `APPLICATION_AUTHORIZED` or
+`ENTITLEMENT_CREATE`, arrive as signed HTTP requests with no Gateway. The app
+serves them at `/events`, checks their signature, answers `204`, and runs the
+handler through the host's `waitUntil`:
+
+```ts
+app.event("APPLICATION_AUTHORIZED", (c) => {
+  console.log(`${c.data.user.username} installed the app`);
+});
+```
+
+`discord0 deploy` prints the Webhook Events URL next to the Interactions
+endpoint. Paste it into **Endpoint URL** on your app's **Webhooks** page in the
+Developer Portal, then turn on **Events** and enable each type you handle.
+[Webhook events from Discord](apps/docs/src/content/docs/guides/events.md)
+covers the event context, `eventsPath`, and testing.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))

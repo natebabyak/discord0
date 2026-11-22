@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { syncCommands } from "../src/commands/sync-commands";
 import type { CommandData } from "../src/commands/types";
 import { appMarker } from "../src/deploy";
+import type { EventsData } from "../src/events/types";
 import { restKey } from "../src/rest/internal";
 import type { DiscordREST } from "../src/rest/types";
 import type { TaskData } from "../src/tasks/types";
@@ -16,6 +17,7 @@ interface App {
   commands?: CommandData[];
   tasks?: TaskData[];
   webhooks?: WebhookData[];
+  events?: EventsData;
   runTask?(name: string): Promise<void>;
   [restKey]?: DiscordREST;
 }
@@ -59,6 +61,10 @@ export function serve(app: App) {
   );
   for (const webhook of app.webhooks ?? [])
     console.log(`Webhook listening at ${new URL(webhook.path, server.url)}`);
+  if (app.events)
+    console.log(
+      `Webhook events listening at ${new URL(app.events.path, server.url)}`,
+    );
   return server;
 }
 
@@ -86,8 +92,8 @@ if (import.meta.main) {
   } else if (command === "sync") {
     await sync(app, guildId || undefined);
   } else if (command === "app") {
-    const { tasks = [], webhooks = [] } = app;
-    console.log(appMarker + JSON.stringify({ tasks, webhooks }));
+    const { tasks = [], webhooks = [], events = null } = app;
+    console.log(appMarker + JSON.stringify({ tasks, webhooks, events }));
   } else if (command === "task") {
     // The fourth argument is the task name here.
     const name = guildId;

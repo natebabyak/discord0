@@ -85,11 +85,13 @@ test("serves over HTTP and drains deferred work on close", async () => {
 
 test("serves webhook routes on the same server and logs their URLs", async () => {
   const { Discord } = await import("discord0");
-  const app = new Discord().webhook(
-    "/webhooks/github",
-    { verify: false },
-    (c) => new Response(`got ${c.text()}`),
-  );
+  const app = new Discord()
+    .webhook(
+      "/webhooks/github",
+      { verify: false },
+      (c) => new Response(`got ${c.text()}`),
+    )
+    .event("APPLICATION_AUTHORIZED", () => {});
   const lines: string[] = [];
   const log = console.log;
   console.log = (...args: unknown[]) => lines.push(args.join(" "));
@@ -111,5 +113,8 @@ test("serves webhook routes on the same server and logs their URLs", async () =>
   expect(await response.text()).toBe("got push");
   expect(lines).toContain(
     `Webhook listening at ${new URL("/webhooks/github", server.url)}`,
+  );
+  expect(lines).toContain(
+    `Webhook events listening at ${new URL("/events", server.url)}`,
   );
 });

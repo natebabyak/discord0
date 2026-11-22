@@ -12,6 +12,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import type { EventsData } from "./events/types";
 import { addDevCommand } from "./package-manager";
 import type { TaskData } from "./tasks/types";
 import type { WebhookData } from "./webhooks/types";
@@ -22,7 +23,10 @@ export interface DeploymentProject {
   name: string;
   /** The app's scheduled tasks, already checked against the adapter's `tasks`. */
   tasks: readonly TaskData[];
-  /** The app's webhook routes, which the host must send to the app besides `/interactions`. */
+  /**
+   * The paths the host must send to the app besides `/interactions`: each
+   * webhook route, and the events endpoint when the app handles webhook events.
+   */
   webhooks: readonly WebhookData[];
 }
 
@@ -150,14 +154,15 @@ const utc = new Set(["UTC", "Etc/UTC"]);
 /** Lists, inside the build directory, the files the last build generated. */
 const generatedFilesRecord = ".discord0-files.json";
 
-/** What deploy reads from the app: its schedules and webhook routes. */
+/** What deploy reads from the app: its schedules, webhook routes, and events endpoint. */
 export interface AppData {
   tasks: TaskData[];
   webhooks: WebhookData[];
+  events?: EventsData;
 }
 
 /**
- * Reads `app.tasks` and `app.webhooks` from the entry point's default export
+ * Reads `app.tasks`, `app.webhooks`, and `app.events` from the entry point's default export
  * in a child process, with the project's env files, as `discord0 sync` reads
  * commands.
  */
@@ -193,8 +198,13 @@ export async function readAppData(
     throw new Error(
       `Could not read scheduled tasks and webhooks from ${entry}:\n${stderr.trim() || stdout.trim()}`,
     );
-  const { tasks, webhooks }: { tasks?: unknown; webhooks?: unknown } =
-    JSON.parse(line.slice(appMarker.length));
+  const {
+    tasks,
+    webhooks,
+    events,
+  }: { tasks?: unknown; webhooks?: unknown; events?: unknown } = JSON.parse(
+    line.slice(appMarker.length),
+  );
   if (
     !Array.isArray(tasks) ||
     !tasks.every(
@@ -215,10 +225,21 @@ export async function readAppData(
     )
   )
     throw new Error(`The app's webhooks in ${entry} are not webhook data`);
-  return { tasks, webhooks };
+  const eventsData = events as Partial<EventsData> | null | undefined;
+  if (
+    eventsData != null &&
+    !(
+      typeof eventsData.path === "string" &&
+      eventsData.path.startsWith("/") &&
+      Array.isArray(eventsData.types) &&
+      eventsData.types.every((type) => typeof type === "string")
+    )
+  )
+    throw new Error(`The app's events in ${entry} are not events data`);
+  return { tasks, webhooks, events: (eventsData as EventsData) ?? undefined };
 }
 
-/** Prefix of the line in which `bin/dev.ts app` reports `app.tasks` and `app.webhooks`. */
+/** Prefix of the line in which `bin/dev.ts app` reports `app.tasks`, `app.webhooks`, and `app.events`. */
 export const appMarker = "discord0:app ";
 
 /** Throws when the adapter cannot run these tasks as scheduled. */
@@ -259,12 +280,15 @@ export async function buildDeployment(
       "Choose an entry point outside .discord0 (generated deployment files).",
     );
   const output = join(generated, adapter.name);
-  const { tasks, webhooks } = await readAppData(entry, cwd);
+  const { tasks, webhooks, events } = await readAppData(entry, cwd);
   checkTasks(adapter, tasks);
   const project: DeploymentProject = {
     name: projectName(manifest, cwd),
     tasks,
-    webhooks,
+    // Adapters route the events endpoint like any other extra path.
+    webhooks: events
+      ? [...webhooks, { path: events.path, methods: ["POST"] }]
+      : webhooks,
   };
   const importPath = (path: string) =>
     JSON.stringify(path.replaceAll("\\", "/"));
@@ -343,7 +367,7 @@ export async function buildDeployment(
       }
   await writeFile(record, `${JSON.stringify(Object.keys(files))}\n`);
   const notes = tasks.length ? (adapter.tasks?.notes?.(tasks) ?? []) : [];
-  return { directory: output, tasks, webhooks, notes };
+  return { directory: output, tasks, webhooks, events, notes };
 }
 
 export function deploymentEndpoint(
@@ -371,6 +395,11 @@ export function webhookEndpoints(
   webhooks: readonly WebhookData[],
 ) {
   return webhooks.map((webhook) => new URL(webhook.path, endpoint).href);
+}
+
+/** The Webhook Events URL, next to the interactions endpoint. */
+export function eventsEndpoint(endpoint: string, events: EventsData) {
+  return new URL(events.path, endpoint).href;
 }
 
 export function deploymentHint(adapter: Pick<HostedAdapter, "urlHint">) {

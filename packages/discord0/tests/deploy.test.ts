@@ -17,6 +17,7 @@ import {
   buildDeployment,
   deploymentEndpoint,
   deploymentHint,
+  eventsEndpoint,
   type HostedAdapter,
   loadAdapter,
   readAppData,
@@ -738,6 +739,68 @@ test("reads app.webhooks, hands them to the adapter, and prints their URLs", asy
       "Interactions endpoint: https://bot.example.com/interactions",
       "Webhook endpoint: https://bot.example.com/webhooks/github",
       "Webhook endpoint: https://bot.example.com/hooks/custom",
+    ].join("\n"),
+  );
+});
+
+test("routes the events endpoint and prints the Webhook Events URL", async () => {
+  const cwd = await project();
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(`
+      app.event("APPLICATION_AUTHORIZED", () => {});
+      app.event("ENTITLEMENT_CREATE", () => {});
+    `),
+  );
+  const events = {
+    path: "/events",
+    types: ["APPLICATION_AUTHORIZED", "ENTITLEMENT_CREATE"],
+  };
+  expect(await readAppData("src/index.ts", cwd)).toEqual({
+    tasks: [],
+    webhooks: [],
+    events,
+  });
+  const seen: unknown[] = [];
+  const built = await buildDeployment(
+    {
+      ...fake(cwd),
+      entry: (project) => {
+        seen.push(project.webhooks);
+        return "";
+      },
+    },
+    "src/index.ts",
+    cwd,
+  );
+  expect(seen).toEqual([[{ path: "/events", methods: ["POST"] }]]);
+  expect(built.webhooks).toEqual([]);
+  expect(built.events).toEqual(events);
+  expect(eventsEndpoint("https://bot.example.com/interactions", events)).toBe(
+    "https://bot.example.com/events",
+  );
+
+  const log = console.log;
+  const lines: string[] = [];
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    const run = async () => ({
+      exitCode: 0,
+      output: "Live at https://bot.example.com/",
+    });
+    const sync = async () => 0;
+    expect(await deploy(["fake", "--no-sync"], { cwd, run, sync })).toBe(0);
+  } finally {
+    console.log = log;
+  }
+  const text = lines.join("\n");
+  expect(text).toContain(
+    "Routed webhook events at /events: APPLICATION_AUTHORIZED, ENTITLEMENT_CREATE",
+  );
+  expect(text).toContain(
+    [
+      "Interactions endpoint: https://bot.example.com/interactions",
+      "Webhook Events URL: https://bot.example.com/events",
     ].join("\n"),
   );
 });

@@ -37,8 +37,18 @@ import {
   type CustomIdParams,
   type InferCustomIdParams,
 } from "./components/custom-id";
+import { EventContext } from "./events/context";
+import { handleEventRequest } from "./events/handle-event";
+import { type EventPayload, parseEvent } from "./events/parse-event";
+import type {
+  DiscordEvent,
+  EventHandler,
+  EventsData,
+  EventType,
+} from "./events/types";
 import { createInteractionHandler } from "./http/create-interaction-handler";
 import type { AppExecutionContext } from "./http/types";
+import { createSignatureVerifier } from "./http/verify-signature";
 import { AutocompleteContext } from "./interactions/contexts/autocomplete";
 import { CommandContext } from "./interactions/contexts/command";
 import { ComponentContext } from "./interactions/contexts/component";
@@ -100,6 +110,8 @@ export interface DiscordOptions {
   publicKey?: string;
   /** Interactions endpoint path (default: `/interactions`). */
   path?: string;
+  /** Webhook Events URL path, served once `app.event()` is used (default: `/events`). */
+  eventsPath?: string;
   /** Request body limit in bytes (default: 1,048,576). */
   maxBodyBytes?: number;
   /** Signature freshness window in seconds (default: 300). */
@@ -191,11 +203,14 @@ export class Discord {
   readonly #tasks = new Map<string, TaskEntry>();
   /** Outside-API webhook routes keyed by path, in registration order. */
   readonly #webhooks = new Map<string, WebhookEntry>();
+  /** Webhook event handlers keyed by event type, in registration order. */
+  readonly #events = new Map<string, EventHandler[]>();
   /** Set once another app mounts this one; names that mount. */
   #sealedBy: string | undefined;
   #hasOnError = false;
   #rest: DiscordREST | undefined;
   #endpoint: ReturnType<typeof createInteractionHandler> | undefined;
+  #eventVerifier: ReturnType<typeof createSignatureVerifier> | undefined;
   #onError: ErrorHandler = (error) => {
     console.error("Discord interaction failed:", error);
   };
@@ -205,6 +220,22 @@ export class Discord {
     this.#delay = options.autoDeferAfterMs ?? 2000;
     if (!Number.isFinite(this.#delay) || this.#delay < 0 || this.#delay >= 3000)
       throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
+    if (
+      options.eventsPath !== undefined &&
+      (typeof options.eventsPath !== "string" ||
+        !options.eventsPath.startsWith("/"))
+    )
+      throw new TypeError(
+        "eventsPath must be an absolute path, such as /events",
+      );
+    if (this.#eventsPath === (options.path ?? "/interactions"))
+      throw new Error(
+        "eventsPath must differ from the interactions path: Discord sends events and interactions to separate URLs",
+      );
+  }
+
+  get #eventsPath(): string {
+    return this.#options.eventsPath ?? "/events";
   }
 
   /** Internal: the rate-limited REST client, created on first use. */
@@ -246,6 +277,61 @@ export class Discord {
       path,
       methods: [...methods],
     }));
+  }
+
+  /**
+   * The Webhook Events URL path and the event types with handlers, or
+   * `undefined` when no `app.event()` handler is registered. `discord0 deploy`
+   * reads it to route the path and print the URL.
+   */
+  get events(): EventsData | undefined {
+    if (!this.#events.size) return undefined;
+    return { path: this.#eventsPath, types: [...this.#events.keys()] };
+  }
+
+  /**
+   * Handles a webhook event that Discord sends over HTTP, such as
+   * `APPLICATION_AUTHORIZED` or `ENTITLEMENT_CREATE`, with no Gateway:
+   *
+   * ```ts
+   * app.event("APPLICATION_AUTHORIZED", (c) => {
+   *   console.log(`${c.data.user.username} installed the app`);
+   * });
+   * ```
+   *
+   * Events arrive at `eventsPath` (default: `/events`), which is set as the
+   * Webhook Events URL in the Developer Portal, apart from the interactions
+   * endpoint. Requests are checked against the app's public key, as
+   * interactions are, and answered `204` at once; the handler then runs through
+   * the host's `waitUntil`. An event type may have several handlers, such as
+   * one per sub-app, and they run together. Errors are logged.
+   */
+  event<const Type extends EventType>(
+    type: Type,
+    handler: EventHandler<Type>,
+  ): this {
+    this.#assertOpen();
+    if (typeof type !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(type))
+      throw new TypeError(
+        `Invalid event type ${JSON.stringify(type)}: use Discord's name, such as "APPLICATION_AUTHORIZED"`,
+      );
+    if (typeof handler !== "function")
+      throw new TypeError(`Event ${type} needs a handler`);
+    const handlers = this.#events.get(type) ?? [];
+    handlers.push(handler as EventHandler);
+    this.#events.set(type, handlers);
+    return this;
+  }
+
+  /**
+   * Runs the handlers for an already verified webhook event body, for tests
+   * and custom transports, and resolves when they finish. A PING or an event
+   * type with no handler does nothing; handler errors reject.
+   */
+  async dispatchEvent(body: DiscordEvent): Promise<void> {
+    const payload = parseEvent(body);
+    if (!payload) throw new TypeError("Invalid webhook event body");
+    if (payload.type === 1) await this.#runEvent(payload);
   }
 
   /**
@@ -460,8 +546,8 @@ export class Discord {
    * With a name, the sub-app's slash commands become subcommands of that
    * command (`/ticket open`), and its own mounts become subcommand groups.
    * Without one, its commands join this app at the top level. Components,
-   * modals, tasks, and webhook routes keep their custom IDs, names, and paths
-   * either way.
+   * modals, tasks, webhook routes, and event handlers keep their custom IDs,
+   * names, paths, and event types either way.
    *
    * Mounting seals the sub-app: register everything on it first, and mount
    * inner sub-apps before outer ones. The sub-app must not set constructor
@@ -524,7 +610,8 @@ export class Discord {
   }
 
   /**
-   * Serves the signed interactions endpoint and any webhook routes. Bound, so
+   * Serves the signed interactions endpoint, the events endpoint once
+   * `app.event()` is used, and any webhook routes. Bound, so
    * `{ fetch: app.fetch }` works.
    */
   fetch = (
@@ -540,15 +627,27 @@ export class Discord {
         maxBodyBytes: this.#options.maxBodyBytes ?? 1_048_576,
         rest: () => this[restKey],
       });
+    if (
+      this.#events.size &&
+      new URL(request.url).pathname === this.#eventsPath
+    ) {
+      this.#eventVerifier ??= createSignatureVerifier(
+        this.#publicKey(),
+        this.#options.maxTimestampAge ?? 300,
+      );
+      return handleEventRequest(request, {
+        verifier: this.#eventVerifier,
+        maxBodyBytes: this.#options.maxBodyBytes ?? 1_048_576,
+        execution,
+        run: (payload) =>
+          this.#runEvent(payload).catch((error: unknown) => {
+            console.error(`Discord event ${payload.event.type} failed:`, error);
+          }),
+      });
+    }
     if (!this.#endpoint) {
-      const publicKey =
-        this.#options.publicKey ?? env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
-      if (!publicKey)
-        throw new Error(
-          "Set DISCORD_PUBLIC_KEY or pass publicKey to new Discord() before serving interactions",
-        );
       this.#endpoint = createInteractionHandler(this, {
-        publicKey,
+        publicKey: this.#publicKey(),
         path: this.#options.path,
         maxBodyBytes: this.#options.maxBodyBytes,
         maxTimestampAge: this.#options.maxTimestampAge,
@@ -556,6 +655,41 @@ export class Discord {
     }
     return this.#endpoint(request, execution);
   };
+
+  #publicKey(): string {
+    const publicKey =
+      this.#options.publicKey ?? env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
+    if (!publicKey)
+      throw new Error(
+        "Set DISCORD_PUBLIC_KEY or pass publicKey to new Discord() before serving interactions",
+      );
+    return publicKey;
+  }
+
+  /** Runs every handler for the event together; rejects if any fails. */
+  async #runEvent(payload: Extract<EventPayload, { type: 1 }>): Promise<void> {
+    const handlers = this.#events.get(payload.event.type) ?? [];
+    const results = await Promise.allSettled(
+      handlers.map(async (handler) =>
+        handler(
+          new EventContext(
+            payload.event,
+            payload.applicationId,
+            () => this[restKey],
+          ),
+        ),
+      ),
+    );
+    const errors = results.flatMap((result) =>
+      result.status === "rejected" ? [result.reason as unknown] : [],
+    );
+    if (errors.length === 1) throw errors[0];
+    if (errors.length)
+      throw new AggregateError(
+        errors,
+        `${errors.length} ${payload.event.type} handlers failed`,
+      );
+  }
 
   #assertOpen(): void {
     if (this.#sealedBy)
@@ -569,6 +703,10 @@ export class Discord {
     if (path === (this.#options.path ?? "/interactions"))
       throw new Error(
         `Webhook path ${path} is the interactions endpoint, which only Discord's signed interactions use`,
+      );
+    if (path === this.#eventsPath)
+      throw new Error(
+        `Webhook path ${path} is the events endpoint, where Discord sends app.event() webhook events. Choose another path, or set eventsPath`,
       );
     if (this.#webhooks.has(path)) throw new Error(`Duplicate webhook: ${path}`);
   }
@@ -680,6 +818,8 @@ export class Discord {
     this.#modalList.push(...sub.#modalList);
     for (const [name, task] of sub.#tasks) this.#tasks.set(name, task);
     for (const [path, entry] of sub.#webhooks) this.#webhooks.set(path, entry);
+    for (const [type, handlers] of sub.#events)
+      this.#events.set(type, [...(this.#events.get(type) ?? []), ...handlers]);
   }
 
   async #route(interaction: APIInteraction, respond: Respond): Promise<void> {
