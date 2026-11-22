@@ -14,6 +14,24 @@ app.component("approve:{id}", (c) => c.update(`Approved ${c.params.id}`));
 export default app;
 ```
 
+A feature can live in its own file as a sub-app, mounted with `app.route()`.
+Its commands become subcommands, and their handlers keep flat, typed
+`c.options`:
+
+```ts
+// src/features/tickets.ts
+export const tickets = new Discord()
+  .command("open", "Open a ticket", () => "Opened")
+  .command("close", "Close a ticket", () => "Closed");
+
+// src/index.ts
+app.route("ticket", "Manage tickets", tickets); // /ticket open, /ticket close
+```
+
+Mounting seals the sub-app, so register everything on it first.
+[Features in their own files](apps/docs/src/content/docs/guides/features.md)
+covers nested groups, `route(subApp)` without a name, and the limits it checks.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))

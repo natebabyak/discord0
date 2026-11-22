@@ -17,3 +17,14 @@ export type ContextMenuConfig = Omit<
   CommandData,
   "type" | "description" | "options"
 >;
+
+/**
+ * The command a sub-app mounts under with `route(config, subApp)`. Its
+ * options come from the sub-app's commands, which become subcommands.
+ */
+export type RouteConfig = Omit<
+  CommandData,
+  "options" | "type" | "description"
+> & {
+  description: string;
+};
