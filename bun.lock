@@ -21,6 +21,26 @@
         "svelte": "^5.59.1",
       },
     },
+    "examples/events": {
+      "name": "@discord0/example-events",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
+    "examples/localization-and-entitlements": {
+      "name": "@discord0/example-localization-and-entitlements",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
     "examples/rate-limit-store": {
       "name": "@discord0/example-rate-limit-store",
       "dependencies": {
@@ -33,6 +53,26 @@
     },
     "examples/tasks": {
       "name": "@discord0/example-tasks",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
+    "examples/tickets": {
+      "name": "@discord0/example-tickets",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
+    "examples/webhooks": {
+      "name": "@discord0/example-webhooks",
       "dependencies": {
         "discord0": "workspace:*",
       },
@@ -260,9 +300,17 @@
 
     "@discord0/docs": ["@discord0/docs@workspace:apps/docs"],
 
+    "@discord0/example-events": ["@discord0/example-events@workspace:examples/events"],
+
+    "@discord0/example-localization-and-entitlements": ["@discord0/example-localization-and-entitlements@workspace:examples/localization-and-entitlements"],
+
     "@discord0/example-rate-limit-store": ["@discord0/example-rate-limit-store@workspace:examples/rate-limit-store"],
 
     "@discord0/example-tasks": ["@discord0/example-tasks@workspace:examples/tasks"],
+
+    "@discord0/example-tickets": ["@discord0/example-tickets@workspace:examples/tickets"],
+
+    "@discord0/example-webhooks": ["@discord0/example-webhooks@workspace:examples/webhooks"],
 
     "@emnapi/core": ["@emnapi/core@1.11.1", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ=="],
 

@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-webhooks",
+  "private": true,
+  "description": "Outside-API webhooks with verifyHmac, custom verification, waitUntil, and Discord webhook delivery.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

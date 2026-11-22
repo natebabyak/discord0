@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-events",
+  "private": true,
+  "description": "Discord HTTP webhook events (installs and entitlements) with no Gateway connection.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}
