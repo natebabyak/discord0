@@ -253,7 +253,6 @@ All packages are private until published. Projects generated from this checkout
 depend on it through `file:` paths into `packages/`. After publish, the same
 `npx discord0 init` writes matching registry versions (`^0.1.0`) instead.
 
-
 ## License
 
 Discord0 and its starter code use the [MIT License](LICENSE), copyright 2026
