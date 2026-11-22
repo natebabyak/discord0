@@ -7,6 +7,14 @@ export class CustomIdRouter<Handler> {
 
   constructor(private readonly kind: string) {}
 
+  /** A copy to stage additions on, so a failed batch leaves this router unchanged. */
+  clone(): CustomIdRouter<Handler> {
+    const copy = new CustomIdRouter<Handler>(this.kind);
+    for (const [id, handler] of this.#exact) copy.#exact.set(id, handler);
+    copy.#patterns.push(...this.#patterns);
+    return copy;
+  }
+
   add(customId: string | CustomId, handler: Handler): void {
     if (typeof customId === "string") {
       if (this.#exact.has(customId))

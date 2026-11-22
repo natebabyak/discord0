@@ -3,14 +3,26 @@ import {
   type APIChatInputApplicationCommandInteraction,
   type APIInteraction,
   type APIMessageApplicationCommandInteraction,
-  type APIMessageComponentInteraction,
-  type APIModalSubmitInteraction,
   type APIUserApplicationCommandInteraction,
   ApplicationCommandType,
   InteractionResponseType,
   InteractionType,
 } from "discord-api-types/v10";
 
+import {
+  type Branch,
+  checkChildren,
+  checkDescription,
+  checkName,
+  checkSize,
+  interactionPaths,
+  type Leaf,
+  limits,
+  type Menu,
+  type Node,
+  toCommandData,
+  type TopLevel,
+} from "./commands/command-tree";
 import type { InferOptions } from "./commands/infer-options";
 import { parseOptions } from "./commands/parse-options";
 import type {
@@ -18,6 +30,7 @@ import type {
   CommandData,
   CommandOption,
   ContextMenuConfig,
+  RouteConfig,
 } from "./commands/types";
 import {
   CustomId,
@@ -78,15 +91,14 @@ export interface DiscordOptions {
   autoDeferEphemeral?: boolean;
 }
 
-type CommandRoute = (
-  interaction: APIApplicationCommandInteraction,
-  respond: Respond,
-) => Promise<void>;
-type CustomIdRoute<I> = (
-  interaction: I,
-  params: CustomIdParams,
-  respond: Respond,
-) => Promise<void>;
+type SlashHandler = Handler<CommandContext<Record<string, unknown>>>;
+type MenuHandler = Handler<
+  CommandContext<Record<never, never>, APIApplicationCommandInteraction>
+>;
+type CommandRun = SlashHandler | MenuHandler;
+type ComponentHandler = Handler<ComponentContext<CustomIdParams>>;
+type ModalHandler = Handler<ModalContext<CustomIdParams>>;
+type CustomIdEntry<H> = { customId: string | CustomId; handler: H };
 
 function env(...names: string[]): string | undefined {
   for (const name of names) {
@@ -101,6 +113,29 @@ function customIdPattern(customId: string | CustomId): string | CustomId {
   return typeof customId === "string" && /\{[^}]*\}/.test(customId)
     ? new CustomId(customId)
     : customId;
+}
+
+const commandKinds: Record<string, string> = {
+  [ApplicationCommandType.ChatInput]: "slash",
+  [ApplicationCommandType.User]: "user",
+  [ApplicationCommandType.Message]: "message",
+};
+
+const commandKey = (type: number, path: string) => `${type}:${path}`;
+
+/** Every handled command under `node`, keyed by type and full path. */
+function* leaves(
+  node: TopLevel<CommandRun>,
+  prefix = "",
+): Generator<[string, Leaf<CommandRun> | Menu<CommandRun>]> {
+  const path = prefix ? `${prefix} ${node.data.name}` : node.data.name;
+  if (node.kind === "branch")
+    for (const child of node.children) yield* leaves(child, path);
+  else
+    yield [
+      commandKey(node.data.type ?? ApplicationCommandType.ChatInput, path),
+      node,
+    ];
 }
 
 /**
@@ -118,19 +153,20 @@ function customIdPattern(customId: string | CustomId): string | CustomId {
 export class Discord {
   readonly #options: DiscordOptions & InternalDiscordOptions;
   readonly #delay: number;
-  readonly #commands = new Map<
-    string,
-    { data: CommandData; run: CommandRoute }
-  >();
+  /** Top-level commands in registration order, keyed by type and name. */
+  readonly #top = new Map<string, TopLevel<CommandRun>>();
+  /** Handled commands keyed by type and full path, such as `1:ticket open`. */
+  readonly #index = new Map<string, Leaf<CommandRun> | Menu<CommandRun>>();
+  /** Autocomplete handlers keyed by full command path. */
   readonly #autocomplete = new Map<string, AutocompleteHandler>();
-  readonly #components = new CustomIdRouter<
-    CustomIdRoute<APIMessageComponentInteraction>
-  >("component");
-  readonly #modals = new CustomIdRouter<
-    CustomIdRoute<APIModalSubmitInteraction>
-  >("modal");
-  /** Public registrations in order, replayed by `route()` into another app. */
-  readonly #registrations: ((app: Discord) => void)[] = [];
+  #components = new CustomIdRouter<ComponentHandler>("component");
+  #modals = new CustomIdRouter<ModalHandler>("modal");
+  /** Component and modal registrations in order, copied by `route()`. */
+  readonly #componentList: CustomIdEntry<ComponentHandler>[] = [];
+  readonly #modalList: CustomIdEntry<ModalHandler>[] = [];
+  /** Set once another app mounts this one; names that mount. */
+  #sealedBy: string | undefined;
+  #hasOnError = false;
   #rest: DiscordREST | undefined;
   #endpoint: ReturnType<typeof createInteractionHandler> | undefined;
   #onError: ErrorHandler = (error) => {
@@ -154,11 +190,12 @@ export class Discord {
     return this.#rest;
   }
 
-  /** Command definitions in registration order, as sent when syncing. */
+  /**
+   * Command definitions in registration order, as sent when syncing. Mounted
+   * sub-apps appear as subcommands and subcommand groups.
+   */
   get commands(): CommandData[] {
-    return [...this.#commands.values()].map(({ data }) =>
-      structuredClone(data),
-    );
+    return [...this.#top.values()].map(toCommandData);
   }
 
   /**
@@ -179,13 +216,12 @@ export class Discord {
     description: string | Handler<CommandContext<never>>,
     handler?: Handler<CommandContext<never>>,
   ): this {
+    this.#assertOpen();
     const input: CommandConfig =
       typeof config === "string"
         ? { name: config, description: description as string }
         : config;
-    const run = (handler ?? description) as Handler<
-      CommandContext<Record<string, unknown>>
-    >;
+    const run = (handler ?? description) as SlashHandler;
     if (typeof input.description !== "string")
       throw new TypeError("Slash commands require a description");
     const data = structuredClone({
@@ -193,25 +229,7 @@ export class Discord {
       type: ApplicationCommandType.ChatInput,
       options: [...(input.options ?? [])],
     });
-    this.#addCommand(data, (interaction, respond) => {
-      if (interaction.data.type !== ApplicationCommandType.ChatInput)
-        throw new TypeError("Expected a chat input command");
-      // The data discriminator above establishes the chat input interaction.
-      const chat = interaction as APIChatInputApplicationCommandInteraction;
-      const ctx = new CommandContext(chat, this[restKey], respond, () =>
-        parseOptions(data.options, chat.data.options ?? []),
-      );
-      return handleMessage(
-        ctx,
-        () => {
-          // Parse before the handler so invalid input never reaches it.
-          void ctx.options;
-          return run(ctx);
-        },
-        this.#handling(interaction),
-      );
-    });
-    this.#registrations.push((app) => app.command(input, run));
+    this.#addTop([{ kind: "leaf", data, run }]);
     return this;
   }
 
@@ -222,8 +240,7 @@ export class Discord {
       CommandContext<Record<never, never>, APIUserApplicationCommandInteraction>
     >,
   ): this {
-    this.#menu(ApplicationCommandType.User, config, handler as Handler<never>);
-    this.#registrations.push((app) => app.user(config, handler));
+    this.#menu(ApplicationCommandType.User, config, handler as MenuHandler);
     return this;
   }
 
@@ -237,21 +254,20 @@ export class Discord {
       >
     >,
   ): this {
-    this.#menu(
-      ApplicationCommandType.Message,
-      config,
-      handler as Handler<never>,
-    );
-    this.#registrations.push((app) => app.message(config, handler));
+    this.#menu(ApplicationCommandType.Message, config, handler as MenuHandler);
     return this;
   }
 
-  /** Answers autocomplete for a slash command. Return choices to send them. */
+  /**
+   * Answers autocomplete for a slash command. Return choices to send them.
+   * Name a subcommand by its path, such as `"ticket open"`; on a sub-app, use
+   * the name relative to the sub-app, as for its commands.
+   */
   autocomplete(command: string, handler: AutocompleteHandler): this {
+    this.#assertOpen();
     if (this.#autocomplete.has(command))
       throw new Error(`Duplicate autocomplete: ${command}`);
     this.#autocomplete.set(command, handler);
-    this.#registrations.push((app) => app.autocomplete(command, handler));
     return this;
   }
 
@@ -271,20 +287,10 @@ export class Discord {
     customId: string | CustomId,
     handler: Handler<ComponentContext<never>>,
   ): this {
-    const run = handler as Handler<ComponentContext<CustomIdParams>>;
-    this.#components.add(
-      customIdPattern(customId),
-      async (interaction, params, respond) => {
-        const ctx = new ComponentContext(
-          interaction,
-          this[restKey],
-          respond,
-          params,
-        );
-        await handleMessage(ctx, () => run(ctx), this.#handling(interaction));
-      },
-    );
-    this.#registrations.push((app) => app.component(customId as string, run));
+    this.#assertOpen();
+    const entry = { customId, handler: handler as ComponentHandler };
+    this.#components.add(customIdPattern(customId), entry.handler);
+    this.#componentList.push(entry);
     return this;
   }
 
@@ -301,32 +307,62 @@ export class Discord {
     customId: string | CustomId,
     handler: Handler<ModalContext<never>>,
   ): this {
-    const run = handler as Handler<ModalContext<CustomIdParams>>;
-    this.#modals.add(
-      customIdPattern(customId),
-      async (interaction, params, respond) => {
-        const ctx = new ModalContext(
-          interaction,
-          this[restKey],
-          respond,
-          params,
-        );
-        await handleMessage(ctx, () => run(ctx), this.#handling(interaction));
-      },
-    );
-    this.#registrations.push((app) => app.modal(customId as string, run));
+    this.#assertOpen();
+    const entry = { customId, handler: handler as ModalHandler };
+    this.#modals.add(customIdPattern(customId), entry.handler);
+    this.#modalList.push(entry);
     return this;
   }
 
-  /** Copies every handler registered on another app, so features can live in their own files. */
-  route(app: Discord): this {
-    for (const register of app.#registrations) register(this);
+  /**
+   * Mounts a sub-app, so a feature can live in its own file.
+   *
+   * With a name, the sub-app's slash commands become subcommands of that
+   * command (`/ticket open`), and its own mounts become subcommand groups.
+   * Without one, its commands join this app at the top level. Components and
+   * modals keep their custom IDs either way.
+   *
+   * Mounting seals the sub-app: register everything on it first, and mount
+   * inner sub-apps before outer ones. The sub-app must not set constructor
+   * options or `onError`, since this app's settings apply to its handlers.
+   */
+  route(app: Discord): this;
+  route(name: string, description: string, app: Discord): this;
+  route(config: RouteConfig, app: Discord): this;
+  route(
+    first: Discord | string | RouteConfig,
+    second?: string | Discord,
+    third?: Discord,
+  ): this {
+    const config: RouteConfig | undefined =
+      first instanceof Discord
+        ? undefined
+        : typeof first === "string"
+          ? { name: first, description: second as string }
+          : first;
+    const sub = (
+      first instanceof Discord ? first : (third ?? second)
+    ) as Discord;
+    const label = config ? `route("${config.name}")` : "route()";
+    if (!(sub instanceof Discord))
+      throw new TypeError(`${label}: pass the sub-app to mount`);
+    try {
+      this.#assertOpen();
+      this.#mount(config, sub);
+    } catch (error) {
+      if (error instanceof Error && !error.message.startsWith("route("))
+        error.message = `${label}: ${error.message}`;
+      throw error;
+    }
+    sub.#sealedBy = label;
     return this;
   }
 
   /** Reports handler errors. Users still see a generic ephemeral error. */
   onError(handler: ErrorHandler): this {
+    this.#assertOpen();
     this.#onError = handler;
+    this.#hasOnError = true;
     return this;
   }
 
@@ -368,65 +404,209 @@ export class Discord {
     return this.#endpoint(request, execution);
   };
 
+  #assertOpen(): void {
+    if (this.#sealedBy)
+      throw new Error(
+        `This app is sealed because it was mounted with ${this.#sealedBy}. Register its handlers before mounting it, and mount inner sub-apps before outer ones.`,
+      );
+  }
+
   #menu(
     type: ApplicationCommandType.User | ApplicationCommandType.Message,
     config: string | ContextMenuConfig,
-    handler: Handler<never>,
+    run: MenuHandler,
   ): void {
+    this.#assertOpen();
     const input = typeof config === "string" ? { name: config } : config;
-    const run = handler as Handler<
-      CommandContext<Record<never, never>, APIApplicationCommandInteraction>
-    >;
-    this.#addCommand(
-      structuredClone({ ...input, type }),
-      (interaction, respond) => {
-        if (interaction.data.type !== type)
-          throw new TypeError("Unexpected context menu command type");
-        const ctx = new CommandContext(interaction, this[restKey], respond);
-        return handleMessage(ctx, () => run(ctx), this.#handling(interaction));
-      },
-    );
+    this.#addTop([
+      { kind: "menu", data: structuredClone({ ...input, type }), run },
+    ]);
   }
 
-  #addCommand(data: CommandData, run: CommandRoute): void {
-    const key = `${data.type}:${data.name}`;
-    if (this.#commands.has(key))
-      throw new Error(`Duplicate command: ${data.name}`);
-    this.#commands.set(key, { data, run });
+  /** Adds top-level commands after checking them all, so a failure adds none. */
+  #addTop(nodes: TopLevel<CommandRun>[]): void {
+    this.#checkTop(nodes);
+    for (const node of nodes) {
+      const type = node.data.type ?? ApplicationCommandType.ChatInput;
+      this.#top.set(commandKey(type, node.data.name), node);
+      for (const [key, leaf] of leaves(node)) this.#index.set(key, leaf);
+    }
+  }
+
+  /** Throws on duplicate names or too many commands of one type. */
+  #checkTop(nodes: readonly TopLevel<CommandRun>[]): void {
+    const keys = new Set(this.#top.keys());
+    for (const node of nodes) {
+      const type = node.data.type ?? ApplicationCommandType.ChatInput;
+      const key = commandKey(type, node.data.name);
+      if (keys.has(key))
+        throw new Error(`Duplicate command: ${node.data.name}`);
+      keys.add(key);
+    }
+    for (const [type, max] of Object.entries(limits.commands)) {
+      const count = [...keys].filter((key) =>
+        key.startsWith(`${type}:`),
+      ).length;
+      if (count > max)
+        throw new Error(
+          `${count} ${commandKinds[type]} commands exceed Discord's limit of ${max}`,
+        );
+    }
+  }
+
+  #mount(config: RouteConfig | undefined, sub: Discord): void {
+    if (sub === this) throw new Error("An app cannot mount itself");
+    if (sub.#hasOnError)
+      throw new Error(
+        "The sub-app sets onError, which only the main app may set",
+      );
+    if (Reflect.ownKeys(sub.#options).length)
+      throw new Error(
+        "The sub-app was built with constructor options, which only the main app may set",
+      );
+    const subTop = [...sub.#top.values()];
+    let nodes: TopLevel<CommandRun>[] = subTop;
+    let prefix = "";
+    if (config) {
+      const menus = subTop.filter((node) => node.kind === "menu");
+      if (menus.length)
+        throw new Error(
+          `The sub-app has context menu commands (${menus.map((m) => m.data.name).join(", ")}), which Discord does not allow as subcommands; mount it with route(subApp) instead`,
+        );
+      checkName(config.name, "command");
+      checkDescription(config.description, `/${config.name}`);
+      if ("options" in config || "type" in config)
+        throw new Error("A mount takes its options from the sub-app");
+      const children = subTop as Node<CommandRun>[];
+      checkChildren(children, [config.name]);
+      const branch: Branch<CommandRun> = {
+        kind: "branch",
+        data: structuredClone({ ...config }) as CommandData,
+        children: [...children],
+      };
+      nodes = [branch];
+      prefix = config.name;
+    }
+    for (const node of nodes)
+      if (node.kind !== "menu") checkSize(toCommandData(node));
+    this.#checkTop(nodes);
+
+    const autocomplete: [string, AutocompleteHandler][] = [];
+    for (const [path, handler] of sub.#autocomplete) {
+      const full = prefix ? `${prefix} ${path}` : path;
+      if (this.#autocomplete.has(full))
+        throw new Error(`Duplicate autocomplete: ${full}`);
+      autocomplete.push([full, handler]);
+    }
+    const components = this.#components.clone();
+    for (const { customId, handler } of sub.#componentList)
+      components.add(customIdPattern(customId), handler);
+    const modals = this.#modals.clone();
+    for (const { customId, handler } of sub.#modalList)
+      modals.add(customIdPattern(customId), handler);
+
+    // Everything is checked; commit.
+    this.#addTop(nodes);
+    for (const [path, handler] of autocomplete)
+      this.#autocomplete.set(path, handler);
+    this.#components = components;
+    this.#modals = modals;
+    this.#componentList.push(...sub.#componentList);
+    this.#modalList.push(...sub.#modalList);
   }
 
   async #route(interaction: APIInteraction, respond: Respond): Promise<void> {
     switch (interaction.type) {
       case InteractionType.Ping:
         return respond({ type: InteractionResponseType.Pong });
-      case InteractionType.ApplicationCommand: {
-        const command = this.#commands.get(
-          `${interaction.data.type}:${interaction.data.name}`,
-        );
-        if (command) return command.run(interaction, respond);
+      case InteractionType.ApplicationCommand:
+        if (await this.#command(interaction, respond)) return;
         break;
-      }
-      case InteractionType.ApplicationCommandAutocomplete:
+      case InteractionType.ApplicationCommandAutocomplete: {
+        const path = interactionPaths(interaction.data).find(({ path }) =>
+          this.#autocomplete.has(path),
+        );
         return handleAutocomplete(
           new AutocompleteContext(interaction, respond),
-          this.#autocomplete.get(interaction.data.name),
+          path && this.#autocomplete.get(path.path),
           this.#handling(interaction),
         );
+      }
       case InteractionType.MessageComponent: {
         const match = this.#components.match(interaction.data.custom_id);
-        if (match) return match.handler(interaction, match.params, respond);
-        break;
+        if (!match) break;
+        const ctx = new ComponentContext(
+          interaction,
+          this[restKey],
+          respond,
+          match.params,
+        );
+        return handleMessage(
+          ctx,
+          () => match.handler(ctx),
+          this.#handling(interaction),
+        );
       }
       case InteractionType.ModalSubmit: {
         const match = this.#modals.match(interaction.data.custom_id);
-        if (match) return match.handler(interaction, match.params, respond);
-        break;
+        if (!match) break;
+        const ctx = new ModalContext(
+          interaction,
+          this[restKey],
+          respond,
+          match.params,
+        );
+        return handleMessage(
+          ctx,
+          () => match.handler(ctx),
+          this.#handling(interaction),
+        );
       }
     }
     await respond({
       type: InteractionResponseType.ChannelMessageWithSource,
       data: { content: "This interaction is no longer available.", flags: 64 },
     });
+  }
+
+  /** Runs the command for `interaction`, resolving its subcommand path first. */
+  async #command(
+    interaction: APIApplicationCommandInteraction,
+    respond: Respond,
+  ): Promise<boolean> {
+    const handling = this.#handling(interaction);
+    if (interaction.data.type !== ApplicationCommandType.ChatInput) {
+      const menu = this.#index.get(
+        commandKey(interaction.data.type, interaction.data.name),
+      );
+      if (!menu) return false;
+      const ctx = new CommandContext(interaction, this[restKey], respond);
+      await handleMessage(ctx, () => (menu.run as MenuHandler)(ctx), handling);
+      return true;
+    }
+    // The data discriminator above establishes the chat input interaction.
+    const chat = interaction as APIChatInputApplicationCommandInteraction;
+    // Deepest match first: a leaf may still define its own subcommand options.
+    for (const { path, options } of interactionPaths(chat.data)) {
+      const leaf = this.#index.get(
+        commandKey(ApplicationCommandType.ChatInput, path),
+      );
+      if (!leaf) continue;
+      const ctx = new CommandContext(chat, this[restKey], respond, () =>
+        parseOptions(leaf.data.options ?? [], options),
+      );
+      await handleMessage(
+        ctx,
+        () => {
+          // Parse before the handler so invalid input never reaches it.
+          void ctx.options;
+          return (leaf.run as SlashHandler)(ctx);
+        },
+        handling,
+      );
+      return true;
+    }
+    return false;
   }
 
   #handling(interaction: APIInteraction): InteractionHandlingOptions {

@@ -103,6 +103,52 @@ export function typeContracts() {
   app.autocomplete("typed", () => [{ name: "a", value: "a" }]);
   // @ts-expect-error Autocomplete returns choices, not messages.
   app.autocomplete("typed", () => "nope");
+  // A mounted feature's handlers keep the flat, typed options of a top-level command.
+  const tickets = new Discord()
+    .command(
+      {
+        name: "open",
+        description: "Open a ticket",
+        options: [
+          {
+            type: ApplicationCommandOptionType.String,
+            name: "reason",
+            description: "Why",
+            required: true,
+          },
+          {
+            type: ApplicationCommandOptionType.String,
+            name: "priority",
+            description: "Priority",
+            choices: [
+              { name: "Low", value: "low" },
+              { name: "High", value: "high" },
+            ],
+          },
+        ],
+      },
+      (c) => {
+        const reason: string = c.options.reason;
+        const priority: "low" | "high" | undefined = c.options.priority;
+        // @ts-expect-error Choices preserve literals.
+        const wrong: "urgent" | undefined = c.options.priority;
+        // @ts-expect-error Options are flat, not nested under the subcommand.
+        void c.options.open;
+        void [reason, priority, wrong];
+        return reason;
+      },
+    )
+    .command("close", "Close a ticket", () => "Closed");
+  app.route("ticket", "Manage tickets", tickets);
+  app.route(
+    { name: "support", description: "Support", default_member_permissions: 8 },
+    tickets,
+  );
+  app.route(tickets);
+  // @ts-expect-error A mount needs a description.
+  app.route("ticket", tickets);
+  // @ts-expect-error A mount's options come from the sub-app.
+  app.route({ name: "x", description: "X", options: [] }, tickets);
   const optional: InferOptions<
     [
       {

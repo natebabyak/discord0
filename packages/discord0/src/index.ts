@@ -12,6 +12,7 @@ export type {
   CommandData,
   CommandOption,
   ContextMenuConfig,
+  RouteConfig,
 } from "./commands/types";
 export { ValidationError } from "./commands/validation-error";
 export { createModal, type ModalData } from "./components/create-modal";

@@ -42,6 +42,7 @@ export default defineConfig({
             { slug: "guides/configuration" },
             { slug: "guides/switching-adapters" },
             { slug: "guides/deferred-work" },
+            { slug: "guides/features" },
           ],
         },
         {
