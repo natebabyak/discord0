@@ -184,14 +184,14 @@ npx discord0 init my-bot    # --adapter vercel | netlify | aws | node | bun (def
 cd my-bot
 npm install
 cp .env.example .env        # fill in your credentials and test server ID
-npx discord0 dev            # serve /interactions locally and sync commands to your test server
+npx discord0 dev --tunnel   # serve /interactions locally, open a Quick Tunnel, sync to your test server
 npx discord0 deploy         # bundle, upload with the provider's CLI, and sync commands globally
 ```
 
 The documentation in [`apps/docs`](apps/docs/src/content/docs) walks through
-each step, from credentials and HTTPS tunnels to deploying, `discord0.config.ts`,
-switching adapters, and each host's limits on deferred work. Run `bun run docs`
-in this repo to browse it locally.
+each step, from credentials and HTTPS tunnels (`dev --tunnel`) to deploying,
+`discord0.config.ts`, switching adapters, and each host's limits on deferred
+work. Run `bun run docs` in this repo to browse it locally.
 
 ## Packages
 

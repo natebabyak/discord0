@@ -19,7 +19,7 @@ const usage = `Usage: discord0 <command> [options]
 
 Commands:
   init [directory] [--adapter <name>]   Create a project (default: current directory)
-  dev [entrypoint] [--guild <id>]       Serve /interactions locally with hot reload
+  dev [entrypoint] [--guild <id>] [--tunnel]  Serve /interactions locally with hot reload
   sync [entrypoint] [--scope <scope>]   Register commands globally or with one server
   deploy [adapter] [entrypoint] [...]   Bundle, upload, schedule tasks, and sync commands
   task <name> [entrypoint]              Run a scheduled task once, now, with local .env
@@ -34,6 +34,8 @@ dev options:
   --guild <id>  Sync commands to one server on start and whenever they change
                 (default: guild from the config, unless sync.dev is false)
   --no-sync     Don't sync commands
+  --tunnel      Start a Cloudflare Quick Tunnel and print the HTTPS
+                /interactions URL for the Developer Portal
 
 Run discord0 sync --help and discord0 deploy --help for their options.
   -h, --help    Show this help
@@ -90,6 +92,7 @@ if (command === "dev") {
       options: {
         guild: { type: "string" },
         "no-sync": { type: "boolean" },
+        tunnel: { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -104,6 +107,7 @@ if (command === "dev") {
   const projectDirectory = process.cwd();
   let guild: string | undefined;
   let entry: string;
+  const tunnel = parsed.values.tunnel ?? false;
   try {
     const config = await loadConfig(projectDirectory);
     const target = resolveSync(
@@ -148,6 +152,7 @@ if (command === "dev") {
         resolve(entry),
         projectDirectory,
         ...(guild ? [guild] : []),
+        ...(tunnel ? ["--tunnel"] : []),
       ],
       { stdio: "inherit", cwd: watchDirectory },
     ),
@@ -246,8 +251,8 @@ Copy .env.example to .env and fill in your Discord credentials and test
 server ID (DISCORD_GUILD_ID), then run:
   ${manager} run dev
 
-Use an HTTPS tunnel for Discord to reach the local /interactions endpoint.
-Deploy with ${manager} run deploy.`);
+Run with --tunnel (or start an HTTPS tunnel yourself) so Discord can reach
+the local /interactions endpoint. Deploy with ${manager} run deploy.`);
     process.exit(0);
   } catch (error) {
     console.error(`Could not create project: ${message(error)}`);
