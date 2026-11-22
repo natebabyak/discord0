@@ -10,7 +10,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
-import type { FetchApplication, TaskApplication } from "discord0";
+import type { FetchApplication, TaskApplication, WebhookData } from "discord0";
 
 import { scheduleTasks } from "./schedule";
 
@@ -213,6 +213,9 @@ export async function serve(
   console.log(
     `Discord interactions listening at ${new URL("/interactions", url)}`,
   );
+  const { webhooks } = app as { webhooks?: readonly WebhookData[] };
+  for (const webhook of Array.isArray(webhooks) ? webhooks : [])
+    console.log(`Webhook listening at ${new URL(webhook.path, url)}`);
   if (scheduler)
     console.log(
       `Running ${count(scheduler.count)} in this process; set DISCORD0_TASKS=off in other replicas`,

@@ -67,6 +67,17 @@ import type {
   TaskData,
   TaskHandler,
 } from "./tasks/types";
+import {
+  handleWebhook,
+  type WebhookEntry,
+  webhookEntry,
+} from "./webhooks/handle-webhook";
+import type {
+  WebhookConfig,
+  WebhookData,
+  WebhookHandler,
+  WebhookOptions,
+} from "./webhooks/types";
 
 type Awaitable<T> = T | Promise<T>;
 /** Return a message to reply with it, or respond through the context. */
@@ -178,6 +189,8 @@ export class Discord {
   readonly #modalList: CustomIdEntry<ModalHandler>[] = [];
   /** Scheduled tasks keyed by name, in registration order. */
   readonly #tasks = new Map<string, TaskEntry>();
+  /** Outside-API webhook routes keyed by path, in registration order. */
+  readonly #webhooks = new Map<string, WebhookEntry>();
   /** Set once another app mounts this one; names that mount. */
   #sealedBy: string | undefined;
   #hasOnError = false;
@@ -222,6 +235,52 @@ export class Discord {
       expression,
       timezone,
     }));
+  }
+
+  /**
+   * Webhook routes in registration order, including mounted sub-apps' routes.
+   * `discord0 deploy` reads them to route each path to the app.
+   */
+  get webhooks(): WebhookData[] {
+    return [...this.#webhooks.values()].map(({ path, methods }) => ({
+      path,
+      methods: [...methods],
+    }));
+  }
+
+  /**
+   * Accepts HTTP requests from an outside API, such as GitHub or Stripe, at an
+   * exact path. `verify` checks each request first; it's required, so pass
+   * `false` only on purpose. The handler returns a `Response`, and can post to
+   * Discord after it with `c.waitUntil`:
+   *
+   * ```ts
+   * app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
+   *   const push = c.json<{ ref: string }>();
+   *   c.waitUntil(c.send(channelId, `Pushed to ${push.ref}`));
+   *   return new Response(null, { status: 202 });
+   * });
+   * ```
+   *
+   * `discord0 deploy` routes the path to the app on every host. Requests to it
+   * never reach the interactions endpoint or its Ed25519 check.
+   */
+  webhook(path: string, options: WebhookOptions, handler: WebhookHandler): this;
+  webhook(config: WebhookConfig, handler: WebhookHandler): this;
+  webhook(
+    config: string | WebhookConfig,
+    options: WebhookOptions | WebhookHandler,
+    handler?: WebhookHandler,
+  ): this {
+    this.#assertOpen();
+    const input: WebhookConfig =
+      typeof config === "string"
+        ? { ...(options as WebhookOptions), path: config }
+        : config;
+    const entry = webhookEntry(input, (handler ?? options) as WebhookHandler);
+    this.#checkWebhookPath(entry.path);
+    this.#webhooks.set(entry.path, entry);
+    return this;
   }
 
   /**
@@ -401,7 +460,8 @@ export class Discord {
    * With a name, the sub-app's slash commands become subcommands of that
    * command (`/ticket open`), and its own mounts become subcommand groups.
    * Without one, its commands join this app at the top level. Components,
-   * modals, and tasks keep their custom IDs and names either way.
+   * modals, tasks, and webhook routes keep their custom IDs, names, and paths
+   * either way.
    *
    * Mounting seals the sub-app: register everything on it first, and mount
    * inner sub-apps before outer ones. The sub-app must not set constructor
@@ -463,11 +523,23 @@ export class Discord {
     return { response, completion };
   }
 
-  /** The signed interactions endpoint. Bound, so `{ fetch: app.fetch }` works. */
+  /**
+   * Serves the signed interactions endpoint and any webhook routes. Bound, so
+   * `{ fetch: app.fetch }` works.
+   */
   fetch = (
     request: Request,
     execution?: AppExecutionContext,
   ): Promise<Response> => {
+    const webhook = this.#webhooks.size
+      ? this.#webhooks.get(new URL(request.url).pathname)
+      : undefined;
+    if (webhook)
+      return handleWebhook(webhook, request, {
+        execution,
+        maxBodyBytes: this.#options.maxBodyBytes ?? 1_048_576,
+        rest: () => this[restKey],
+      });
     if (!this.#endpoint) {
       const publicKey =
         this.#options.publicKey ?? env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
@@ -490,6 +562,15 @@ export class Discord {
       throw new Error(
         `This app is sealed because it was mounted with ${this.#sealedBy}. Register its handlers before mounting it, and mount inner sub-apps before outer ones.`,
       );
+  }
+
+  /** Throws when `path` is taken by another webhook or the interactions endpoint. */
+  #checkWebhookPath(path: string): void {
+    if (path === (this.#options.path ?? "/interactions"))
+      throw new Error(
+        `Webhook path ${path} is the interactions endpoint, which only Discord's signed interactions use`,
+      );
+    if (this.#webhooks.has(path)) throw new Error(`Duplicate webhook: ${path}`);
   }
 
   #menu(
@@ -587,6 +668,7 @@ export class Discord {
       modals.add(customIdPattern(customId), handler);
     for (const name of sub.#tasks.keys())
       if (this.#tasks.has(name)) throw new Error(`Duplicate task: ${name}`);
+    for (const path of sub.#webhooks.keys()) this.#checkWebhookPath(path);
 
     // Everything is checked; commit.
     this.#addTop(nodes);
@@ -597,6 +679,7 @@ export class Discord {
     this.#componentList.push(...sub.#componentList);
     this.#modalList.push(...sub.#modalList);
     for (const [name, task] of sub.#tasks) this.#tasks.set(name, task);
+    for (const [path, entry] of sub.#webhooks) this.#webhooks.set(path, entry);
   }
 
   async #route(interaction: APIInteraction, respond: Respond): Promise<void> {

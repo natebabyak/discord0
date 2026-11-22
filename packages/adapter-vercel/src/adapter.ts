@@ -1,9 +1,20 @@
-import type { HostedAdapter } from "discord0";
+import type { HostedAdapter, WebhookData } from "discord0";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /** True when the expression fires at most once a day, as Vercel Hobby requires. */
 const daily = (expression: string) => /^\d+ \d+ /.test(expression);
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
+
+/** Every path the interactions function serves; rewrites keep the original URL. */
+function rewrites(webhooks: readonly WebhookData[]) {
+  const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
+  for (const path of paths)
+    if (path === "/api" || path.startsWith("/api/"))
+      throw new Error(
+        `Webhook path ${path} is under /api, where Vercel serves the generated functions. Choose another path, such as /webhooks/...`,
+      );
+  return paths.map((source) => ({ source, destination: "/api/interactions" }));
+}
 
 /**
  * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
@@ -22,7 +33,7 @@ export default function adapter(): HostedAdapter {
     external: ["@vercel/functions"],
     // Vercel bundles api/tasks.mjs with this module, which runs the task it names.
     entry: "export const tasks = runtime.vercelTasks(app);",
-    files: ({ name, tasks }) => ({
+    files: ({ name, tasks, webhooks }) => ({
       "package.json": json({
         name,
         private: true,
@@ -32,9 +43,7 @@ export default function adapter(): HostedAdapter {
       }),
       "vercel.json": json({
         framework: null,
-        rewrites: [
-          { source: "/interactions", destination: "/api/interactions" },
-        ],
+        rewrites: rewrites(webhooks),
         // Always written, so removing every task also removes its cron jobs.
         crons: tasks.map((task) => ({
           path: `/api/tasks?task=${encodeURIComponent(task.name)}`,

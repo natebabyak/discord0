@@ -19,7 +19,8 @@ import {
   deploymentHint,
   type HostedAdapter,
   loadAdapter,
-  readTasks,
+  readAppData,
+  webhookEndpoints,
 } from "../src/deploy";
 import { addDevCommand } from "../src/package-manager";
 
@@ -145,9 +146,10 @@ test("build failures keep the previous bundle and generated files stay contained
     join(built.directory, "fn/handler.mjs"),
     "utf8",
   );
+  // The app is read before bundling, so a syntax error fails there.
   await writeFile(join(cwd, "src/index.ts"), "export default ;");
   await expect(buildDeployment(adapter, "src/index.ts", cwd)).rejects.toThrow(
-    "Deployment build failed",
+    "Unexpected ;",
   );
   expect(await readFile(join(built.directory, "fn/handler.mjs"), "utf8")).toBe(
     previous,
@@ -563,7 +565,10 @@ const taskApp = (tasks: string) => `
 
 test("reads app.tasks from the entry and hands them to the adapter's files", async () => {
   const cwd = await project();
-  expect(await readTasks("src/index.ts", cwd)).toEqual([]);
+  expect(await readAppData("src/index.ts", cwd)).toEqual({
+    tasks: [],
+    webhooks: [],
+  });
   await writeFile(
     join(cwd, "src", "index.ts"),
     taskApp(`
@@ -575,7 +580,7 @@ test("reads app.tasks from the entry and hands them to the adapter's files", asy
     { name: "standup", expression: "0 13 * * 1-5", timezone: "UTC" },
     { name: "digest", expression: "0 9 * * *", timezone: "Etc/UTC" },
   ];
-  expect(await readTasks("src/index.ts", cwd)).toEqual(tasks);
+  expect((await readAppData("src/index.ts", cwd)).tasks).toEqual(tasks);
   const seen: unknown[] = [];
   const adapter: HostedAdapter = {
     ...fake(cwd),
@@ -591,7 +596,7 @@ test("reads app.tasks from the entry and hands them to the adapter's files", asy
     tasks: { timezones: false, notes: (tasks) => [`${tasks.length} tasks`] },
   };
   const built = await buildDeployment(adapter, "src/index.ts", cwd);
-  expect(seen).toEqual([{ name: "test-bot", tasks }]);
+  expect(seen).toEqual([{ name: "test-bot", tasks, webhooks: [] }]);
   expect(built.tasks).toEqual(tasks);
   expect(built.notes).toEqual(["2 tasks"]);
   expect(
@@ -638,7 +643,7 @@ test("rejects tasks an adapter cannot schedule as written", async () => {
   );
   expect(built.notes).toEqual([]);
   await writeFile(join(cwd, "src", "index.ts"), "throw new Error('no env');");
-  await expect(readTasks("src/index.ts", cwd)).rejects.toThrow("no env");
+  await expect(readAppData("src/index.ts", cwd)).rejects.toThrow("no env");
 });
 
 test("the CLI dry run lists scheduled tasks and the adapter's notes", async () => {
@@ -666,4 +671,73 @@ test("the CLI dry run lists scheduled tasks and the adapter's notes", async () =
   const output = result.stdout.toString();
   expect(output).toContain("Scheduled 1 task:\n  standup  0 13 * * 1-5  (UTC)");
   expect(output).toContain("Note: Plans have limits.");
+});
+
+test("reads app.webhooks, hands them to the adapter, and prints their URLs", async () => {
+  const cwd = await project();
+  await writeFile(
+    join(cwd, "src", "index.ts"),
+    taskApp(`
+      app.webhook("/webhooks/github", { verify: false }, () => new Response("ok"));
+      app.webhook("/hooks/custom", { verify: false, methods: ["PUT"] }, () => {});
+    `),
+  );
+  const webhooks = [
+    { path: "/webhooks/github", methods: ["POST"] },
+    { path: "/hooks/custom", methods: ["PUT"] },
+  ];
+  expect(await readAppData("src/index.ts", cwd)).toEqual({
+    tasks: [],
+    webhooks,
+  });
+  const seen: unknown[] = [];
+  const built = await buildDeployment(
+    {
+      ...fake(cwd),
+      entry: (project) => {
+        seen.push(project.webhooks);
+        return `export const paths = ${JSON.stringify(project.webhooks.map((w) => w.path))};`;
+      },
+    },
+    "src/index.ts",
+    cwd,
+  );
+  expect(seen).toEqual([webhooks]);
+  expect(built.webhooks).toEqual(webhooks);
+  const module = await import(
+    pathToFileURL(join(built.directory, "fn/handler.mjs")).href
+  );
+  expect(module.paths).toEqual(["/webhooks/github", "/hooks/custom"]);
+  expect(
+    webhookEndpoints("https://bot.example.com/interactions", webhooks),
+  ).toEqual([
+    "https://bot.example.com/webhooks/github",
+    "https://bot.example.com/hooks/custom",
+  ]);
+
+  const log = console.log;
+  const lines: string[] = [];
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    const run = async () => ({
+      exitCode: 0,
+      output: "Live at https://bot.example.com/",
+    });
+    const sync = async () => 0;
+    expect(await deploy(["fake", "--dry-run"], { cwd, run, sync })).toBe(0);
+    expect(await deploy(["fake", "--no-sync"], { cwd, run, sync })).toBe(0);
+  } finally {
+    console.log = log;
+  }
+  const text = lines.join("\n");
+  expect(text).toContain(
+    "Routed 2 webhooks:\n  /webhooks/github  (POST)\n  /hooks/custom  (PUT)",
+  );
+  expect(text).toContain(
+    [
+      "Interactions endpoint: https://bot.example.com/interactions",
+      "Webhook endpoint: https://bot.example.com/webhooks/github",
+      "Webhook endpoint: https://bot.example.com/hooks/custom",
+    ].join("\n"),
+  );
 });

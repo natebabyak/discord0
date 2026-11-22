@@ -123,3 +123,34 @@ test("serves over HTTP and drains deferred work on close", async () => {
   await closing;
   expect(closed).toBe(true);
 });
+
+test("serves webhook routes on the same server and logs their URLs", async () => {
+  const { Discord } = await import("discord0");
+  const app = new Discord().webhook(
+    "/webhooks/github",
+    { verify: false },
+    (c) => new Response(`got ${c.text()}`),
+  );
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...args: unknown[]) => lines.push(args.join(" "));
+  let server: DiscordServer;
+  try {
+    server = await serve(app, {
+      port: 0,
+      hostname: "127.0.0.1",
+      signals: false,
+    });
+  } finally {
+    console.log = log;
+  }
+  servers.push(server);
+  const response = await fetch(new URL("/webhooks/github", server.url), {
+    method: "POST",
+    body: "push",
+  });
+  expect(await response.text()).toBe("got push");
+  expect(lines).toContain(
+    `Webhook listening at ${new URL("/webhooks/github", server.url)}`,
+  );
+});

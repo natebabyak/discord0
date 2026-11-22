@@ -44,6 +44,20 @@ app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
 [Scheduled tasks](apps/docs/src/content/docs/guides/scheduled-tasks.md) covers
 time zones and each host's limits.
 
+Webhook routes accept requests from other services, such as GitHub or Stripe,
+and post to Discord without a REST client. `discord0 deploy` routes each path
+on every host:
+
+```ts
+app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
+  c.waitUntil(c.send(channelId, "New push!"));
+  return new Response(null, { status: 202 });
+});
+```
+
+[Webhooks from other services](apps/docs/src/content/docs/guides/webhooks.md)
+covers verification, the handler's context, and each host's routing.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))

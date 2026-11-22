@@ -179,3 +179,35 @@ test("generates one scheduled function per task", async () => {
     ).exists(),
   ).toBe(true);
 });
+
+test("routes each webhook path to the interactions function", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "discord0-netlify-"));
+  roots.push(cwd);
+  await mkdir(join(cwd, "src"));
+  await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
+  const discord0 = fileURLToPath(import.meta.resolve("discord0"));
+  const entry = (
+    path: string,
+  ) => `import { Discord } from ${JSON.stringify(discord0)};
+    export default new Discord().webhook(${JSON.stringify(path)}, { verify: false }, (c) => {
+      c.waitUntil(Promise.resolve());
+      return new Response("hook");
+    });`;
+  await writeFile(join(cwd, "src", "index.ts"), entry("/webhooks/github"));
+  const built = await buildDeployment(target, "src/index.ts", cwd);
+  const fn = await import(
+    pathToFileURL(join(built.directory, "functions/interactions.mjs")).href
+  );
+  expect(fn.config).toEqual({ path: ["/interactions", "/webhooks/github"] });
+  const lifetimes: Promise<void>[] = [];
+  const response = await fn.default(
+    new Request("https://bot.netlify.app/webhooks/github", { method: "POST" }),
+    { waitUntil: (p: Promise<void>) => lifetimes.push(p) },
+  );
+  expect(await response.text()).toBe("hook");
+  expect(lifetimes).toHaveLength(1);
+  await writeFile(join(cwd, "src", "index.ts"), entry("/.netlify/hook"));
+  await expect(buildDeployment(target, "src/index.ts", cwd)).rejects.toThrow(
+    "under /.netlify",
+  );
+});

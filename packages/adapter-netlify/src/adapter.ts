@@ -1,7 +1,19 @@
-import type { HostedAdapter } from "discord0";
+import type { HostedAdapter, WebhookData } from "discord0";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
+
+/** The function's `config.path`: `/interactions` and each webhook path. */
+function functionPath(webhooks: readonly WebhookData[]) {
+  if (!webhooks.length) return "/interactions";
+  const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
+  for (const path of paths)
+    if (path === "/.netlify" || path.startsWith("/.netlify/"))
+      throw new Error(
+        `Webhook path ${path} is under /.netlify, which Netlify reserves. Choose another path, such as /webhooks/...`,
+      );
+  return paths;
+}
 
 /**
  * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
@@ -16,11 +28,13 @@ export default function adapter(): HostedAdapter {
     },
     platform: "node",
     output: "functions/interactions.mjs",
-    entry: [
-      'export const config = { path: "/interactions" };',
-      // Each generated scheduled function imports this to run its task.
-      "export const task = (name) => runtime.netlifyTask(app, name);",
-    ].join("\n"),
+    entry: ({ webhooks }) =>
+      [
+        // Netlify routes these paths to the function; a scheduled function can't have one.
+        `export const config = { path: ${JSON.stringify(functionPath(webhooks))} };`,
+        // Each generated scheduled function imports this to run its task.
+        "export const task = (name) => runtime.netlifyTask(app, name);",
+      ].join("\n"),
     files: ({ name, tasks }) => ({
       "package.json": json({
         name,

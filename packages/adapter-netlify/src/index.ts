@@ -4,7 +4,10 @@ import type {
   TaskApplication,
 } from "discord0";
 
-/** A Netlify function; export `config = { path: "/interactions" }` beside it. */
+/**
+ * A Netlify function; export `config = { path: "/interactions" }` beside it,
+ * with an array of paths when the app has webhook routes.
+ */
 export function netlify(app: FetchApplication) {
   return (request: Request, context: AppExecutionContext) =>
     app.fetch(request, { waitUntil: (promise) => context.waitUntil(promise) });

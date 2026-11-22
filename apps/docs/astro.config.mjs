@@ -44,6 +44,7 @@ export default defineConfig({
             { slug: "guides/deferred-work" },
             { slug: "guides/features" },
             { slug: "guides/scheduled-tasks" },
+            { slug: "guides/webhooks" },
           ],
         },
         {
