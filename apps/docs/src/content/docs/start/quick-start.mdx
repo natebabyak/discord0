@@ -45,8 +45,12 @@ Pick the host you plan to deploy to. You can
    npm install
    ```
 
-   `init` copies a starter into `my-bot` without installing anything. The
-   starter has one command in `src/index.ts`:
+   `init` copies a starter into `my-bot` without installing anything. A
+   published `discord0` writes registry versions (`discord0` and
+   `@discord0/adapter-*` at `^` the CLI version). Running `init` from this
+   monorepo checkout writes `file:` paths into the local packages instead.
+   There is no package or starter README; keep following this site (or the
+   short root README). The starter has one command in `src/index.ts`:
 
    ```ts title="src/index.ts"
    import { Discord } from "discord0";

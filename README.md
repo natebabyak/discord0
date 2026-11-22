@@ -250,7 +250,9 @@ and the packages ship without READMEs: this file is the only one.
 `RateLimitStore` backends for sharing Discord's global cap across isolates.
 
 All packages are private until published. Projects generated from this checkout
-depend on it through `file:` paths.
+depend on it through `file:` paths into `packages/`. After publish, the same
+`npx discord0 init` writes matching registry versions (`^0.1.0`) instead.
+
 
 ## License
 

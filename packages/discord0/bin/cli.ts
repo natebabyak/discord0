@@ -249,10 +249,11 @@ Open the new directory and run:
 
 Copy .env.example to .env and fill in your Discord credentials and test
 server ID (DISCORD_GUILD_ID), then run:
-  ${manager} run dev
+  npx discord0 dev --tunnel
 
-Run with --tunnel (or start an HTTPS tunnel yourself) so Discord can reach
-the local /interactions endpoint. Deploy with ${manager} run deploy.`);
+Or: ${manager} run dev -- --tunnel
+
+Deploy with ${manager} run deploy.`);
     process.exit(0);
   } catch (error) {
     console.error(`Could not create project: ${message(error)}`);
