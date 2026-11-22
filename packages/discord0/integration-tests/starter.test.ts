@@ -69,6 +69,7 @@ test("the packed CLI generates a starter that installs, type checks, and builds 
     run(app, [process.execPath, "install"]);
     run(app, [process.execPath, "install", "--frozen-lockfile"]);
     run(app, [process.execPath, "run", "typecheck"]);
+    run(app, [process.execPath, "run", "test"]);
     for (const adapter of adapters)
       run(app, [
         process.execPath,

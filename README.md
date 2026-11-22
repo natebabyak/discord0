@@ -75,6 +75,44 @@ Developer Portal, then turn on **Events** and enable each type you handle.
 [Webhook events from Discord](apps/docs/src/content/docs/guides/events.md)
 covers the event context, `eventsPath`, and testing.
 
+## Testing
+
+`discord0/testing` runs an app the way Discord would, with no Discord and no
+network. It builds typed interaction payloads (slash commands with options,
+components, modal submits, and autocomplete), sends them through `app.fetch` as
+requests signed with a test key or straight to `app.dispatch`, and records what
+the handler sent: the inline response, deferrals, edits, and follow-ups. REST
+calls go to a fake that answers like Discord, and `client.runTask()` runs a
+scheduled task against the same fake:
+
+```ts
+import { expect, test } from "bun:test";
+
+import { createTestClient } from "discord0/testing";
+
+import app from "./index";
+
+const client = createTestClient(app);
+
+test("/ping replies with Pong!", async () => {
+  const result = await client.command("ping");
+  expect(result.reply).toEqual({ content: "Pong!" });
+});
+
+test("standup posts a reminder", async () => {
+  const { messages } = await client.runTask("standup");
+  expect(messages[0]?.data.content).toBe("Standup!");
+});
+```
+
+The helpers return plain data and don't depend on `bun:test`, so bring any
+runner and assertions. The starter ships the `/ping` test above, runs it with
+`npm test` (`discord0 test`, which runs `bun test` on the Bun that comes with
+`discord0`), and [`examples/tasks`](examples/tasks) tests a scheduled task.
+`discord0/testing` is a separate entry point, so deployed bundles leave it out.
+[Testing](apps/docs/src/content/docs/guides/testing.md) covers every helper,
+the result fields, and faking Discord's answers.
+
 ## Quick start
 
 You need [Node.js](https://nodejs.org) 22 or newer (or [Bun](https://bun.sh))
@@ -96,15 +134,15 @@ in this repo to browse it locally.
 
 ## Packages
 
-| Package                                                       | Contents                                                      |
-| ------------------------------------------------------------- | ------------------------------------------------------------- |
-| [`discord0`](packages/discord0)                               | The router, components, and the CLI (`init`, `dev`, `deploy`) |
-| [`@discord0/adapter-cloudflare`](packages/adapter-cloudflare) | Cloudflare Workers                                            |
-| [`@discord0/adapter-vercel`](packages/adapter-vercel)         | Vercel Functions                                              |
-| [`@discord0/adapter-netlify`](packages/adapter-netlify)       | Netlify Functions                                             |
-| [`@discord0/adapter-aws`](packages/adapter-aws)               | AWS Lambda (Function URL)                                     |
-| [`@discord0/adapter-node`](packages/adapter-node)             | A Node.js server you run yourself                             |
-| [`@discord0/adapter-bun`](packages/adapter-bun)               | A `Bun.serve` server you run yourself                         |
+| Package                                                       | Contents                                          |
+| ------------------------------------------------------------- | ------------------------------------------------- |
+| [`discord0`](packages/discord0)                               | The router, components, test helpers, and the CLI |
+| [`@discord0/adapter-cloudflare`](packages/adapter-cloudflare) | Cloudflare Workers                                |
+| [`@discord0/adapter-vercel`](packages/adapter-vercel)         | Vercel Functions                                  |
+| [`@discord0/adapter-netlify`](packages/adapter-netlify)       | Netlify Functions                                 |
+| [`@discord0/adapter-aws`](packages/adapter-aws)               | AWS Lambda (Function URL)                         |
+| [`@discord0/adapter-node`](packages/adapter-node)             | A Node.js server you run yourself                 |
+| [`@discord0/adapter-bun`](packages/adapter-bun)               | A `Bun.serve` server you run yourself             |
 
 ## Development
 
@@ -144,6 +182,9 @@ The documentation site in `apps/docs` is a [Starlight](https://starlight.astro.b
 site that can use Svelte components through `@astrojs/svelte`. It isn't
 deployed yet; run it locally with `bun run docs`. It isn't published to npm,
 and the packages ship without READMEs: this file is the only one.
+
+`examples/` holds small apps that run in the workspace, such as
+[`examples/tasks`](examples/tasks), a scheduled task with its tests.
 
 All packages are private until published. Projects generated from this checkout
 depend on it through `file:` paths.

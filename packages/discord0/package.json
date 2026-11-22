@@ -19,7 +19,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./openapi": "./src/generated/discord-api.d.ts"
+    "./openapi": "./src/generated/discord-api.d.ts",
+    "./testing": "./src/testing/index.ts"
   },
   "scripts": {
     "typecheck": "bun check",

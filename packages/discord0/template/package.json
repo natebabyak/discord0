@@ -6,6 +6,7 @@
     "deploy": "discord0 deploy",
     "dev": "discord0 dev",
     "sync": "discord0 sync",
+    "test": "discord0 test",
     "typecheck": "tsc"
   },
   "dependencies": {

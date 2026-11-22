@@ -123,6 +123,7 @@ test("npx discord0 init, then install, type check, and build with npm, pnpm, Yar
       const { install, script, exec } = commands[manager];
       run(app, install as [string, ...string[]]);
       run(app, script("typecheck") as [string, ...string[]]);
+      run(app, script("test") as [string, ...string[]]);
       const help = run(app, [
         ...(exec as [string, ...string[]]),
         "discord0",

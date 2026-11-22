@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-tasks",
+  "private": true,
+  "description": "Scheduled tasks with discord0, tested with discord0/testing.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

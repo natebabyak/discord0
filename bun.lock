@@ -21,6 +21,16 @@
         "svelte": "^5.59.1",
       },
     },
+    "examples/tasks": {
+      "name": "@discord0/example-tasks",
+      "dependencies": {
+        "discord0": "workspace:*",
+      },
+      "devDependencies": {
+        "@types/bun": "latest",
+        "typescript": "^7",
+      },
+    },
     "packages/adapter-aws": {
       "name": "@discord0/adapter-aws",
       "version": "0.1.0",
@@ -239,6 +249,8 @@
     "@discord0/adapter-vercel": ["@discord0/adapter-vercel@workspace:packages/adapter-vercel"],
 
     "@discord0/docs": ["@discord0/docs@workspace:apps/docs"],
+
+    "@discord0/example-tasks": ["@discord0/example-tasks@workspace:examples/tasks"],
 
     "@emnapi/core": ["@emnapi/core@1.11.1", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ=="],
 
