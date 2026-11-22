@@ -193,6 +193,20 @@ each step, from credentials and HTTPS tunnels (`dev --tunnel`) to deploying,
 `discord0.config.ts`, switching adapters, and each host's limits on deferred
 work. Run `bun run docs` in this repo to browse it locally.
 
+## Examples
+
+Each example in `examples/` is a workspace package that shows a group of
+features together, with `discord0/testing` tests you can run via `bun run test`:
+
+| Example                                                                            | Features shown                                                                                                                                                      |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`examples/tickets`](examples/tickets)                                             | Sub-apps & nested subcommand groups (`app.route`), Components v2, `CustomId` templates, modals, autocomplete, context menus, custom `messages`, and lifecycle hooks |
+| [`examples/tasks`](examples/tasks)                                                 | Cron scheduled tasks (`app.task`), deferred slash commands (`c.defer`), and `app.runTask()`                                                                         |
+| [`examples/webhooks`](examples/webhooks)                                           | Outside-API webhooks (`app.webhook`), `verifyHmac`, custom verifiers, `c.waitUntil`, `c.send`, and `c.executeWebhook`                                               |
+| [`examples/events`](examples/events)                                               | Discord HTTP webhook events (`app.event`) for installs and entitlements, sub-app fan-out, and signed `/events` tests                                                |
+| [`examples/localization-and-entitlements`](examples/localization-and-entitlements) | Typed command/option/choice localizations, `c.locale` & `c.guildLocale`, `c.hasEntitlement`, and `c.requireEntitlement`                                             |
+| [`examples/rate-limit-store`](examples/rate-limit-store)                           | Reference `RateLimitStore` backends (Upstash Redis & Cloudflare Durable Object) for sharing the global cap across isolates                                          |
+
 ## Packages
 
 | Package                                                       | Contents                                          |
@@ -243,11 +257,6 @@ The documentation site in `apps/docs` is a [Starlight](https://starlight.astro.b
 site that can use Svelte components through `@astrojs/svelte`. It isn't
 deployed yet; run it locally with `bun run docs`. It isn't published to npm,
 and the packages ship without READMEs: this file is the only one.
-
-`examples/` holds small apps that run in the workspace, such as
-[`examples/tasks`](examples/tasks), a scheduled task with its tests, and
-[`examples/rate-limit-store`](examples/rate-limit-store), reference
-`RateLimitStore` backends for sharing Discord's global cap across isolates.
 
 All packages are private until published. Projects generated from this checkout
 depend on it through `file:` paths into `packages/`. After publish, the same
