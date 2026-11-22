@@ -36,6 +36,7 @@ export default function adapter(): HostedAdapter {
             DISCORD_BOT_TOKEN: `\${ssm:/${name}/DISCORD_BOT_TOKEN}`,
           },
         },
+        // Bundle only; linked `index.mjs.map` stays local for stack traces.
         package: { patterns: ["!**", "index.mjs"] },
         functions: {
           interactions: {

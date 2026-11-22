@@ -5,18 +5,27 @@ import {
   mkdtemp,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { InteractionType } from "discord-api-types/v10";
 
 import { buildDeployment, type HostedAdapter } from "../src/deploy";
+import { base, slash } from "./fixtures";
 
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
 /** Strings only `discord0/testing` contains, even minified. */
 const markers = ["discord0/testing has no fake", "test-token-"];
+/**
+ * Unminified starter workers were ~269 KB on 2026-11-22; minified settles near
+ * 140 KB. Stay well under the old size so a minify regression fails CI.
+ */
+const maxStarterBytes = 180_000;
 
 let root: string | undefined;
 afterAll(() => root && rm(root, { recursive: true, force: true }));
@@ -66,6 +75,68 @@ test("interaction worker bundles leave out discord0/testing", async () => {
   const leaky = await buildDeployment(adapter(cwd), "src/with-testing.ts", cwd);
   const leakyCode = await readFile(join(leaky.directory, "worker.mjs"), "utf8");
   for (const marker of markers) expect(leakyCode).toContain(marker);
+});
+
+test("the starter deployment bundle is minified with a linked sourcemap", async () => {
+  const cwd = root ?? (await starter());
+  const built = await buildDeployment(adapter(cwd), "src/index.ts", cwd);
+  const bundle = join(built.directory, "worker.mjs");
+  const code = await readFile(bundle, "utf8");
+  expect((await stat(bundle)).size).toBeLessThan(maxStarterBytes);
+  // Minified output is mostly one line; unminified starter workers had 5k+.
+  expect(code.split("\n").length).toBeLessThan(50);
+  expect(code).toContain("//# sourceMappingURL=worker.mjs.map");
+  expect(await Bun.file(join(built.directory, "worker.mjs.map")).exists()).toBe(
+    true,
+  );
+
+  const keys = await crypto.subtle.generateKey("Ed25519", true, [
+    "sign",
+    "verify",
+  ]);
+  if (!("privateKey" in keys)) throw new Error("Expected an Ed25519 key pair");
+  const publicKey = Buffer.from(
+    await crypto.subtle.exportKey("raw", keys.publicKey),
+  ).toString("hex");
+  const signed = async (body: unknown) => {
+    const text = JSON.stringify(body);
+    const timestamp = Math.floor(Date.now() / 1000).toString();
+    const signature = await crypto.subtle.sign(
+      "Ed25519",
+      keys.privateKey,
+      new TextEncoder().encode(timestamp + text),
+    );
+    return new Request("https://bot.example/interactions", {
+      method: "POST",
+      body: text,
+      headers: {
+        "x-signature-ed25519": Buffer.from(signature).toString("hex"),
+        "x-signature-timestamp": timestamp,
+      },
+    });
+  };
+
+  const previous = process.env.DISCORD_PUBLIC_KEY;
+  process.env.DISCORD_PUBLIC_KEY = publicKey;
+  try {
+    const module = await import(
+      `${pathToFileURL(bundle).href}?minify=${Date.now()}`
+    );
+    const pong = await module.default.fetch(
+      await signed({ ...base, type: InteractionType.Ping }),
+    );
+    expect(pong.status).toBe(200);
+    expect(await pong.json()).toEqual({ type: 1 });
+    const reply = await module.default.fetch(await signed(slash()));
+    expect(reply.status).toBe(200);
+    expect(await reply.json()).toMatchObject({
+      type: 4,
+      data: { content: "Pong!" },
+    });
+  } finally {
+    if (previous === undefined) delete process.env.DISCORD_PUBLIC_KEY;
+    else process.env.DISCORD_PUBLIC_KEY = previous;
+  }
 });
 
 test("the starter's test passes through discord0 test", async () => {

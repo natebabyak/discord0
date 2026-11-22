@@ -176,9 +176,13 @@ test("deploy builds a server that schedules tasks, in any time zone", async () =
       },
     ]);
     expect(built.notes[0]).toContain("DISCORD0_TASKS=off");
+    const code = await readFile(join(built.directory, "index.mjs"), "utf8");
+    // Minified bundles rename locals; the env gate and linked map stay literal.
+    expect(code).toContain("DISCORD0_TASKS");
+    expect(code).toContain("//# sourceMappingURL=index.mjs.map");
     expect(
-      await readFile(join(built.directory, "index.mjs"), "utf8"),
-    ).toContain("scheduleTasks");
+      await Bun.file(join(built.directory, "index.mjs.map")).exists(),
+    ).toBe(true);
   } finally {
     await rm(cwd, { recursive: true });
   }
