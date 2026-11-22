@@ -118,12 +118,12 @@ test("an HMAC-verified request reaches the handler, which returns a Response", a
 });
 
 test("verifyHmac reads base64 signatures and a secret per request", async () => {
-  let current: string | undefined;
+  const env: { secret?: string } = {};
   const app = new Discord().webhook(
     {
       path: "/hooks/shop",
       verify: verifyHmac({
-        secret: () => current,
+        secret: () => env.secret,
         header: "x-shop-hmac",
         encoding: "base64",
       }),
@@ -142,7 +142,7 @@ test("verifyHmac reads base64 signatures and a secret per request", async () => 
   const unset = await request();
   quiet.mockRestore();
   expect(unset.status).toBe(503);
-  current = "shop";
+  env.secret = "shop";
   expect(await (await request()).text()).toBe("ok");
 });
 
