@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 
 import { syncCommands } from "../src/commands/sync-commands";
 import type { CommandData } from "../src/commands/types";
+import { restKey } from "../src/rest/internal";
 import type { DiscordREST } from "../src/rest/types";
 
 interface App {
@@ -10,7 +11,7 @@ interface App {
     execution: { waitUntil(promise: Promise<void>): void },
   ): Response | Promise<Response>;
   commands?: CommandData[];
-  rest?: DiscordREST;
+  [restKey]?: DiscordREST;
 }
 
 async function load(entry: string): Promise<App> {
@@ -24,9 +25,10 @@ async function load(entry: string): Promise<App> {
 }
 
 async function sync(app: App, guildId: string | undefined) {
-  if (!Array.isArray(app.commands) || !app.rest)
+  const rest = app[restKey];
+  if (!Array.isArray(app.commands) || !rest)
     throw new Error("The exported app has no commands to sync");
-  const registered = await syncCommands(app.rest, app.commands, {
+  const registered = await syncCommands(rest, app.commands, {
     applicationId: process.env.APPLICATION_ID || undefined,
     guildId,
   });

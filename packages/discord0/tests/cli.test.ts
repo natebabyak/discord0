@@ -14,10 +14,11 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { syncProject } from "../bin/sync";
+import { packageManager } from "../src/package-manager";
 
 const packageDirectory = fileURLToPath(new URL("../", import.meta.url));
 const packagesDirectory = resolve(packageDirectory, "..");
-const entrypoint = join(packageDirectory, "bin", "discord0.ts");
+const entrypoint = join(packageDirectory, "bin", "cli.ts");
 const templateDirectory = join(packageDirectory, "template");
 const bunTypeRoots = dirname(
   dirname(fileURLToPath(import.meta.resolve("@types/bun/package.json"))),
@@ -72,20 +73,19 @@ describe("discord0 init", () => {
     const cwd = await temporaryDirectory();
     const result = run(cwd, ["init", "my-app"]);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
-    expect(result.stdout.toString()).toContain("bun install");
+    expect(result.stdout.toString()).toContain(`${packageManager()} install`);
     expect(result.stdout.toString()).toContain("DISCORD_GUILD_ID");
     const destination = join(cwd, "my-app");
     for (const source of await templateFiles(templateDirectory)) {
       if (source === "package.json") continue;
       if (source === "discord0.config.ts") continue;
-      const target = source === "_gitignore" ? ".gitignore" : source;
+      const target = source.startsWith("_") ? `.${source.slice(1)}` : source;
       expect(await readFile(join(destination, target))).toEqual(
         await readFile(join(templateDirectory, source)),
       );
     }
-    expect(await Bun.file(join(destination, "_gitignore")).exists()).toBe(
-      false,
-    );
+    for (const stored of ["_gitignore", "_yarnrc.yml"])
+      expect(await Bun.file(join(destination, stored)).exists()).toBe(false);
     const manifest = await Bun.file(join(destination, "package.json")).json();
     expect(manifest.name).toBe("my-app");
     expect(manifest.scripts.dev).toBe("discord0 dev");
@@ -197,7 +197,7 @@ describe("discord0 init", () => {
     const result = run(
       cwd,
       ["init", join("package", "template", "nested")],
-      join(copy, "bin", "discord0.ts"),
+      join(copy, "bin", "cli.ts"),
     );
     expect(result.exitCode).toBe(1);
     expect(result.stderr.toString()).toContain("outside the template");
@@ -222,7 +222,7 @@ describe("discord0 init", () => {
     expect(packed.exitCode, packed.stderr.toString()).toBe(0);
     const extracted = Bun.spawnSync(["tar", "-xf", archive, "-C", cwd]);
     expect(extracted.exitCode).toBe(0);
-    const bin = join(cwd, "package", "bin", "discord0.ts");
+    const bin = join(cwd, "package", "bin", "discord0.js");
     const result = run(cwd, ["init", "app"], bin);
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     expect(await Bun.file(join(cwd, "app", ".gitignore")).exists()).toBe(true);
@@ -311,7 +311,7 @@ const syncingApp = (guildId: string | undefined, log = "") => `
       return new Response("ok:" + process.env.DISCORD_PUBLIC_KEY);
     },
     commands: [{ name: "ping", description: "Ping" }],
-    rest: { async PUT(path, options) {
+    [Symbol.for("discord0.rest")]: { async PUT(path, options) {
       assert.equal(path, ${JSON.stringify(
         guildId
           ? "/applications/{application_id}/guilds/{guild_id}/commands"

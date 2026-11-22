@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import { InteractionType } from "discord-api-types/v10";
 
-import { createREST, Discord } from "../src";
+import { Discord } from "../src";
+import { createREST } from "../src/rest/create-rest";
+import { restKey } from "../src/rest/internal";
 import { base, deferred, slash } from "./fixtures";
 
 let keys: CryptoKeyPair;
@@ -43,7 +45,7 @@ async function signed(
 function router() {
   return new Discord({
     publicKey,
-    rest: createREST({
+    [restKey]: createREST({
       fetch: async () => {
         throw new Error("Unexpected network call");
       },
@@ -181,7 +183,7 @@ describe("signed HTTP interactions", () => {
     const app = new Discord({
       publicKey,
       autoDeferAfterMs: 5,
-      rest: createREST({
+      [restKey]: createREST({
         fetch: async (request) => {
           expect(request.method).toBe("PATCH");
           expect(await request.json()).toEqual({ content: "done" });

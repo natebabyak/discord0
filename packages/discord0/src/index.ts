@@ -35,10 +35,6 @@ export type {
   InteractionResponse,
   MessageData,
 } from "./interactions/types";
-export { createREST } from "./rest/create-rest";
-export { DiscordAPIError } from "./rest/discord-api-error";
-export type { RateLimitOptions } from "./rest/rate-limits/types";
-export type { DiscordREST, RESTOptions } from "./rest/types";
 export {
   ApplicationCommandOptionType,
   ApplicationCommandType,

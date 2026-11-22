@@ -11,12 +11,13 @@ import {
   CommandContext,
   createCustomId,
   createModal,
-  createREST,
   Discord,
   type DiscordOptions,
   ValidationError,
 } from "../src";
 import { syncCommands } from "../src/commands/sync-commands";
+import { createREST } from "../src/rest/create-rest";
+import { restKey } from "../src/rest/internal";
 import { base, channel, deferred, originalMessage, slash } from "./fixtures";
 
 const noNetwork = () =>
@@ -27,7 +28,7 @@ const noNetwork = () =>
   });
 
 function app(options: DiscordOptions = {}) {
-  return new Discord({ rest: noNetwork(), ...options });
+  return new Discord({ [restKey]: noNetwork(), ...options });
 }
 
 async function run(
@@ -205,7 +206,7 @@ describe("commands", () => {
     const requests: { method: string; url: string; body: unknown }[] = [];
     const bot = new Discord({
       autoDeferAfterMs: 5,
-      rest: createREST({
+      [restKey]: createREST({
         fetch: async (request) => {
           requests.push({
             method: request.method,
@@ -531,7 +532,11 @@ describe("command sync", () => {
         );
       },
     });
-    const bot = new Discord({ rest }).command("ping", "Ping", () => "");
+    const bot = new Discord({ [restKey]: rest }).command(
+      "ping",
+      "Ping",
+      () => "",
+    );
     const previous = process.env.APPLICATION_ID;
     delete process.env.APPLICATION_ID;
     try {

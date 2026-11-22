@@ -20,9 +20,10 @@ import {
   type HostedAdapter,
   loadAdapter,
 } from "../src/deploy";
+import { addDevCommand } from "../src/package-manager";
 
 const roots: string[] = [];
-const cli = fileURLToPath(new URL("../bin/discord0.ts", import.meta.url));
+const cli = fileURLToPath(new URL("../bin/cli.ts", import.meta.url));
 
 /** The fake adapter, with the runtime installed in `cwd`. */
 const fake = (cwd: string) =>
@@ -171,7 +172,7 @@ test("resolves @discord0/adapter-<name> from the project and explains missing in
   );
   expect(adapter.name).toBe("fake");
   await expect(loadAdapter("cloudflare", cwd)).rejects.toThrow(
-    "bun add -d @discord0/adapter-cloudflare",
+    addDevCommand("@discord0/adapter-cloudflare"),
   );
   const install = async (name: string, source: string) => {
     const directory = join(cwd, "node_modules", "@discord0", `adapter-${name}`);
@@ -243,15 +244,19 @@ test("the CLI dry run builds from the project without uploading", async () => {
     },
   );
   expect(result.exitCode, result.stderr.toString()).toBe(0);
-  expect(result.stdout.toString()).toContain("bun x fake-cli deploy --prod");
+  expect(result.stdout.toString()).toContain("npx fake-cli deploy --prod");
   const missing = Bun.spawnSync([process.execPath, cli, "deploy", "nowhere"], {
     cwd,
+    env: {
+      ...process.env,
+      npm_config_user_agent: "pnpm/10.0.0 npm/? node/v24.0.0",
+    },
     stdout: "pipe",
     stderr: "pipe",
   });
   expect(missing.exitCode).toBe(1);
   expect(missing.stderr.toString()).toContain(
-    "bun add -d @discord0/adapter-nowhere",
+    "pnpm add -D @discord0/adapter-nowhere",
   );
 });
 

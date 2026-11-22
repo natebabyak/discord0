@@ -44,7 +44,8 @@ import type {
   Respond,
 } from "./interactions/types";
 import { createREST } from "./rest/create-rest";
-import type { DiscordREST, RESTOptions } from "./rest/types";
+import { type InternalDiscordOptions, restKey } from "./rest/internal";
+import type { DiscordREST } from "./rest/types";
 
 type Awaitable<T> = T | Promise<T>;
 /** Return a message to reply with it, or respond through the context. */
@@ -61,12 +62,10 @@ export type ErrorHandler = (
 ) => void;
 
 export interface DiscordOptions {
-  /** Bot token (default: `DISCORD_BOT_TOKEN`). Ignored when `rest` is a client. */
+  /** Bot token (default: `DISCORD_BOT_TOKEN`). */
   token?: string;
   /** Application public key in hex (default: `DISCORD_PUBLIC_KEY`). */
   publicKey?: string;
-  /** A REST client to share, or options for the one this app creates. */
-  rest?: DiscordREST | RESTOptions;
   /** Interactions endpoint path (default: `/interactions`). */
   path?: string;
   /** Request body limit in bytes (default: 1,048,576). */
@@ -117,7 +116,7 @@ function customIdPattern(customId: string | CustomId): string | CustomId {
  * ```
  */
 export class Discord {
-  readonly #options: DiscordOptions;
+  readonly #options: DiscordOptions & InternalDiscordOptions;
   readonly #delay: number;
   readonly #commands = new Map<
     string,
@@ -138,23 +137,20 @@ export class Discord {
     console.error("Discord interaction failed:", error);
   };
 
-  constructor(options: DiscordOptions = {}) {
+  constructor(options: DiscordOptions & InternalDiscordOptions = {}) {
     this.#options = options;
     this.#delay = options.autoDeferAfterMs ?? 2000;
     if (!Number.isFinite(this.#delay) || this.#delay < 0 || this.#delay >= 3000)
       throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
   }
 
-  /** Typed Discord REST with rate limiting, created on first use. */
-  get rest(): DiscordREST {
-    const rest = this.#options.rest;
+  /** Internal: the rate-limited REST client, created on first use. */
+  get [restKey](): DiscordREST {
     this.#rest ??=
-      rest && "GET" in rest
-        ? rest
-        : createREST({
-            ...rest,
-            token: this.#options.token ?? env("DISCORD_BOT_TOKEN", "BOT_TOKEN"),
-          });
+      this.#options[restKey] ??
+      createREST({
+        token: this.#options.token ?? env("DISCORD_BOT_TOKEN", "BOT_TOKEN"),
+      });
     return this.#rest;
   }
 
@@ -202,7 +198,7 @@ export class Discord {
         throw new TypeError("Expected a chat input command");
       // The data discriminator above establishes the chat input interaction.
       const chat = interaction as APIChatInputApplicationCommandInteraction;
-      const ctx = new CommandContext(chat, this.rest, respond, () =>
+      const ctx = new CommandContext(chat, this[restKey], respond, () =>
         parseOptions(data.options, chat.data.options ?? []),
       );
       return handleMessage(
@@ -281,7 +277,7 @@ export class Discord {
       async (interaction, params, respond) => {
         const ctx = new ComponentContext(
           interaction,
-          this.rest,
+          this[restKey],
           respond,
           params,
         );
@@ -309,7 +305,12 @@ export class Discord {
     this.#modals.add(
       customIdPattern(customId),
       async (interaction, params, respond) => {
-        const ctx = new ModalContext(interaction, this.rest, respond, params);
+        const ctx = new ModalContext(
+          interaction,
+          this[restKey],
+          respond,
+          params,
+        );
         await handleMessage(ctx, () => run(ctx), this.#handling(interaction));
       },
     );
@@ -381,7 +382,7 @@ export class Discord {
       (interaction, respond) => {
         if (interaction.data.type !== type)
           throw new TypeError("Unexpected context menu command type");
-        const ctx = new CommandContext(interaction, this.rest, respond);
+        const ctx = new CommandContext(interaction, this[restKey], respond);
         return handleMessage(ctx, () => run(ctx), this.#handling(interaction));
       },
     );
@@ -407,7 +408,7 @@ export class Discord {
       }
       case InteractionType.ApplicationCommandAutocomplete:
         return handleAutocomplete(
-          new AutocompleteContext(interaction, this.rest, respond),
+          new AutocompleteContext(interaction, respond),
           this.#autocomplete.get(interaction.data.name),
           this.#handling(interaction),
         );

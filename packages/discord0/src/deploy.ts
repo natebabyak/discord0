@@ -11,6 +11,8 @@ import {
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { addDevCommand } from "./package-manager";
+
 interface AdapterBase {
   /** Name shown in CLI output, and the build directory `.discord0/<name>`. */
   name: string;
@@ -34,7 +36,7 @@ interface AdapterBase {
 
 /** An adapter whose build `discord0 deploy` uploads with the provider's CLI. */
 export interface HostedAdapter extends AdapterBase {
-  /** Arguments after `bun x` that upload the build directory. */
+  /** The provider CLI and its arguments that upload the build directory, as run by `npx`. */
   command(options: { prod: boolean }): string[];
   /** Regular expressions, tried in order, whose first group or match is the host URL. */
   urlPatterns: string[];
@@ -92,7 +94,7 @@ export async function loadAdapter(name: string, cwd: string): Promise<Adapter> {
     path = Bun.resolveSync(specifier, cwd);
   } catch {
     throw new Error(
-      `Could not find ${specifier}. Install it with: bun add -d ${specifier}`,
+      `Could not find ${specifier}. Install it with: ${addDevCommand(specifier)}`,
     );
   }
   const create: unknown = (await import(path)).default;
