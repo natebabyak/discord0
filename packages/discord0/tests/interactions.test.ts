@@ -258,6 +258,112 @@ describe("commands", () => {
     expect(errors).toEqual([new Error("boom")]);
   });
 
+  test("messages replace the built-in fallback replies", async () => {
+    const bot = app({
+      messages: {
+        error: "Support: https://example.com/help",
+        unavailable: "Gone.",
+        noResponse: "Empty.",
+      },
+    })
+      .onError(() => {})
+      .command("quiet", "Quiet", () => {})
+      .command("broken", "Broken", () => {
+        throw new Error("boom");
+      });
+    expect(await run(bot, slash("quiet"))).toMatchObject({
+      data: { content: "Empty." },
+    });
+    expect(await run(bot, slash("broken"))).toMatchObject({
+      data: { content: "Support: https://example.com/help" },
+    });
+    expect(await run(bot, slash("missing"))).toMatchObject({
+      data: { content: "Gone." },
+    });
+  });
+
+  test("lifecycle hooks see the interaction and duration", async () => {
+    const events: string[] = [];
+    const durations: number[] = [];
+    const nameOf = (interaction: { data: { name: string } }) =>
+      interaction.data.name;
+    const bot = app()
+      .beforeHandle((interaction) => {
+        events.push(`before:${nameOf(interaction as never)}`);
+      })
+      .afterHandle((interaction, durationMs) => {
+        events.push(`after:${nameOf(interaction as never)}`);
+        durations.push(durationMs);
+      })
+      .onError((error, interaction, durationMs) => {
+        events.push(`error:${error instanceof Error ? error.message : "?"}`);
+        expect(nameOf(interaction as never)).toBe("broken");
+        durations.push(durationMs);
+      })
+      .command("ok", "Ok", async () => {
+        await Bun.sleep(5);
+        return "done";
+      })
+      .command("broken", "Broken", () => {
+        throw new Error("boom");
+      });
+    expect(await run(bot, slash("ok"))).toMatchObject({
+      data: { content: "done" },
+    });
+    expect(await run(bot, slash("broken"))).toMatchObject({
+      data: {
+        content: "Something went wrong while handling this interaction.",
+      },
+    });
+    expect(events).toEqual([
+      "before:ok",
+      "after:ok",
+      "before:broken",
+      "error:boom",
+      "after:broken",
+    ]);
+    expect(durations).toHaveLength(3);
+    for (const ms of durations) expect(ms).toBeGreaterThanOrEqual(0);
+    expect(durations[0]).toBeGreaterThanOrEqual(5);
+  });
+
+  test("applyHostDefaults sets autoDefer only when the app left it unset", async () => {
+    const release = deferred<void>();
+    const requests: unknown[] = [];
+    const withDefault = new Discord({
+      [restKey]: createREST({
+        fetch: async (request) => {
+          requests.push(await request.json());
+          return Response.json(originalMessage);
+        },
+      }),
+    })
+      .applyHostDefaults({ autoDeferAfterMs: 5 })
+      .command("slow", "Slow", async () => {
+        await release.promise;
+        return "done";
+      });
+    const deferredDispatch = withDefault.dispatch(slash("slow"));
+    expect(await deferredDispatch.response).toEqual({
+      type: 5,
+      data: { flags: 64 },
+    });
+    release.resolve();
+    await deferredDispatch.completion;
+    expect(requests).toEqual([{ content: "done" }]);
+
+    const userWins = app({ autoDeferAfterMs: 80 })
+      .applyHostDefaults({ autoDeferAfterMs: 5 })
+      .command("slow", "Slow", async () => {
+        await Bun.sleep(20);
+        return "done";
+      });
+    expect(await run(userWins, slash("slow"))).toMatchObject({
+      type: 4,
+      data: { content: "done" },
+    });
+  });
+
   test("guards concurrent acknowledgements", async () => {
     const failures: unknown[] = [];
     const bot = app()

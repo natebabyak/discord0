@@ -115,8 +115,9 @@ An interaction resolves to an `InteractionResult`:
 | `status`    | The HTTP status from `app.fetch`.                                                    |
 
 A handler that throws still produces a result: `reply` is the generic error
-message the user would see, and `errors` holds what was thrown. The app's
-`onError` runs as usual.
+message the user would see (or `messages.error` if you set one), and `errors`
+holds what was thrown. The app's `onError` runs as usual, with the interaction
+and how long handling took.
 
 `client.runTask()` resolves to the `messages` the task posted with `c.send()`,
 each with its `channelId` and `data`, and the run's REST `calls`. It rejects if

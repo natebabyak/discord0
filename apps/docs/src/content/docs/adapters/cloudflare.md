@@ -63,6 +63,11 @@ export default cloudflare<Env>((env) => {
 The adapter passes deferred work to the Worker's
 [`ctx.waitUntil()`](https://developers.cloudflare.com/workers/runtime-apis/context/#waituntil).
 
+Worker cold starts are typically tens of milliseconds, so the adapter keeps the
+global **2000ms** `autoDeferAfterMs` default when you leave it unset. Set
+`autoDeferAfterMs` on `new Discord()` to override. See
+[Deferred work](/guides/deferred-work/#per-host-defaults).
+
 - **30 seconds after the response.** `waitUntil` extends a request for up to
   30 seconds after the response is sent. Promises still pending after that
   are cancelled. The 30 seconds are shared by all `waitUntil` work in the

@@ -77,7 +77,8 @@ everything on a sub-app before you mount it, and mount inner sub-apps before
 outer ones.
 
 The main app's settings apply to every handler, so a sub-app built with
-constructor options or `onError` throws when mounted.
+constructor options or lifecycle hooks (`beforeHandle`, `afterHandle`,
+`onError`) throws when mounted.
 
 ## Validation
 

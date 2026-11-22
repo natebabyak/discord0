@@ -45,6 +45,12 @@ Variables apply to new deploys, so deploy again after setting them.
 The adapter passes deferred work to the function's
 [`context.waitUntil()`](https://docs.netlify.com/build/functions/api/#waituntil).
 
+When you leave `autoDeferAfterMs` unset, the adapter defaults it to **500ms**
+so cold starts that use most of Discord's 3-second window still leave room for
+an acknowledgement once the handler starts. Set `autoDeferAfterMs` on
+`new Discord()` to override. See
+[Deferred work](/guides/deferred-work/#per-host-defaults).
+
 - **60 seconds in total.** A function can run until its execution time limit,
   and that limit includes all `waitUntil` work. Synchronous functions have a
   60-second limit, which you can't change.

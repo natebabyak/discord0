@@ -48,6 +48,11 @@ Lambda has no `waitUntil`. Instead, the adapter uses
 it streams the response to Discord, ends the stream, and then waits for every
 pending promise before the handler returns.
 
+When you leave `autoDeferAfterMs` unset, the adapter defaults it to **1000ms**
+so cold starts (~0.7–1.5s before the handler) still leave room inside Discord's
+3-second acknowledgement window. Set `autoDeferAfterMs` on `new Discord()` to
+override. See [Deferred work](/guides/deferred-work/#per-host-defaults).
+
 - **The function timeout.** The invocation lasts until all deferred work
   settles, so the work must finish within the function timeout: 60 seconds in
   the generated config. Lambda allows timeouts up to 1,800 seconds.

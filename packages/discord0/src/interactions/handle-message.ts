@@ -6,7 +6,7 @@ import type { MessageData } from "./types";
 export async function handleMessage(
   ctx: InteractionContext,
   run: (() => unknown) | undefined,
-  { delay, ephemeral, reportError }: InteractionHandlingOptions,
+  { delay, ephemeral, messages, reportError }: InteractionHandlingOptions,
 ): Promise<void> {
   let automaticAcknowledgement: Promise<void> | undefined;
   const timer = setTimeout(() => {
@@ -14,8 +14,7 @@ export async function handleMessage(
       automaticAcknowledgement = ctx.defer(ephemeral).catch(reportError);
   }, delay);
   try {
-    if (!run)
-      await ctx.replyEphemeral("This interaction is no longer available.");
+    if (!run) await ctx.replyEphemeral(messages.unavailable);
     else {
       const result = await run();
       await automaticAcknowledgement;
@@ -28,13 +27,10 @@ export async function handleMessage(
         await ctx.reply(result as string | MessageData);
     }
     await automaticAcknowledgement;
-    if (!ctx.acknowledged)
-      await ctx.replyEphemeral("This interaction did not produce a response.");
+    if (!ctx.acknowledged) await ctx.replyEphemeral(messages.noResponse);
   } catch (error) {
     reportError(error);
-    await ctx.replyError(
-      "Something went wrong while handling this interaction.",
-    );
+    await ctx.replyError(messages.error);
   } finally {
     clearTimeout(timer);
   }

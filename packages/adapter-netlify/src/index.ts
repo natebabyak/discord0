@@ -1,14 +1,22 @@
-import type {
-  AppExecutionContext,
-  FetchApplication,
-  TaskApplication,
+import {
+  type AppExecutionContext,
+  applyHostDefaults,
+  type FetchApplication,
+  type TaskApplication,
 } from "discord0";
+
+/**
+ * Cold starts can use most of Discord's 3s window before the handler runs
+ * (see deferred-work guide). Defer soon after the handler starts.
+ */
+export const defaultAutoDeferAfterMs = 500;
 
 /**
  * A Netlify function; export `config = { path: "/interactions" }` beside it,
  * with an array of paths when the app has webhook routes.
  */
 export function netlify(app: FetchApplication) {
+  applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
   return (request: Request, context: AppExecutionContext) =>
     app.fetch(request, { waitUntil: (promise) => context.waitUntil(promise) });
 }

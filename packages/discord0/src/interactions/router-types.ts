@@ -1,8 +1,10 @@
+import type { InteractionMessages } from "./messages";
 import type { InteractionResponse } from "./types";
 
 export interface InteractionHandlingOptions {
   delay: number;
   ephemeral: boolean;
+  messages: Required<InteractionMessages>;
   reportError: (error: unknown) => void;
 }
 

@@ -1,11 +1,19 @@
 export {
   Discord,
+  type AfterHandleHandler,
   type AutocompleteHandler,
+  type BeforeHandleHandler,
   type DiscordOptions,
   type ErrorHandler,
   type Handler,
 } from "./discord";
+export {
+  applyHostDefaults,
+  type HostConfigurable,
+  type HostDefaults,
+} from "./http/host-defaults";
 export type { AppExecutionContext, FetchApplication } from "./http/types";
+export type { InteractionMessages } from "./interactions/messages";
 export type { InferOptions } from "./commands/infer-options";
 export type {
   CommandConfig,
