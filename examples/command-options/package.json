@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-command-options",
+  "private": true,
+  "description": "Typed slash command options with required values, bounds, and optional ephemeral replies.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

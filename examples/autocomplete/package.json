@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-autocomplete",
+  "private": true,
+  "description": "Single slash command with dynamic autocomplete suggestions.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

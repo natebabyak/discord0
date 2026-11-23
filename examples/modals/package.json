@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-modals",
+  "private": true,
+  "description": "Opening a modal from a slash command and reading submitted fields.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

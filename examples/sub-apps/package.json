@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-sub-apps",
+  "private": true,
+  "description": "Splitting commands into a sub-app and mounting it with app.route().",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-deferred-reply",
+  "private": true,
+  "description": "Deferring a slow slash command, editing the deferred reply, and sending a follow-up.",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

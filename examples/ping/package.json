@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-ping",
+  "private": true,
+  "description": "Minimal /ping slash command replying with Pong!",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}
