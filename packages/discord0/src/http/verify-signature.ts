@@ -1,3 +1,4 @@
+import { Discord0Error } from "../errors";
 function hex(
   value: string,
   length: number,
@@ -16,8 +17,9 @@ export function createSignatureVerifier(
 ) {
   const publicKey = hex(publicKeyHex, 32);
   if (!publicKey)
-    throw new TypeError(
-      "publicKey must be a 32-byte Ed25519 public key in hex",
+    throw new Discord0Error(
+      "INVALID_PUBLIC_KEY",
+      `publicKey must be a 32-byte Ed25519 public key in hex (64 characters), but it has ${publicKeyHex.length} characters`,
     );
   const key = crypto.subtle.importKey("raw", publicKey, "Ed25519", false, [
     "verify",

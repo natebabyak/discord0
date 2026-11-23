@@ -25,6 +25,15 @@ export type {
   RouteConfig,
 } from "./commands/types";
 export { ValidationError } from "./commands/validation-error";
+export {
+  Discord0Error,
+  errorCatalog,
+  type Discord0ErrorOptions,
+  type ErrorArea,
+  type ErrorCode,
+  type ErrorInfo,
+} from "./errors";
+export { DiscordAPIError } from "./rest/discord-api-error";
 export { createModal, type ModalData } from "./components/create-modal";
 export {
   createCustomId,

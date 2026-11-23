@@ -222,7 +222,6 @@ export function internalRESTContracts(
 ) {
   // @ts-expect-error Not exported.
   void Public.createREST;
-  // @ts-expect-error Not exported.
   void Public.DiscordAPIError;
   // @ts-expect-error Apps don't expose their client.
   void new Public.Discord().rest;

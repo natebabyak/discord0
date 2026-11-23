@@ -18,6 +18,7 @@ import {
 } from "discord-api-types/v10";
 
 import type { CommandData, CommandOption } from "../commands/types";
+import { Discord0Error } from "../errors";
 
 /** IDs the builders use unless told otherwise. */
 export const testIds = {
@@ -156,7 +157,23 @@ function commandOptions(
       (candidate.type ?? ApplicationCommandType.ChatInput) ===
         ApplicationCommandType.ChatInput,
   );
-  if (!command) throw new Error(`The app has no slash command /${name}`);
+  if (!command)
+    throw new Discord0Error(
+      "INVALID_TEST_INPUT",
+      `The app has no slash command /${name}`,
+      {
+        fix: `Use one of the app's slash commands: ${
+          app.commands
+            .filter(
+              (candidate) =>
+                (candidate.type ?? ApplicationCommandType.ChatInput) ===
+                ApplicationCommandType.ChatInput,
+            )
+            .map((candidate) => `/${candidate.name}`)
+            .join(", ") || "none yet"
+        }.`,
+      },
+    );
   const chain: CommandOption[] = [];
   let definitions = command.options ?? [];
   for (const part of rest) {
@@ -164,23 +181,47 @@ function commandOptions(
       (option) => option.name === part && nested(option.type),
     );
     if (!next)
-      throw new Error(`/${name} has no subcommand ${JSON.stringify(part)}`);
+      throw new Discord0Error(
+        "INVALID_TEST_INPUT",
+        `/${name} has no subcommand ${JSON.stringify(part)}`,
+        {
+          fix: `Use one of: ${definitions
+            .filter((option) => nested(option.type))
+            .map((option) => option.name)
+            .join(", ")}.`,
+        },
+      );
     chain.push(next);
     definitions = ("options" in next ? next.options : undefined) ?? [];
   }
   const leaf = definitions.find((option) => nested(option.type));
   if (leaf)
-    throw new Error(
+    throw new Discord0Error(
+      "INVALID_TEST_INPUT",
       `/${path.trim()} has subcommands; name one, such as "${path.trim()} ${leaf.name}"`,
     );
   if (focused !== undefined && !Object.hasOwn(values, focused))
-    throw new Error(`Give the focused option ${focused} a value`);
+    throw new Discord0Error(
+      "INVALID_TEST_INPUT",
+      `Give the focused option ${focused} a value`,
+      {
+        fix: `Include ${focused} in the options, holding what the user has typed so far: { ${focused}: "par" }.`,
+      },
+    );
   let options: APIApplicationCommandInteractionDataOption[] = Object.entries(
     values,
   ).map(([key, value]) => {
     const definition = definitions.find((option) => option.name === key);
     if (!definition)
-      throw new Error(`/${path.trim()} has no option ${JSON.stringify(key)}`);
+      throw new Discord0Error(
+        "INVALID_TEST_INPUT",
+        `/${path.trim()} has no option ${JSON.stringify(key)}`,
+        {
+          fix: `Use the command's options: ${
+            definitions.map((option) => option.name).join(", ") || "it has none"
+          }.`,
+        },
+      );
     return {
       name: key,
       type: definition.type,

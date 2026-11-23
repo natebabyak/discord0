@@ -38,6 +38,9 @@ bun install --frozen-lockfile
   forever.
 - **OpenAPI types.** Regenerate them (exported as `discord0/openapi`) with
   `bun run openapi` in `packages/discord0`.
+- **Errors.** Throw `Discord0Error` with a code from `src/errors.ts`. Run
+  `bun run errors:docs` in `packages/discord0` after changing the catalog.
+  [AGENTS.md](AGENTS.md#errors) has the full rules.
 - **Changelog.** Record user-facing changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Packaging and publishing

@@ -1,3 +1,4 @@
+import { Discord0Error } from "../../errors";
 /** Sync or async; remote stores return Promises, in-memory stores stay sync. */
 export type MaybeAsync<T> = T | Promise<T>;
 
@@ -117,7 +118,10 @@ export class MemoryRateLimitStore implements RateLimitStore {
   ): Promise<{ granted: number; retryAt: number; resetAt: number }> {
     return this.#run(() => {
       if (!Number.isInteger(count) || count < 1)
-        throw new RangeError("reserveGlobal count must be a positive integer");
+        throw new Discord0Error(
+          "INVALID_REST_OPTION",
+          `reserveGlobal count must be a positive integer, but got ${count}`,
+        );
       this.#trim(now);
       if (this.#globalResetAt > now) {
         return {

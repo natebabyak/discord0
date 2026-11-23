@@ -12,6 +12,7 @@ import {
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 
+import { Discord0Error, errorDocsUrl } from "./errors";
 import type { EventsData } from "./events/types";
 import { addDevCommand } from "./package-manager";
 import type { TaskData } from "./tasks/types";
@@ -111,7 +112,8 @@ export function assertAdapter(
         typeof adapter.tasks?.timezones === "boolean")) &&
     (Array.isArray(adapter.start) || typeof adapter.command === "function");
   if (!valid)
-    throw new Error(
+    throw new Discord0Error(
+      "INVALID_ADAPTER",
       `${source} must be an adapter, such as adapter() from @discord0/adapter-cloudflare`,
     );
 }
@@ -127,13 +129,18 @@ export async function loadAdapter(name: string, cwd: string): Promise<Adapter> {
   try {
     path = Bun.resolveSync(specifier, cwd);
   } catch {
-    throw new Error(
-      `Could not find ${specifier}. Install it with: ${addDevCommand(specifier)}`,
+    throw new Discord0Error(
+      "ADAPTER_NOT_FOUND",
+      `Could not find ${specifier} in ${cwd}`,
+      { fix: `Install it with: ${addDevCommand(specifier)}` },
     );
   }
   const create: unknown = (await import(path)).default;
   if (typeof create !== "function")
-    throw new Error(`${specifier} must export default an adapter function`);
+    throw new Discord0Error(
+      "INVALID_ADAPTER",
+      `${specifier} must export default an adapter function`,
+    );
   const adapter: unknown = create();
   assertAdapter(adapter, `${specifier}'s default export`);
   return adapter;
@@ -195,8 +202,14 @@ export async function readAppData(
     .split("\n")
     .findLast((text) => text.startsWith(appMarker));
   if (exitCode !== 0 || !line)
-    throw new Error(
-      `Could not read scheduled tasks and webhooks from ${entry}:\n${stderr.trim() || stdout.trim()}`,
+    throw new Discord0Error(
+      "APP_LOAD_FAILED",
+      `Could not read scheduled tasks and webhooks from ${entry}:\n${(
+        stderr.trim() || stdout.trim()
+      )
+        .split("\n")
+        .map((text) => `    ${text}`)
+        .join("\n")}`,
     );
   const {
     tasks,
@@ -214,7 +227,10 @@ export async function readAppData(
         typeof task.timezone === "string",
     )
   )
-    throw new Error(`The app's tasks in ${entry} are not task data`);
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `The app's tasks in ${entry} are not task data`,
+    );
   if (
     !Array.isArray(webhooks) ||
     !webhooks.every(
@@ -224,7 +240,10 @@ export async function readAppData(
         Array.isArray(webhook.methods),
     )
   )
-    throw new Error(`The app's webhooks in ${entry} are not webhook data`);
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `The app's webhooks in ${entry} are not webhook data`,
+    );
   const eventsData = events as Partial<EventsData> | null | undefined;
   if (
     eventsData != null &&
@@ -235,7 +254,10 @@ export async function readAppData(
       eventsData.types.every((type) => typeof type === "string")
     )
   )
-    throw new Error(`The app's events in ${entry} are not events data`);
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `The app's events in ${entry} are not events data`,
+    );
   return { tasks, webhooks, events: (eventsData as EventsData) ?? undefined };
 }
 
@@ -246,14 +268,19 @@ export const appMarker = "discord0:app ";
 function checkTasks(adapter: Adapter, tasks: readonly TaskData[]) {
   if (!tasks.length) return;
   if (!adapter.tasks)
-    throw new Error(
-      `The ${adapter.name} adapter cannot run scheduled tasks (${tasks.map((task) => task.name).join(", ")}).`,
+    throw new Discord0Error(
+      "TASKS_UNSUPPORTED",
+      `The ${adapter.name} adapter cannot run scheduled tasks (${tasks.map((task) => task.name).join(", ")})`,
     );
   if (adapter.tasks.timezones) return;
   for (const task of tasks)
     if (!utc.has(task.timezone))
-      throw new Error(
-        `Task ${task.name} runs in ${task.timezone}, but ${adapter.name} schedules in UTC only. Write its expression in UTC and drop timezone (a fixed offset drifts an hour across daylight saving time), or deploy with an adapter that honors time zones: aws, node, or bun.`,
+      throw new Discord0Error(
+        "TASKS_UNSUPPORTED",
+        `Task ${task.name} runs in ${task.timezone}, but ${adapter.name} schedules in UTC only`,
+        {
+          fix: "Write its expression in UTC and drop timezone (a fixed offset drifts an hour across daylight saving time), or deploy with an adapter that honors time zones: aws, node, or bun.",
+        },
       );
 }
 
@@ -265,7 +292,10 @@ export async function buildDeployment(
 ) {
   const source = resolve(cwd, entry);
   if (!(await stat(source)).isFile())
-    throw new Error(`Entry point is not a file: ${source}`);
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `Entry point is not a file: ${source}`,
+    );
   const manifest = JSON.parse(
     await readFile(join(cwd, "package.json"), "utf8"),
   );
@@ -276,8 +306,9 @@ export async function buildDeployment(
     sourceRelative !== ".." &&
     !sourceRelative.startsWith(`..${sep}`)
   )
-    throw new Error(
-      "Choose an entry point outside .discord0 (generated deployment files).",
+    throw new Discord0Error(
+      "BUILD_FAILED",
+      "Choose an entry point outside .discord0 (generated deployment files)",
     );
   const output = join(generated, adapter.name);
   const { tasks, webhooks, events } = await readAppData(entry, cwd);
@@ -297,7 +328,7 @@ export async function buildDeployment(
   const wrapper = [
     `import app from ${importPath(source)};`,
     `import * as runtime from ${importPath(runtime)};`,
-    `if (!app || typeof app.fetch !== "function") throw new Error("The entry point must export default an app with fetch(request, execution)");`,
+    `if (!app || typeof app.fetch !== "function") throw new Error("[INVALID_ENTRY] The entry point must export default an app with fetch(request, execution)\\n  Fix: End the entry point with export default app, where app = new Discord().\\n  Docs: ${errorDocsUrl("INVALID_ENTRY")}");`,
     `const handler = runtime.${adapter.runtime.export}(app);`,
     `export default handler;`,
     (typeof adapter.entry === "function"
@@ -333,7 +364,11 @@ export async function buildDeployment(
     ],
   });
   if (!built.success)
-    throw new AggregateError(built.logs, "Deployment build failed");
+    throw new Discord0Error(
+      "BUILD_FAILED",
+      `Deployment build failed:\n${built.logs.map((log) => `    ${String(log)}`).join("\n")}`,
+      { cause: new AggregateError(built.logs, "Deployment build failed") },
+    );
   const script = built.outputs.find((file) => file.kind === "entry-point");
   const map = built.outputs.find((file) => file.kind === "sourcemap");
   if (
@@ -342,8 +377,14 @@ export async function buildDeployment(
       (file) => file.kind !== "entry-point" && file.kind !== "sourcemap",
     )
   )
-    throw new Error(
-      "Deployment requires a single JavaScript bundle; asset imports are not supported.",
+    throw new Discord0Error(
+      "BUILD_FAILED",
+      `Deployment requires a single JavaScript bundle; asset imports are not supported (got ${built.outputs
+        .filter(
+          (file) => file.kind !== "entry-point" && file.kind !== "sourcemap",
+        )
+        .map((file) => basename(file.path))
+        .join(", ")})`,
     );
   // Bun names the virtual entry `discord0:deployment.js`; point the map at the
   // real output filename so linked maps resolve next to the written file.
@@ -369,7 +410,10 @@ export async function buildDeployment(
   };
   for (const path of Object.keys(files))
     if (!contained(path))
-      throw new Error(`${adapter.name} wrote outside its directory: ${path}`);
+      throw new Discord0Error(
+        "ADAPTER_FAILED",
+        `${adapter.name} wrote outside its directory: ${path}`,
+      );
   for (const [path, contents] of Object.entries(files)) {
     const file = contained(path)!;
     await mkdir(dirname(file), { recursive: true });

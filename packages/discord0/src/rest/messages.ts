@@ -1,3 +1,4 @@
+import { Discord0Error } from "../errors";
 import type { components } from "../generated/discord-api";
 import type { DiscordREST } from "./types";
 
@@ -29,7 +30,8 @@ function webhookTarget(webhook: DiscordWebhook): { id: string; token: string } {
       ? webhookPath.exec(url.pathname)
       : null;
   if (!match)
-    throw new TypeError(
+    throw new Discord0Error(
+      "INVALID_WEBHOOK_URL",
       "Pass a Discord webhook URL, such as https://discord.com/api/webhooks/<id>/<token>, or { id, token }",
     );
   return { id: match[1]!, token: match[2]! };

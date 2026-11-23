@@ -1,4 +1,4 @@
-import type { HostedAdapter, WebhookData } from "discord0";
+import { Discord0Error, type HostedAdapter, type WebhookData } from "discord0";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 /** True when the expression fires at most once a day, as Vercel Hobby requires. */
@@ -10,8 +10,10 @@ function rewrites(webhooks: readonly WebhookData[]) {
   const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
   for (const path of paths)
     if (path === "/api" || path.startsWith("/api/"))
-      throw new Error(
-        `Webhook path ${path} is under /api, where Vercel serves the generated functions. Choose another path, such as /webhooks/...`,
+      throw new Discord0Error(
+        "PATH_CONFLICT",
+        `Webhook path ${path} is under /api, where Vercel serves the generated functions`,
+        { fix: "Choose another path, such as /webhooks/<service>." },
       );
   return paths.map((source) => ({ source, destination: "/api/interactions" }));
 }

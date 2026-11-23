@@ -5,7 +5,8 @@
   "description": "The discord0 documentation site (development only for now).",
   "type": "module",
   "scripts": {
-    "build": "astro build",
+    "build": "bun scripts/llms.ts && astro build",
+    "llms": "bun scripts/llms.ts",
     "dev": "astro dev",
     "preview": "astro preview"
   },

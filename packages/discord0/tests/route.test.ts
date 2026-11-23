@@ -366,16 +366,11 @@ describe("mount validation", () => {
     expect(() => app().route("ticket", "x".repeat(101), tickets())).toThrow(
       "1-100 characters",
     );
-    expect(() => app().route("ticket", "Tickets", leaf("Open"))).toThrow(
-      'route("ticket"): Invalid /ticket Open name',
-    );
+    // Commands are checked when registered, before they could be mounted.
+    expect(() => leaf("Open")).toThrow('Invalid command name "Open"');
     expect(() =>
-      app().route(
-        "ticket",
-        "Tickets",
-        new Discord().command({ name: "open", description: "" }, () => ""),
-      ),
-    ).toThrow("/ticket open needs a description");
+      new Discord().command({ name: "open", description: "" }, () => ""),
+    ).toThrow("/open needs a description");
     expect(() => app().route("ticket", "Tickets", new Discord())).toThrow(
       "/ticket needs at least one subcommand",
     );

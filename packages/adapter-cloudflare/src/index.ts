@@ -1,6 +1,7 @@
 import {
   type AppExecutionContext,
   applyHostDefaults,
+  Discord0Error,
   type FetchApplication,
   type TaskApplication,
 } from "discord0";
@@ -59,10 +60,19 @@ export function cloudflare<Env = unknown>(
       const app = build(env);
       const cron = normalize(controller.cron);
       if (!hasTasks(app))
-        throw new Error("The app has no scheduled tasks to run");
+        throw new Discord0Error(
+          "NO_SCHEDULED_TASK",
+          `A Cron Trigger "${cron}" fired, but the app has no scheduled tasks to run`,
+        );
       const due = app.tasks.filter((task) => task.expression === cron);
       if (!due.length)
-        throw new Error(`No scheduled task matches the Cron Trigger "${cron}"`);
+        throw new Discord0Error(
+          "NO_SCHEDULED_TASK",
+          `No scheduled task matches the Cron Trigger "${cron}"`,
+          {
+            fix: `Run discord0 deploy so the Cron Triggers match the app's tasks again (${app.tasks.map((task) => `${task.name}: ${task.expression}`).join(", ")}).`,
+          },
+        );
       const scheduledTime = new Date(controller.scheduledTime);
       // Run every matching task even if one fails, then report the failures.
       const results = await Promise.allSettled(

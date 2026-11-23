@@ -9,6 +9,7 @@ import {
   loadAdapter,
   webhookEndpoints,
 } from "../src/deploy";
+import { Discord0Error, errorMessage } from "../src/errors";
 import { loadConfig, parseGuild, parseScope, resolveSync } from "./config";
 import { syncProject } from "./sync";
 
@@ -165,8 +166,12 @@ export async function deploy(
     ? await loadAdapter(options.adapter, cwd)
     : config.adapter;
   if (!adapter)
-    throw new Error(
-      `Choose an adapter, or set adapter in discord0.config.ts.\n\n${usage}`,
+    throw new Discord0Error(
+      "ADAPTER_REQUIRED",
+      "Choose an adapter, or set adapter in discord0.config.ts",
+      {
+        fix: `Pass one, such as discord0 deploy cloudflare, or set adapter in discord0.config.ts.\n\n${usage}`,
+      },
     );
   const built = await buildDeployment(adapter, entry, cwd);
   console.log(`Built ${adapter.name} deployment in ${built.directory}`);
@@ -235,7 +240,7 @@ if (import.meta.main) {
   try {
     process.exitCode = await deploy(process.argv.slice(2));
   } catch (error) {
-    console.error(error instanceof Error ? error.message : error);
+    console.error(errorMessage(error));
     process.exitCode = 1;
   }
 }

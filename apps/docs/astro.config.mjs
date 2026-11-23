@@ -47,6 +47,7 @@ export default defineConfig({
             { slug: "guides/webhooks" },
             { slug: "guides/events" },
             { slug: "guides/testing" },
+            { slug: "guides/ai-agents" },
           ],
         },
         {

@@ -1,3 +1,4 @@
+import { Discord0Error } from "../errors";
 const SEPARATOR = ":";
 const MAX_LENGTH = 100;
 const PARAM = /^\{([A-Za-z_$][\w$]*)\}$/;
@@ -30,21 +31,30 @@ export class CustomId<Params extends CustomIdParams = CustomIdParams> {
       const param = PARAM.exec(segment)?.[1];
       if (param !== undefined) {
         if (names.has(param))
-          throw new Error(`Duplicate custom ID parameter: ${param}`);
+          throw new Discord0Error(
+            "INVALID_CUSTOM_ID_TEMPLATE",
+            `Duplicate custom ID parameter {${param}} in ${template}`,
+          );
         names.add(param);
         return { param };
       }
       if (!segment.length || /[{}]/.test(segment))
-        throw new Error(`Invalid custom ID template: ${template}`);
+        throw new Discord0Error(
+          "INVALID_CUSTOM_ID_TEMPLATE",
+          `Invalid custom ID template: ${template}`,
+        );
       return { literal: segment };
     });
     if (!names.size)
-      throw new Error(
-        `Custom ID template has no parameters: ${template}. Register the exact ID instead.`,
+      throw new Discord0Error(
+        "INVALID_CUSTOM_ID_TEMPLATE",
+        `Custom ID template has no parameters: ${template}`,
+        { fix: `Register the exact ID instead: "${template}".` },
       );
     // Each parameter needs at least one character.
     if (this.#segments.reduce(segmentLength, -1) > MAX_LENGTH)
-      throw new RangeError(
+      throw new Discord0Error(
+        "INVALID_CUSTOM_ID_TEMPLATE",
         `Custom ID template cannot fit in ${MAX_LENGTH} characters: ${template}`,
       );
   }
@@ -56,17 +66,22 @@ export class CustomId<Params extends CustomIdParams = CustomIdParams> {
         if ("literal" in segment) return segment.literal;
         const value = params[segment.param];
         if (typeof value !== "string" || !value.length)
-          throw new Error(`Missing custom ID parameter: ${segment.param}`);
+          throw new Discord0Error(
+            "INVALID_CUSTOM_ID",
+            `Missing custom ID parameter: ${segment.param} (template ${this.template})`,
+          );
         if (value.includes(SEPARATOR))
-          throw new Error(
-            `Custom ID parameter ${segment.param} cannot contain "${SEPARATOR}"`,
+          throw new Discord0Error(
+            "INVALID_CUSTOM_ID",
+            `Custom ID parameter ${segment.param} cannot contain "${SEPARATOR}", but got ${JSON.stringify(value)}`,
           );
         return value;
       })
       .join(SEPARATOR);
     if (customId.length > MAX_LENGTH)
-      throw new RangeError(
-        `Custom ID exceeds ${MAX_LENGTH} characters: ${customId}`,
+      throw new Discord0Error(
+        "INVALID_CUSTOM_ID",
+        `Custom ID exceeds ${MAX_LENGTH} characters (${customId.length}): ${customId}`,
       );
     return customId;
   }

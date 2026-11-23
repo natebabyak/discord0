@@ -219,7 +219,7 @@ describe("Components v2 factories", () => {
     () => createFile("attachment://"),
     () => createSeparator({ id: -1 }),
   ])("rejects invalid factory input %#", (invalid) => {
-    expect(invalid).toThrow(RangeError);
+    expect(invalid).toThrow("[INVALID_COMPONENT]");
   });
 
   test("validates raw components, placement, and button modes", () => {

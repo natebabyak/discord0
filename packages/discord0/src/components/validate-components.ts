@@ -1,5 +1,6 @@
 import { ButtonStyle, ComponentType } from "discord-api-types/v10";
 
+import { Discord0Error } from "../errors";
 import type {
   ButtonComponent,
   MessageComponent,
@@ -13,7 +14,7 @@ const topLevelTypes = [1, 9, 10, 12, 13, 14, 17];
 const selectTypes = [3, 5, 6, 7, 8];
 
 function check(condition: boolean, message: string): asserts condition {
-  if (!condition) throw new RangeError(message);
+  if (!condition) throw new Discord0Error("INVALID_COMPONENT", message);
 }
 
 function integer(value: number, min: number, max: number, name: string): void {
@@ -188,7 +189,10 @@ export function validateComponent(component: Component): void {
         integer(component.accent_color, 0, 0xffffff, "Container accent_color");
       break;
     default:
-      throw new TypeError("Unsupported message component type");
+      throw new Discord0Error(
+        "INVALID_COMPONENT",
+        `Unsupported message component type ${JSON.stringify((component as { type?: unknown }).type)}`,
+      );
   }
   children(component).forEach(validateComponent);
 }

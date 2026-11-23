@@ -11,6 +11,9 @@
     "src",
     "bin",
     "template",
+    "skills",
+    "AGENTS.md",
+    "ERRORS.md",
     "LICENSE"
   ],
   "type": "module",
@@ -23,6 +26,7 @@
     "./testing": "./src/testing/index.ts"
   },
   "scripts": {
+    "errors:docs": "bun scripts/errors-docs.ts",
     "typecheck": "bun check",
     "openapi": "bunx openapi-typescript https://raw.githubusercontent.com/discord/discord-api-spec/main/specs/openapi.json -o src/generated/discord-api.d.ts",
     "test": "bun test ./tests",

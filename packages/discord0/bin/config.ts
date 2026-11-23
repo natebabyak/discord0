@@ -5,6 +5,7 @@ import { parseEnv } from "node:util";
 
 import type { Discord0Config, SyncScope } from "../src/config";
 import { assertAdapter } from "../src/deploy";
+import { Discord0Error, type ErrorCode } from "../src/errors";
 
 export const configFiles = [
   "discord0.config.ts",
@@ -28,8 +29,12 @@ export function parseScope(value: string | undefined) {
 }
 
 /** A problem in the config file, as opposed to the command line. */
-export class ConfigError extends Error {
+export class ConfigError extends Discord0Error {
   override name = "ConfigError";
+
+  constructor(detail: string, code: ErrorCode = "INVALID_CONFIG") {
+    super(code, detail);
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -40,8 +45,8 @@ export function validateConfig(
   value: unknown,
   source = "discord0.config.ts",
 ): Discord0Config {
-  const fail = (message: string): never => {
-    throw new ConfigError(`${source}: ${message}`);
+  const fail = (message: string, code?: ErrorCode): never => {
+    throw new ConfigError(`${source}: ${message}`, code);
   };
   if (!isRecord(value)) return fail("export default defineConfig({ ... })");
   let config = value;
@@ -63,7 +68,8 @@ export function validateConfig(
     try {
       assertAdapter(adapter, "adapter");
     } catch (error) {
-      fail((error as Error).message);
+      if (error instanceof Discord0Error) fail(error.detail, error.code);
+      throw error;
     }
   if (
     guild !== undefined &&
@@ -154,8 +160,9 @@ export function resolveSync(
   if (scope === false) return false;
   if (scope === "global") return { guild: undefined };
   if (!config.guild)
-    throw new Error(
-      "Guild sync needs --guild <id>, or guild in discord0.config.ts.",
+    throw new Discord0Error(
+      "GUILD_REQUIRED",
+      "Guild sync needs --guild <id>, or guild in discord0.config.ts",
     );
   return { guild: config.guild };
 }

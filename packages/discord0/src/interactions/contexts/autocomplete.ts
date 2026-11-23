@@ -4,6 +4,7 @@ import {
   InteractionResponseType,
 } from "discord-api-types/v10";
 
+import { Discord0Error } from "../../errors";
 import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
 import type { AutocompleteChoices, Respond } from "../types";
 
@@ -39,7 +40,10 @@ export class AutocompleteContext {
   async choices(choices: AutocompleteChoices): Promise<void> {
     if (this.#acknowledged) throw new InteractionAlreadyRepliedError();
     if (choices.length > 25)
-      throw new RangeError("Autocomplete supports at most 25 choices");
+      throw new Discord0Error(
+        "INVALID_AUTOCOMPLETE_CHOICES",
+        `Autocomplete supports at most 25 choices, but got ${choices.length}`,
+      );
     this.#acknowledged = true;
     try {
       if (
@@ -63,7 +67,10 @@ export class AutocompleteContext {
           data: { choices },
         });
       } else
-        throw new TypeError("Autocomplete choices must have one value type");
+        throw new Discord0Error(
+          "INVALID_AUTOCOMPLETE_CHOICES",
+          "Autocomplete choices must have one value type: all strings or all finite numbers",
+        );
     } catch (error) {
       this.#acknowledged = false;
       throw error;

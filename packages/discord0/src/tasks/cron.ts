@@ -1,3 +1,4 @@
+import { Discord0Error } from "../errors";
 /** Field names and inclusive ranges of a five-field cron expression. */
 const fields = [
   ["minute", 0, 59],
@@ -19,10 +20,14 @@ const part = /^(?:\*|(\d+)(?:-(\d+))?)(?:\/(\d+))?$/;
  */
 export function parseCron(expression: string): string {
   if (typeof expression !== "string")
-    throw new TypeError("A task schedule must be a cron expression string");
+    throw new Discord0Error(
+      "INVALID_CRON",
+      `A task schedule must be a cron expression string, but got ${typeof expression}`,
+    );
   const values = expression.trim().split(/\s+/);
   if (values.length !== 5)
-    throw new TypeError(
+    throw new Discord0Error(
+      "INVALID_CRON",
       `Tasks need a five-field cron expression (minute hour day-of-month month day-of-week), got "${expression}"`,
     );
   values.forEach((value, index) => {
@@ -39,7 +44,8 @@ export function parseCron(expression: string): string {
         (to !== undefined && Number(to) < Number(from)) ||
         (step !== undefined && Number(step) < 1)
       )
-        throw new TypeError(
+        throw new Discord0Error(
+          "INVALID_CRON",
           `Invalid ${name} "${item}" in cron expression "${expression}": use numbers ${min}-${max}, *, lists, ranges, and steps`,
         );
     }
@@ -52,7 +58,8 @@ export function checkTimezone(timezone: string): void {
   try {
     new Intl.DateTimeFormat("en", { timeZone: timezone });
   } catch {
-    throw new RangeError(
+    throw new Discord0Error(
+      "INVALID_TIMEZONE",
       `Unknown time zone "${timezone}": use an IANA name such as "America/Toronto"`,
     );
   }
