@@ -185,6 +185,23 @@ Agents contributing to this repo should read [AGENTS.md](AGENTS.md).
 
 Each example is a workspace package with tests (`bun run test`).
 
+### Simple examples
+
+Small, one-purpose bots that each demonstrate a single feature:
+
+| Example                                       | Shows                                                           |
+| --------------------------------------------- | --------------------------------------------------------------- |
+| [`ping`](examples/ping)                       | Minimal `/ping` slash command replying with `Pong!`             |
+| [`command-options`](examples/command-options) | Typed `c.options`, bounds, optional ephemeral replies           |
+| [`autocomplete`](examples/autocomplete)       | `app.autocomplete` filtering dynamic choices as the user types  |
+| [`buttons`](examples/buttons)                 | Stateless buttons, `createCustomId`, `c.update()`               |
+| [`modals`](examples/modals)                   | `c.showModal`, `createModal`, `app.modal`, `c.text()`           |
+| [`context-menus`](examples/context-menus)     | User (`app.user`) and message (`app.message`) right-click menus |
+| [`deferred-reply`](examples/deferred-reply)   | `c.defer()`, `c.editReply()`, and `c.followUp()`                |
+| [`sub-apps`](examples/sub-apps)               | Splitting commands into a sub-app with `app.route()`            |
+
+### Feature examples
+
 | Example                                                                   | Shows                                                               |
 | ------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [`tickets`](examples/tickets)                                             | Sub-apps, Components v2, modals, autocomplete, context menus, hooks |
