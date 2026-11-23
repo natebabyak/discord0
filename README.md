@@ -36,6 +36,8 @@ export default app;
 - **Six hosts**: Cloudflare Workers, Vercel, Netlify, AWS Lambda, Node.js, and
   Bun
 - **One CLI**: `init`, `dev --tunnel`, `deploy`, `sync`, `task`, and `test`
+- **Errors that say how to fix them**: every error has a stable code, the
+  reason for it, and a fix, which suits coding agents
 
 ## Quick start
 
@@ -148,8 +150,36 @@ to browse them locally.
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Getting started | [Quick start](apps/docs/src/content/docs/start/quick-start.mdx), [Credentials](apps/docs/src/content/docs/start/credentials.md), [Local development](apps/docs/src/content/docs/start/local-development.md), [Deploy](apps/docs/src/content/docs/start/deploy.mdx)                                                                                                                         |
 | Features        | [Sub-apps](apps/docs/src/content/docs/guides/features.md), [Scheduled tasks](apps/docs/src/content/docs/guides/scheduled-tasks.md), [Webhooks](apps/docs/src/content/docs/guides/webhooks.md), [Discord events](apps/docs/src/content/docs/guides/events.md), [Deferred work](apps/docs/src/content/docs/guides/deferred-work.md), [Testing](apps/docs/src/content/docs/guides/testing.md) |
-| Configuration   | [`discord0.config.ts`](apps/docs/src/content/docs/guides/configuration.md), [Switching adapters](apps/docs/src/content/docs/guides/switching-adapters.md), [CLI reference](apps/docs/src/content/docs/reference/cli.md)                                                                                                                                                                    |
+| Configuration   | [`discord0.config.ts`](apps/docs/src/content/docs/guides/configuration.md), [Switching adapters](apps/docs/src/content/docs/guides/switching-adapters.md), [CLI reference](apps/docs/src/content/docs/reference/cli.md), [Errors](apps/docs/src/content/docs/reference/errors.md), [AI agents](apps/docs/src/content/docs/guides/ai-agents.md)                                             |
 | Hosts           | [Cloudflare](apps/docs/src/content/docs/adapters/cloudflare.md), [Vercel](apps/docs/src/content/docs/adapters/vercel.md), [Netlify](apps/docs/src/content/docs/adapters/netlify.md), [AWS](apps/docs/src/content/docs/adapters/aws.md), [Node.js](apps/docs/src/content/docs/adapters/node.md), [Bun](apps/docs/src/content/docs/adapters/bun.md)                                          |
+
+## For AI agents
+
+discord0 is designed so that coding agents can use it without help:
+
+- **A bundled primer.** `node_modules/discord0/skills/discord0/SKILL.md`
+  covers the mental model, an API cheat sheet, and the mistakes agents often
+  make. Every project `discord0 init` creates has an `AGENTS.md` that points to
+  it.
+- **Errors that explain themselves.** Each error starts with a stable code,
+  then says what went wrong, why, and how to fix it:
+
+  ```text
+  [APP_SEALED] This app is sealed because it was mounted with route("ticket")
+    Why: `app.route()` copies a sub-app's commands, components, tasks, and webhooks when it mounts it. Later registrations would be silently lost, so the sub-app is sealed instead.
+    Fix: Register every handler on the sub-app before passing it to `app.route()`, and mount inner sub-apps before outer ones.
+    Docs: https://github.com/natebabyak/discord0/blob/main/packages/discord0/ERRORS.md#app_sealed
+  ```
+
+  Every code is documented in [ERRORS.md](packages/discord0/ERRORS.md), which
+  also ships in the package.
+
+- **Offline verification.** `npx discord0 test` with `discord0/testing`
+  confirms that a change works without Discord.
+- **llms.txt.** The docs site serves `/llms.txt` and `/llms-full.txt`.
+
+See the [AI agents guide](apps/docs/src/content/docs/guides/ai-agents.md).
+Agents contributing to this repo should read [AGENTS.md](AGENTS.md).
 
 ## Examples
 

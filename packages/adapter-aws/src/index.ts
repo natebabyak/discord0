@@ -4,6 +4,7 @@ import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 
 import {
   applyHostDefaults,
+  Discord0Error,
   type FetchApplication,
   type TaskApplication,
 } from "discord0";
@@ -89,8 +90,12 @@ function metadata(response: Response): ResponseMetadata {
  */
 export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
   if (!lambda)
-    throw new Error(
+    throw new Discord0Error(
+      "UNSUPPORTED_RUNTIME",
       "aws() needs the Lambda Node.js runtime's response streaming (globalThis.awslambda)",
+      {
+        fix: "Run the bundle discord0 deploy aws builds on Lambda's Node.js runtime behind a Function URL with InvokeMode RESPONSE_STREAM. In tests, pass a fake as aws(app, lambda).",
+      },
     );
   applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
   return lambda.streamifyResponse(async (event, responseStream) => {
@@ -139,7 +144,10 @@ export function awsTask(app: FetchApplication) {
   return async (event: TaskEvent) => {
     const tasks = app as FetchApplication & Partial<TaskApplication>;
     if (typeof tasks.runTask !== "function")
-      throw new Error("The app has no scheduled tasks to run");
+      throw new Discord0Error(
+        "NO_SCHEDULED_TASK",
+        `EventBridge Scheduler asked for task ${JSON.stringify(event.task)}, but the app has no scheduled tasks to run`,
+      );
     const time = event.scheduledTime
       ? new Date(event.scheduledTime)
       : undefined;

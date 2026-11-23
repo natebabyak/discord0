@@ -247,7 +247,7 @@ test("runs every handler for a type, including mounted sub-apps', and logs failu
     expect(calls).toEqual(["main 2", "billing"]);
     expect(error).toHaveBeenCalledTimes(1);
     expect(String(error.mock.calls[0]![0])).toContain(
-      "Discord event ENTITLEMENT_CREATE failed",
+      "[HANDLER_FAILED] A handler for the ENTITLEMENT_CREATE event threw",
     );
   } finally {
     error.mockRestore();

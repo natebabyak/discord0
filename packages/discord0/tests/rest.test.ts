@@ -110,9 +110,14 @@ describe("Discord REST", () => {
       expect(error).toMatchObject({
         status,
         code: 50013,
-        message: "No access",
+        discordMessage: "No access",
         errors: { content: "invalid" },
+        request: `GET /channels/${channel}`,
       });
+      expect((error as Error).message).toStartWith(
+        `[DISCORD_API_ERROR] No access (HTTP ${status}, code 50013, GET /channels/${channel})`,
+      );
+      expect((error as DiscordAPIError).hint).toContain("lacks a permission");
       expect(attempts).toBe(status === 429 ? 2 : 1);
     }
   });

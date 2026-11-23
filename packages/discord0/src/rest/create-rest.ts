@@ -1,5 +1,6 @@
 import createClient from "openapi-fetch";
 
+import { Discord0Error } from "../errors";
 import type { paths } from "../generated/discord-api";
 import { DiscordAPIError } from "./discord-api-error";
 import { RateLimiter } from "./rate-limits/rate-limiter";
@@ -17,8 +18,9 @@ export function createREST(options: RESTOptions = {}) {
         url.origin !== "https://discord.com" ||
         !url.pathname.startsWith("/api/v10/")
       )
-        throw new TypeError(
-          "Discord REST requests must use https://discord.com/api/v10",
+        throw new Discord0Error(
+          "INVALID_REST_REQUEST",
+          `Discord REST requests must use https://discord.com/api/v10, not ${url.origin}${url.pathname}`,
         );
       const tokenRoute =
         /^\/api\/v10\/(?:interactions\/|webhooks\/[^/]+\/[^/]+)/.test(
@@ -32,7 +34,10 @@ export function createREST(options: RESTOptions = {}) {
             url.pathname,
           ));
       if (commandSyncRoute && !options.token?.trim())
-        throw new Error("Set DISCORD_BOT_TOKEN before syncing commands.");
+        throw new Discord0Error(
+          "MISSING_BOT_TOKEN",
+          "DISCORD_BOT_TOKEN is unset, so commands can't sync",
+        );
       if (tokenRoute) request.headers.delete("Authorization");
       else if (options.token)
         request.headers.set("Authorization", `Bot ${options.token}`);
@@ -43,7 +48,7 @@ export function createREST(options: RESTOptions = {}) {
       const response = await limiter.request(request, transport, !tokenRoute);
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => undefined);
-        throw new DiscordAPIError(response, body);
+        throw new DiscordAPIError(response, body, request);
       }
       return response;
     },

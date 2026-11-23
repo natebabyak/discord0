@@ -17,6 +17,8 @@ import {
 } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { Discord0Error } from "../src/errors";
+
 export const adapters = [
   "cloudflare",
   "vercel",
@@ -62,21 +64,30 @@ export async function init(
   adapter: AdapterName = "cloudflare",
 ) {
   if (!adapters.includes(adapter))
-    throw new Error(
-      `Unknown adapter: ${adapter}. Choose ${adapters.join(", ")}.`,
-    );
+    throw new Discord0Error("INIT_FAILED", `Unknown adapter: ${adapter}`, {
+      fix: `Choose ${adapters.join(", ")}.`,
+    });
   const destination = resolve(directory);
   if (inside(templateDirectory, destination))
-    throw new Error("Choose a directory outside the template.");
+    throw new Discord0Error(
+      "INIT_FAILED",
+      "Choose a directory outside the template.",
+    );
 
   let exists = false;
   try {
     const target = await lstat(destination);
     exists = true;
     if (!target.isDirectory() || target.isSymbolicLink())
-      throw new Error(`Target is not a regular directory: ${destination}`);
+      throw new Discord0Error(
+        "INIT_FAILED",
+        `Target is not a regular directory: ${destination}`,
+      );
     if ((await readdir(destination)).length)
-      throw new Error(`Directory is not empty: ${destination}`);
+      throw new Discord0Error(
+        "INIT_FAILED",
+        `Directory is not empty: ${destination}`,
+      );
   } catch (error) {
     if (!(error instanceof Error && "code" in error && error.code === "ENOENT"))
       throw error;

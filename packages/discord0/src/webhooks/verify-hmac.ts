@@ -1,3 +1,4 @@
+import { logError } from "../errors";
 import type { WebhookRequest } from "./context";
 import type { WebhookVerifier } from "./types";
 
@@ -74,7 +75,8 @@ export function verifyHmac(options: HmacOptions): WebhookVerifier {
     const secret =
       typeof options.secret === "function" ? options.secret() : options.secret;
     if (!secret) {
-      console.error(
+      logError(
+        "WEBHOOK_SECRET_UNSET",
         `Webhook ${request.url.pathname}: the HMAC secret is unset`,
       );
       return new Response("Webhook secret is not set", { status: 503 });

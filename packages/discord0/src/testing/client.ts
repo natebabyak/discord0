@@ -7,6 +7,7 @@ import {
 
 import type { ModalData } from "../components/create-modal";
 import type { Discord } from "../discord";
+import { Discord0Error } from "../errors";
 import type {
   AutocompleteChoices,
   EditMessageData,
@@ -186,7 +187,13 @@ export class TestClient {
 
   constructor(app: Discord, options: TestClientOptions = {}) {
     if (typeof (app as Partial<Discord>)?.[testingKey] !== "function")
-      throw new TypeError("createTestClient() takes a Discord app");
+      throw new Discord0Error(
+        "INVALID_TEST_INPUT",
+        "createTestClient() takes a Discord app",
+        {
+          fix: "Pass the app itself, usually the entry point's default export: createTestClient(app).",
+        },
+      );
     this.#app = app;
     this.#options = options;
     this.#rest = createREST({

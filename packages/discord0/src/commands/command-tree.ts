@@ -4,6 +4,7 @@ import {
   ApplicationCommandType,
 } from "discord-api-types/v10";
 
+import { Discord0Error, suggestName } from "../errors";
 import type { CommandData, CommandOption } from "./types";
 
 /**
@@ -66,8 +67,14 @@ export function isNested(option: { type: number }): boolean {
 
 export function checkName(name: string, what: string): void {
   if (!namePattern.test(name) || name !== name.toLowerCase())
-    throw new Error(
+    throw new Discord0Error(
+      "INVALID_COMMAND_NAME",
       `Invalid ${what} name "${name}": use 1-32 lowercase letters, numbers, - or _`,
+      suggestName(name, 32, "unicode")
+        ? {
+            fix: `Rename it, for example to "${suggestName(name, 32, "unicode")}". To show "${name}" to users, set name_localizations.`,
+          }
+        : {},
     );
 }
 
@@ -77,8 +84,9 @@ export function checkDescription(description: unknown, what: string): void {
     description.length < 1 ||
     description.length > limits.description
   )
-    throw new Error(
-      `${what} needs a description of 1-${limits.description} characters`,
+    throw new Discord0Error(
+      "INVALID_DESCRIPTION",
+      `${what} needs a description of 1-${limits.description} characters${typeof description === "string" ? `, but its description has ${description.length}` : ""}`,
     );
 }
 
@@ -128,9 +136,13 @@ export function checkChildren(
   prefix: readonly string[],
 ): void {
   if (nodes.length === 0)
-    throw new Error(`/${prefix.join(" ")} needs at least one subcommand`);
+    throw new Discord0Error(
+      "EMPTY_COMMAND_GROUP",
+      `/${prefix.join(" ")} needs at least one subcommand`,
+    );
   if (nodes.length > limits.options)
-    throw new Error(
+    throw new Discord0Error(
+      "TOO_MANY_SUBCOMMANDS",
       `/${prefix.join(" ")} has ${nodes.length} subcommands and groups; Discord allows ${limits.options}`,
     );
   for (const node of nodes) {
@@ -143,19 +155,25 @@ export function checkChildren(
         node.data[key as keyof CommandData] !== undefined,
     );
     if (extra.length)
-      throw new Error(
-        `/${path} sets ${extra.join(", ")}, which only top-level commands support; set it on the mount with route({ ... }, subApp)`,
+      throw new Discord0Error(
+        "SUBCOMMAND_FIELD",
+        `/${path} sets ${extra.join(", ")}, which only top-level commands support`,
+        {
+          fix: `Remove ${extra.join(", ")} from /${path} and set it on the mount: route({ name: "${prefix[0]}", description, ${extra[0]} }, subApp).`,
+        },
       );
     if (node.kind === "leaf") {
       if (node.data.options?.some(isNested))
-        throw new Error(
+        throw new Discord0Error(
+          "COMMAND_TOO_DEEP",
           `/${path} defines its own subcommands; mount a sub-app instead, since Discord allows only command, group, and subcommand`,
         );
     } else if (
       prefix.length > 1 ||
       node.children.some((c) => c.kind !== "leaf")
     )
-      throw new Error(
+      throw new Discord0Error(
+        "COMMAND_TOO_DEEP",
         `/${path} would nest too deeply; Discord allows only command, group, and subcommand`,
       );
     else checkChildren(node.children, [...prefix, node.data.name]);
@@ -166,7 +184,8 @@ export function checkChildren(
 export function checkSize(data: CommandData): void {
   const size = characters(data);
   if (size > limits.characters)
-    throw new Error(
+    throw new Discord0Error(
+      "COMMAND_TOO_LARGE",
       `/${data.name} uses ${size} characters across its names, descriptions, and choices; Discord allows ${limits.characters}`,
     );
 }

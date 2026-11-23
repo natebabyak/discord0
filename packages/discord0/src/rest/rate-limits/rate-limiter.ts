@@ -1,3 +1,4 @@
+import { Discord0Error } from "../../errors";
 import { abortable } from "../../utils/abortable";
 import { sleep } from "../../utils/sleep";
 import { getRoute } from "./get-route";
@@ -26,7 +27,10 @@ export class RateLimiter {
       !Number.isFinite(this.#offset) ||
       this.#offset < 0
     ) {
-      throw new RangeError("Invalid rate limit options");
+      throw new Discord0Error(
+        "INVALID_REST_OPTION",
+        `Invalid rate limit options: maxRetries must be a non-negative integer (got ${this.#maxRetries}) and offsetMs a non-negative number (got ${this.#offset})`,
+      );
     }
   }
 

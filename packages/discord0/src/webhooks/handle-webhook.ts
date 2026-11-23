@@ -1,3 +1,4 @@
+import { Discord0Error, logError } from "../errors";
 import { readBody } from "../http/read-body";
 import type { AppExecutionContext } from "../http/types";
 import type { DiscordREST } from "../rest/types";
@@ -31,15 +32,17 @@ export function webhookEntry(
     !pathPattern.test(path) ||
     path.split("/").some((segment) => segment === "." || segment === "..")
   )
-    throw new TypeError(
+    throw new Discord0Error(
+      "INVALID_WEBHOOK",
       `Invalid webhook path ${JSON.stringify(path)}: use an absolute path of letters, digits, and . _ ~ -, such as "/webhooks/github", with no trailing slash or query`,
     );
   if (config.verify !== false && typeof config.verify !== "function")
-    throw new TypeError(
+    throw new Discord0Error(
+      "WEBHOOK_NEEDS_VERIFY",
       `${label} needs verify: a function that checks each request, or false to accept unverified requests`,
     );
   if (typeof handler !== "function")
-    throw new TypeError(`${label} needs a handler`);
+    throw new Discord0Error("MISSING_HANDLER", `${label} needs a handler`);
   const methods = [
     ...new Set(
       (config.methods ?? ["POST"]).map((method) =>
@@ -48,10 +51,16 @@ export function webhookEntry(
     ),
   ];
   if (!methods.length || !methods.every((method) => methodPattern.test(method)))
-    throw new TypeError(`${label} needs HTTP methods such as ["POST"]`);
+    throw new Discord0Error(
+      "INVALID_WEBHOOK",
+      `${label} needs HTTP methods such as ["POST"], but got ${JSON.stringify(config.methods)}`,
+    );
   const limit = config.maxBodyBytes;
   if (limit !== undefined && (!Number.isFinite(limit) || limit < 1))
-    throw new RangeError(`${label}: maxBodyBytes must be a positive number`);
+    throw new Discord0Error(
+      "INVALID_WEBHOOK",
+      `${label}: maxBodyBytes must be a positive number, but got ${limit}`,
+    );
   return { path, methods, verify: config.verify, maxBodyBytes: limit, handler };
 }
 
@@ -80,7 +89,11 @@ export async function handleWebhook(
     try {
       verdict = await entry.verify(new WebhookRequest(request, body));
     } catch (error) {
-      console.error(`Webhook ${entry.path} verification failed:`, error);
+      logError(
+        "WEBHOOK_VERIFY_FAILED",
+        `The verify function for webhook ${entry.path} threw`,
+        error,
+      );
       verdict = false;
     }
     if (verdict instanceof Response) return verdict;
@@ -91,7 +104,11 @@ export async function handleWebhook(
     const tracked = Promise.resolve(promise).then(
       () => {},
       (error: unknown) =>
-        console.error(`Webhook ${entry.path} background work failed:`, error),
+        logError(
+          "BACKGROUND_WORK_FAILED",
+          `Background work from webhook ${entry.path} failed`,
+          error,
+        ),
     );
     options.execution?.waitUntil(tracked);
   };
@@ -103,7 +120,11 @@ export async function handleWebhook(
       ? response
       : new Response(null, { status: 204 });
   } catch (error) {
-    console.error(`Webhook ${entry.path} failed:`, error);
+    logError(
+      "HANDLER_FAILED",
+      `The handler for webhook ${entry.path} threw, so it answered 500`,
+      error,
+    );
     return new Response("Webhook failed", { status: 500 });
   }
 }

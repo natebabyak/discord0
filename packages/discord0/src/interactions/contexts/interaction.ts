@@ -8,6 +8,7 @@ import {
   createActionRow,
   createButton,
 } from "../../components/message-components";
+import { Discord0Error } from "../../errors";
 import type { DiscordREST } from "../../rest/types";
 import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
 import type {
@@ -122,7 +123,8 @@ export class InteractionContext<
         Boolean(body.flags & MessageFlags.Ephemeral) &&
         !this.#ephemeral
       ) {
-        throw new Error(
+        throw new Discord0Error(
+          "EPHEMERAL_MISMATCH",
           "The ephemeral status of a deferred reply cannot be changed",
         );
       }
@@ -242,6 +244,11 @@ export class InteractionContext<
   async #requireResponse(): Promise<void> {
     if (this.#state === "sending") await this.#acknowledgement;
     if (this.#state === "pending" || this.#state === "modal")
-      throw new Error("Acknowledge this interaction with a message first");
+      throw new Discord0Error(
+        "NOT_ACKNOWLEDGED",
+        this.#state === "modal"
+          ? "This interaction opened a modal, so it has no message to edit or follow up on"
+          : "Acknowledge this interaction with a message first",
+      );
   }
 }

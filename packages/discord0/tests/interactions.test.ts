@@ -572,10 +572,12 @@ describe("components and modals", () => {
       "a:{1}",
     ])
       expect(() => createCustomId(template)).toThrow();
-    expect(() => createCustomId(`${"a".repeat(99)}:{id}`)).toThrow(RangeError);
+    expect(() => createCustomId(`${"a".repeat(99)}:{id}`)).toThrow(
+      "[INVALID_CUSTOM_ID_TEMPLATE]",
+    );
     const long = createCustomId(`${"a".repeat(97)}:{id}`);
     expect(long.id({ id: "xx" })).toHaveLength(100);
-    expect(() => long.id({ id: "xxx" })).toThrow(RangeError);
+    expect(() => long.id({ id: "xxx" })).toThrow("[INVALID_CUSTOM_ID]");
     const approve = createCustomId("approve:{itemId}");
     expect(() => approve.id({ itemId: "" })).toThrow("Missing");
     expect(() => approve.id({ itemId: "a:b" })).toThrow(":");

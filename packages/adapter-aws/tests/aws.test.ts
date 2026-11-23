@@ -305,6 +305,6 @@ test("rejects schedules EventBridge cannot express", async () => {
     export default new Discord().task("both", "0 0 1 * 1", () => {});`,
   );
   await expect(buildDeployment(target, "src/index.ts", cwd)).rejects.toThrow(
-    "split it into two tasks",
+    "Split it into two tasks",
   );
 });

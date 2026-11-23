@@ -1,6 +1,7 @@
 import {
   type AppExecutionContext,
   applyHostDefaults,
+  Discord0Error,
   type FetchApplication,
   type TaskApplication,
 } from "discord0";
@@ -30,7 +31,10 @@ export function netlifyTask(app: FetchApplication, name: string) {
   return async () => {
     const tasks = app as FetchApplication & Partial<TaskApplication>;
     if (typeof tasks.runTask !== "function")
-      throw new Error("The app has no scheduled tasks to run");
+      throw new Discord0Error(
+        "NO_SCHEDULED_TASK",
+        `Netlify ran the scheduled function for ${name}, but the app has no scheduled tasks to run`,
+      );
     await tasks.runTask(name);
     return new Response(null, { status: 204 });
   };

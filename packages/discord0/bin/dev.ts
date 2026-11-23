@@ -3,6 +3,7 @@ import { pathToFileURL } from "node:url";
 import { syncCommands } from "../src/commands/sync-commands";
 import type { CommandData } from "../src/commands/types";
 import { appMarker } from "../src/deploy";
+import { Discord0Error, errorMessage } from "../src/errors";
 import type { EventsData } from "../src/events/types";
 import { restKey } from "../src/rest/internal";
 import type { DiscordREST } from "../src/rest/types";
@@ -27,8 +28,9 @@ async function load(entry: string): Promise<App> {
   const module = await import(pathToFileURL(entry).href);
   const app = module.default;
   if (!app || typeof app.fetch !== "function")
-    throw new Error(
-      "The entry point must `export default app`, where app = new Discord()",
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `${entry} must \`export default app\`, where app = new Discord(), but its default export is ${app === undefined ? "missing" : typeof app}`,
     );
   return app;
 }
@@ -36,7 +38,10 @@ async function load(entry: string): Promise<App> {
 async function sync(app: App, guildId: string | undefined) {
   const rest = app[restKey];
   if (!Array.isArray(app.commands) || !rest)
-    throw new Error("The exported app has no commands to sync");
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      "The exported app has no commands to sync",
+    );
   const registered = await syncCommands(rest, app.commands, {
     applicationId: process.env.APPLICATION_ID || undefined,
     guildId,
@@ -108,7 +113,7 @@ if (import.meta.main) {
           await sync(app, guildId);
           state.discord0LastSync = commands;
         } catch (error) {
-          console.error(error instanceof Error ? error.message : error);
+          console.error(errorMessage(error));
         }
       }
     }
@@ -122,7 +127,13 @@ if (import.meta.main) {
     const name = guildId;
     if (!app.runTask || !app.tasks?.some((task) => task.name === name)) {
       console.error(
-        `The exported app has no task named ${name}. Tasks: ${app.tasks?.map((task) => task.name).join(", ") || "none"}`,
+        new Discord0Error(
+          "UNKNOWN_TASK",
+          `The exported app has no task named ${name}`,
+          {
+            fix: `Use one of the app's tasks: ${app.tasks?.map((task) => task.name).join(", ") || "none yet; register one with app.task()"}.`,
+          },
+        ).message,
       );
       process.exit(1);
     }

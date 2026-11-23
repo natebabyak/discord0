@@ -1,4 +1,4 @@
-import type { HostedAdapter, WebhookData } from "discord0";
+import { Discord0Error, type HostedAdapter, type WebhookData } from "discord0";
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
@@ -9,8 +9,10 @@ function functionPath(webhooks: readonly WebhookData[]) {
   const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
   for (const path of paths)
     if (path === "/.netlify" || path.startsWith("/.netlify/"))
-      throw new Error(
-        `Webhook path ${path} is under /.netlify, which Netlify reserves. Choose another path, such as /webhooks/...`,
+      throw new Discord0Error(
+        "PATH_CONFLICT",
+        `Webhook path ${path} is under /.netlify, which Netlify reserves`,
+        { fix: "Choose another path, such as /webhooks/<service>." },
       );
   return paths;
 }

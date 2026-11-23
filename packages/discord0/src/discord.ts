@@ -37,6 +37,12 @@ import {
   type CustomIdParams,
   type InferCustomIdParams,
 } from "./components/custom-id";
+import {
+  describeInteraction,
+  Discord0Error,
+  logError,
+  suggestName,
+} from "./errors";
 import { EventContext } from "./events/context";
 import { handleEventRequest } from "./events/handle-event";
 import { type EventPayload, parseEvent } from "./events/parse-event";
@@ -244,8 +250,12 @@ export class Discord {
   #testing: TestingOverrides | undefined;
   #beforeHandle: BeforeHandleHandler | undefined;
   #afterHandle: AfterHandleHandler | undefined;
-  #onError: ErrorHandler = (error) => {
-    console.error("Discord interaction failed:", error);
+  #onError: ErrorHandler = (error, interaction) => {
+    logError(
+      "HANDLER_FAILED",
+      `The handler for ${describeInteraction(interaction)} threw`,
+      error,
+    );
   };
 
   constructor(options: DiscordOptions & InternalDiscordOptions = {}) {
@@ -254,18 +264,26 @@ export class Discord {
     this.#delay = options.autoDeferAfterMs ?? 2000;
     this.#messages = resolveMessages(options.messages);
     if (!Number.isFinite(this.#delay) || this.#delay < 0 || this.#delay >= 3000)
-      throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
+      throw new Discord0Error(
+        "INVALID_APP_OPTION",
+        `autoDeferAfterMs must be from 0 to below 3000, but got ${this.#delay}`,
+      );
     if (
       options.eventsPath !== undefined &&
       (typeof options.eventsPath !== "string" ||
         !options.eventsPath.startsWith("/"))
     )
-      throw new TypeError(
-        "eventsPath must be an absolute path, such as /events",
+      throw new Discord0Error(
+        "INVALID_APP_OPTION",
+        `eventsPath must be an absolute path, such as "/events", but got ${JSON.stringify(options.eventsPath)}`,
       );
     if (this.#eventsPath === (options.path ?? "/interactions"))
-      throw new Error(
-        "eventsPath must differ from the interactions path: Discord sends events and interactions to separate URLs",
+      throw new Discord0Error(
+        "PATH_CONFLICT",
+        `eventsPath must differ from the interactions path, but both are ${this.#eventsPath}`,
+        {
+          fix: 'Discord sends webhook events and interactions to separate URLs, so give them different paths, such as eventsPath: "/events".',
+        },
       );
   }
 
@@ -362,11 +380,15 @@ export class Discord {
   ): this {
     this.#assertOpen();
     if (typeof type !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(type))
-      throw new TypeError(
-        `Invalid event type ${JSON.stringify(type)}: use Discord's name, such as "APPLICATION_AUTHORIZED"`,
+      throw new Discord0Error(
+        "INVALID_EVENT_TYPE",
+        `Invalid event type ${JSON.stringify(type)}`,
       );
     if (typeof handler !== "function")
-      throw new TypeError(`Event ${type} needs a handler`);
+      throw new Discord0Error(
+        "MISSING_HANDLER",
+        `Event ${type} needs a handler`,
+      );
     const handlers = this.#events.get(type) ?? [];
     handlers.push(handler as EventHandler);
     this.#events.set(type, handlers);
@@ -380,7 +402,11 @@ export class Discord {
    */
   async dispatchEvent(body: DiscordEvent): Promise<void> {
     const payload = parseEvent(body);
-    if (!payload) throw new TypeError("Invalid webhook event body");
+    if (!payload)
+      throw new Discord0Error(
+        "INVALID_EVENT_BODY",
+        "Invalid webhook event body passed to dispatchEvent()",
+      );
     if (payload.type === 1) await this.#runEvent(payload);
   }
 
@@ -441,11 +467,20 @@ export class Discord {
         : config;
     const run = (handler ?? expression) as TaskHandler;
     if (typeof input.name !== "string" || !taskName.test(input.name))
-      throw new TypeError(
-        `Invalid task name "${input.name}": use 1-64 lowercase letters, digits, hyphens, and underscores`,
+      throw new Discord0Error(
+        "INVALID_TASK",
+        `Invalid task name ${JSON.stringify(input.name)}: use 1-64 lowercase letters, digits, hyphens, and underscores`,
+        typeof input.name === "string" && suggestName(input.name, 64)
+          ? {
+              fix: `Rename it, for example to "${suggestName(input.name, 64)}".`,
+            }
+          : {},
       );
     if (typeof run !== "function")
-      throw new TypeError(`Task ${input.name} needs a handler`);
+      throw new Discord0Error(
+        "INVALID_TASK",
+        `Task ${input.name} needs a handler`,
+      );
     const timezone = input.timezone ?? "UTC";
     checkTimezone(timezone);
     const entry: TaskEntry = {
@@ -455,7 +490,10 @@ export class Discord {
       handler: run,
     };
     if (this.#tasks.has(entry.name))
-      throw new Error(`Duplicate task: ${entry.name}`);
+      throw new Discord0Error(
+        "DUPLICATE_TASK",
+        `Duplicate task: ${entry.name}`,
+      );
     this.#tasks.set(entry.name, entry);
     return this;
   }
@@ -467,7 +505,10 @@ export class Discord {
    */
   async runTask(name: string, options: RunTaskOptions = {}): Promise<void> {
     const entry = this.#tasks.get(name);
-    if (!entry) throw new Error(`Unknown task: ${name}`);
+    if (!entry)
+      throw new Discord0Error("UNKNOWN_TASK", `Unknown task: ${name}`, {
+        fix: `Use one of the app's tasks: ${[...this.#tasks.keys()].join(", ") || "none yet; register one with app.task()"}.`,
+      });
     const { handler, ...task } = entry;
     await handler(
       new TaskContext(task, options.scheduledTime ?? new Date(), this[restKey]),
@@ -499,12 +540,19 @@ export class Discord {
         : config;
     const run = (handler ?? description) as SlashHandler;
     if (typeof input.description !== "string")
-      throw new TypeError("Slash commands require a description");
+      throw new Discord0Error(
+        "INVALID_DESCRIPTION",
+        `Slash commands require a description, and /${input.name} has none`,
+      );
+    // Check now, so a bad name fails here rather than at command sync.
+    checkName(input.name, "command");
+    checkDescription(input.description, `/${input.name}`);
     const data = structuredClone({
       ...input,
       type: ApplicationCommandType.ChatInput,
       options: [...(input.options ?? [])],
     });
+    checkSize(data);
     this.#addTop([{ kind: "leaf", data, run }]);
     return this;
   }
@@ -542,7 +590,10 @@ export class Discord {
   autocomplete(command: string, handler: AutocompleteHandler): this {
     this.#assertOpen();
     if (this.#autocomplete.has(command))
-      throw new Error(`Duplicate autocomplete: ${command}`);
+      throw new Discord0Error(
+        "DUPLICATE_AUTOCOMPLETE",
+        `Duplicate autocomplete: ${command}`,
+      );
     this.#autocomplete.set(command, handler);
     return this;
   }
@@ -622,13 +673,15 @@ export class Discord {
     ) as Discord;
     const label = config ? `route("${config.name}")` : "route()";
     if (!(sub instanceof Discord))
-      throw new TypeError(`${label}: pass the sub-app to mount`);
+      throw new Discord0Error(
+        "INVALID_MOUNT",
+        `${label}: pass the sub-app to mount`,
+      );
     try {
       this.#assertOpen();
       this.#mount(config, sub);
     } catch (error) {
-      if (error instanceof Error && !error.message.startsWith("route("))
-        error.message = `${label}: ${error.message}`;
+      if (error instanceof Discord0Error) error.addContext(label);
       throw error;
     }
     sub.#sealedBy = label;
@@ -671,7 +724,10 @@ export class Discord {
       return this;
     const delay = defaults.autoDeferAfterMs;
     if (!Number.isFinite(delay) || delay < 0 || delay >= 3000)
-      throw new RangeError("autoDeferAfterMs must be between 0 and 3000");
+      throw new Discord0Error(
+        "INVALID_APP_OPTION",
+        `autoDeferAfterMs from the adapter must be from 0 to below 3000, but got ${delay}`,
+      );
     this.#delay = delay;
     return this;
   }
@@ -736,7 +792,11 @@ export class Discord {
         execution,
         run: (payload) =>
           this.#runEvent(payload).catch((error: unknown) => {
-            console.error(`Discord event ${payload.event.type} failed:`, error);
+            logError(
+              "HANDLER_FAILED",
+              `A handler for the ${payload.event.type} event threw`,
+              error,
+            );
           }),
       });
     }
@@ -757,8 +817,9 @@ export class Discord {
       this.#options.publicKey ??
       env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
     if (!publicKey)
-      throw new Error(
-        "Set DISCORD_PUBLIC_KEY or pass publicKey to new Discord() before serving interactions",
+      throw new Discord0Error(
+        "MISSING_PUBLIC_KEY",
+        "DISCORD_PUBLIC_KEY is unset, so the app can't verify that requests come from Discord",
       );
     return publicKey;
   }
@@ -790,22 +851,28 @@ export class Discord {
 
   #assertOpen(): void {
     if (this.#sealedBy)
-      throw new Error(
-        `This app is sealed because it was mounted with ${this.#sealedBy}. Register its handlers before mounting it, and mount inner sub-apps before outer ones.`,
+      throw new Discord0Error(
+        "APP_SEALED",
+        `This app is sealed because it was mounted with ${this.#sealedBy}`,
       );
   }
 
   /** Throws when `path` is taken by another webhook or the interactions endpoint. */
   #checkWebhookPath(path: string): void {
     if (path === (this.#options.path ?? "/interactions"))
-      throw new Error(
+      throw new Discord0Error(
+        "PATH_CONFLICT",
         `Webhook path ${path} is the interactions endpoint, which only Discord's signed interactions use`,
       );
     if (path === this.#eventsPath)
-      throw new Error(
-        `Webhook path ${path} is the events endpoint, where Discord sends app.event() webhook events. Choose another path, or set eventsPath`,
+      throw new Discord0Error(
+        "PATH_CONFLICT",
+        `Webhook path ${path} is the events endpoint, where Discord sends app.event() webhook events`,
       );
-    if (this.#webhooks.has(path)) throw new Error(`Duplicate webhook: ${path}`);
+    if (this.#webhooks.has(path))
+      throw new Discord0Error("PATH_CONFLICT", `Duplicate webhook: ${path}`, {
+        fix: "Register one webhook per path, and branch on the request inside its handler.",
+      });
   }
 
   #menu(
@@ -837,7 +904,10 @@ export class Discord {
       const type = node.data.type ?? ApplicationCommandType.ChatInput;
       const key = commandKey(type, node.data.name);
       if (keys.has(key))
-        throw new Error(`Duplicate command: ${node.data.name}`);
+        throw new Discord0Error(
+          "DUPLICATE_COMMAND",
+          `Duplicate command: ${node.data.name}`,
+        );
       keys.add(key);
     }
     for (const [type, max] of Object.entries(limits.commands)) {
@@ -845,21 +915,25 @@ export class Discord {
         key.startsWith(`${type}:`),
       ).length;
       if (count > max)
-        throw new Error(
+        throw new Discord0Error(
+          "TOO_MANY_COMMANDS",
           `${count} ${commandKinds[type]} commands exceed Discord's limit of ${max}`,
         );
     }
   }
 
   #mount(config: RouteConfig | undefined, sub: Discord): void {
-    if (sub === this) throw new Error("An app cannot mount itself");
+    if (sub === this)
+      throw new Discord0Error("INVALID_MOUNT", "An app cannot mount itself");
     if (sub.#hasLifecycleHook)
-      throw new Error(
+      throw new Discord0Error(
+        "SUB_APP_CONFIGURED",
         "The sub-app sets lifecycle hooks (beforeHandle, afterHandle, or onError), which only the main app may set",
       );
     if (Reflect.ownKeys(sub.#options).length)
-      throw new Error(
-        "The sub-app was built with constructor options, which only the main app may set",
+      throw new Discord0Error(
+        "SUB_APP_CONFIGURED",
+        `The sub-app was built with constructor options (${Reflect.ownKeys(sub.#options).map(String).join(", ")}), which only the main app may set`,
       );
     const subTop = [...sub.#top.values()];
     let nodes: TopLevel<CommandRun>[] = subTop;
@@ -867,13 +941,17 @@ export class Discord {
     if (config) {
       const menus = subTop.filter((node) => node.kind === "menu");
       if (menus.length)
-        throw new Error(
-          `The sub-app has context menu commands (${menus.map((m) => m.data.name).join(", ")}), which Discord does not allow as subcommands; mount it with route(subApp) instead`,
+        throw new Discord0Error(
+          "MOUNT_CONTEXT_MENU",
+          `The sub-app has context menu commands (${menus.map((m) => m.data.name).join(", ")}), which Discord does not allow as subcommands`,
         );
       checkName(config.name, "command");
       checkDescription(config.description, `/${config.name}`);
       if ("options" in config || "type" in config)
-        throw new Error("A mount takes its options from the sub-app");
+        throw new Discord0Error(
+          "INVALID_MOUNT",
+          "A mount takes its options from the sub-app, so its config cannot set options or type",
+        );
       const children = subTop as Node<CommandRun>[];
       checkChildren(children, [config.name]);
       const branch: Branch<CommandRun> = {
@@ -892,7 +970,10 @@ export class Discord {
     for (const [path, handler] of sub.#autocomplete) {
       const full = prefix ? `${prefix} ${path}` : path;
       if (this.#autocomplete.has(full))
-        throw new Error(`Duplicate autocomplete: ${full}`);
+        throw new Discord0Error(
+          "DUPLICATE_AUTOCOMPLETE",
+          `Duplicate autocomplete: ${full}`,
+        );
       autocomplete.push([full, handler]);
     }
     const components = this.#components.clone();
@@ -902,7 +983,8 @@ export class Discord {
     for (const { customId, handler } of sub.#modalList)
       modals.add(customIdPattern(customId), handler);
     for (const name of sub.#tasks.keys())
-      if (this.#tasks.has(name)) throw new Error(`Duplicate task: ${name}`);
+      if (this.#tasks.has(name))
+        throw new Discord0Error("DUPLICATE_TASK", `Duplicate task: ${name}`);
     for (const path of sub.#webhooks.keys()) this.#checkWebhookPath(path);
 
     // Everything is checked; commit.

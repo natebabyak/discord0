@@ -1,3 +1,4 @@
+import { Discord0Error } from "../errors";
 import type { DiscordREST } from "../rest/types";
 import type { CommandData } from "./types";
 
@@ -24,8 +25,9 @@ export async function syncCommands(
       applicationId = application.data.id;
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : String(cause);
-      throw new Error(
-        `Failed to resolve the Discord application: ${detail}. Set APPLICATION_ID to your Discord application ID.`,
+      throw new Discord0Error(
+        "APPLICATION_NOT_FOUND",
+        `Failed to resolve the Discord application: ${detail.split("\n")[0]}. Set APPLICATION_ID to your Discord application ID.`,
         { cause },
       );
     }

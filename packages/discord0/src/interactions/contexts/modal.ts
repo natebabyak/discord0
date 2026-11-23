@@ -5,6 +5,7 @@ import {
 } from "discord-api-types/v10";
 
 import type { CustomIdParams } from "../../components/custom-id";
+import { Discord0Error } from "../../errors";
 import type { DiscordREST } from "../../rest/types";
 import type { EditMessageData, Respond } from "../types";
 import { InteractionContext } from "./interaction";
@@ -51,7 +52,10 @@ export class ModalContext<
 
   update(data: string | EditMessageData): Promise<void> {
     if (!this.interaction.message)
-      throw new Error("This modal was not opened from a message");
+      throw new Discord0Error(
+        "MODAL_WITHOUT_MESSAGE",
+        "update(): this modal was not opened from a message",
+      );
     return this.acknowledge(
       {
         type: InteractionResponseType.UpdateMessage,
@@ -62,7 +66,10 @@ export class ModalContext<
   }
   deferUpdate(): Promise<void> {
     if (!this.interaction.message)
-      throw new Error("This modal was not opened from a message");
+      throw new Discord0Error(
+        "MODAL_WITHOUT_MESSAGE",
+        "deferUpdate(): this modal was not opened from a message",
+      );
     return this.acknowledge(
       { type: InteractionResponseType.DeferredMessageUpdate },
       "updated",

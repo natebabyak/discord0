@@ -1,5 +1,6 @@
 import type { APIInteraction } from "discord-api-types/v10";
 
+import { Discord0Error } from "../errors";
 import type { InteractionDispatch } from "../interactions/router-types";
 import { parseInteraction } from "./parse-interaction";
 import { readBody } from "./read-body";
@@ -14,7 +15,10 @@ export function createInteractionHandler(
   const limit = options.maxBodyBytes ?? 1_048_576;
   const age = options.maxTimestampAge ?? 300;
   if (!Number.isFinite(limit) || limit < 1 || !Number.isFinite(age) || age <= 0)
-    throw new RangeError("Invalid interaction request limits");
+    throw new Discord0Error(
+      "INVALID_REST_OPTION",
+      `Invalid interaction request limits: maxBodyBytes is ${limit} and maxTimestampAge is ${age}; both must be positive`,
+    );
   const verifier = createSignatureVerifier(options.publicKey, age);
 
   return async (request, execution) => {

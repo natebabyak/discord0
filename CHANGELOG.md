@@ -68,6 +68,30 @@ serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`,
   monorepo checkout it uses `file:` paths into the local packages. User-facing
   commands use `npx` (the binary runs the TypeScript CLI on Bun).
 
+- **Error codes.** Every error discord0 throws or logs is a `Discord0Error`
+  with a stable `code` (such as `DUPLICATE_COMMAND`), plus `detail`, `why`,
+  `fix`, and `docs`. The message has the same parts:
+  `[CODE] what went wrong`, then `Why:`, `Fix:`, and `Docs:` lines. Fixes are
+  specific where they can be: an invalid name comes with a valid one to use,
+  and an unknown task or test command lists the valid names. The codes are
+  documented in `ERRORS.md`, which ships in the package, and in the docs
+  site's error reference, both generated from `src/errors.ts`.
+  `ValidationError` and `InteractionAlreadyRepliedError` extend
+  `Discord0Error`. Errors that were `TypeError` or `RangeError` are now
+  `Discord0Error`.
+- **Clearer Discord API errors.** `DiscordAPIError` is exported. Its message
+  lists the fields Discord rejected, names the request (with webhook and
+  interaction tokens redacted), and suggests a fix for common codes, such as
+  10062, 50001, and 50035. The new `discordMessage`, `request`, and `hint`
+  properties hold each part.
+- **Structured runtime logs.** Handler, event, and webhook failures are logged
+  as `[HANDLER_FAILED] The handler for /ping threw`, followed by the original
+  error.
+- **Agent support.** The package ships `skills/discord0/SKILL.md`, a primer for
+  coding agents. New projects include an `AGENTS.md` that points to it. The
+  docs site generates `llms.txt` and `llms-full.txt`, and has an AI agents
+  guide.
+
 ### Runtime requirements
 
 - Node.js 22+ (or Bun 1.4.4+) to run the CLI and generated projects. The

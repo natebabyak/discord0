@@ -3,14 +3,9 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import { Discord0Error, errorMessage as message } from "../src/errors";
 import { packageManager } from "../src/package-manager";
-import {
-  ConfigError,
-  devSyncScope,
-  loadConfig,
-  parseGuild,
-  resolveSync,
-} from "./config";
+import { devSyncScope, loadConfig, parseGuild, resolveSync } from "./config";
 import { type AdapterName, adapters, init } from "./init";
 import { sync, usage as syncUsage } from "./sync";
 
@@ -41,14 +36,14 @@ Run discord0 sync --help and discord0 deploy --help for their options.
   -h, --help    Show this help
 `;
 
-function fail(message: string): never {
-  console.error(message);
-  console.error(usage);
+/** Prints the problem and exits. Usage follows unless the error explains its own fix. */
+function fail(text: unknown): never {
+  if (text instanceof Discord0Error) console.error(text.message);
+  else {
+    console.error(typeof text === "string" ? text : message(text));
+    console.error(usage);
+  }
   process.exit(1);
-}
-
-function message(error: unknown) {
-  return error instanceof Error ? error.message : String(error);
 }
 
 function exit(result: ReturnType<typeof spawnSync>): never {
@@ -75,7 +70,7 @@ if (command === "sync") {
   } catch (error) {
     console.error(message(error));
     if (
-      !(error instanceof ConfigError) &&
+      !(error instanceof Discord0Error) &&
       !(error instanceof Error && error.message === syncUsage)
     )
       console.error(`\n${syncUsage}`);
@@ -97,7 +92,7 @@ if (command === "dev") {
       },
     });
   } catch (error) {
-    fail(message(error));
+    fail(error);
   }
   if (parsed.values.help) {
     console.log(usage);
@@ -125,7 +120,7 @@ if (command === "dev") {
       );
     entry = parsed.positionals[0] ?? config.entry ?? "src/index.ts";
   } catch (error) {
-    fail(message(error));
+    fail(error);
   }
   // Bun watches only files below its startup directory, including linked packages.
   let watchDirectory = projectDirectory;
@@ -168,7 +163,7 @@ if (command === "task") {
       options: { help: { type: "boolean", short: "h" } },
     });
   } catch (error) {
-    fail(message(error));
+    fail(error);
   }
   if (parsed.values.help) {
     console.log(usage);
@@ -183,7 +178,7 @@ if (command === "task") {
     const config = await loadConfig(projectDirectory);
     entry = entryArgument ?? config.entry ?? "src/index.ts";
   } catch (error) {
-    fail(message(error));
+    fail(error);
   }
   exit(
     spawnSync(
@@ -227,7 +222,7 @@ if (command === "init") {
       },
     });
   } catch (error) {
-    fail(message(error));
+    fail(error);
   }
   if (parsed.values.help) {
     console.log(usage);

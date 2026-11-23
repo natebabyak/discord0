@@ -49,7 +49,7 @@ test("accepts only the cron syntax every host shares", () => {
     "*/0 * * * *",
     "1,,2 * * * *",
   ])
-    expect(() => parseCron(expression)).toThrow(TypeError);
+    expect(() => parseCron(expression)).toThrow("[INVALID_CRON]");
 });
 
 test("rejects bad names, time zones, handlers, and duplicates", () => {

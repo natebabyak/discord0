@@ -4,6 +4,7 @@ import {
   MessageFlags,
 } from "discord-api-types/v10";
 
+import { Discord0Error } from "../errors";
 import type { components } from "../generated/discord-api";
 import type { MessageData } from "../interactions/types";
 import {
@@ -97,7 +98,13 @@ export function createComponentMessage(
     "sticker_ids",
   ] as const) {
     if (options[key] !== undefined)
-      throw new TypeError(`Components v2 messages cannot include ${key}`);
+      throw new Discord0Error(
+        "INVALID_COMPONENT",
+        `Components v2 messages cannot include ${key}`,
+        {
+          fix: `Remove ${key}, and put the text in a TextDisplay component instead; or drop MessageFlags.IsComponentsV2 to send a classic message.`,
+        },
+      );
   }
   validateMessageComponents(components);
   return structuredClone({
