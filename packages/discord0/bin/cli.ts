@@ -3,27 +3,44 @@ import { existsSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 
+import { readAppData } from "../src/deploy";
 import { Discord0Error, errorMessage as message } from "../src/errors";
 import { packageManager } from "../src/package-manager";
 import { devSyncScope, loadConfig, parseGuild, resolveSync } from "./config";
 import { type AdapterName, adapters, init } from "./init";
+import {
+  canPrompt,
+  PromptCancelledError,
+  promptAdapter,
+  promptCommand,
+  promptDirectory,
+  promptTaskName,
+} from "./prompts";
 import { sync, usage as syncUsage } from "./sync";
 
 const packageDirectory = join(import.meta.dir, "..");
 const usage = `Usage: discord0 <command> [options]
 
 Commands:
-  init [directory] [--adapter <name>]   Create a project (default: current directory)
-  dev [entrypoint] [--guild <id>] [--tunnel]  Serve /interactions locally with hot reload
+  init [directory] [--directory <path>] [--adapter <name>]
+                                        Create a project (default: current directory)
+  dev [entrypoint] [--guild <id>] [--tunnel]
+                                        Serve /interactions locally with hot reload
   sync [entrypoint] [--scope <scope>]   Register commands globally or with one server
   deploy [adapter] [entrypoint] [...]   Bundle, upload, schedule tasks, and sync commands
-  task <name> [entrypoint]              Run a scheduled task once, now, with local .env
+  task [name] [entrypoint] [--name <name>]
+                                        Run a scheduled task once, now, with local .env
   test [bun test options]               Run tests with Bun's test runner
 
 Adapters: ${adapters.join(", ")} (default for init: cloudflare)
 
 Settings in discord0.config.ts (entry, adapter, guild, sync) apply when flags
 don't override them.
+
+On a TTY with CI unset, missing arguments are prompted (even when defaults exist).
+Pass flags to skip specific prompts, or disable all prompts with:
+  -y, --yes         Accept defaults and skip prompts
+  --no-interactive  Never prompt (use defaults, or error on missing required values)
 
 dev options:
   --guild <id>  Sync commands to one server on start and whenever they change
@@ -38,6 +55,7 @@ Run discord0 sync --help and discord0 deploy --help for their options.
 
 /** Prints the problem and exits. Usage follows unless the error explains its own fix. */
 function fail(text: unknown): never {
+  if (text instanceof PromptCancelledError) process.exit(130);
   if (text instanceof Discord0Error) console.error(text.message);
   else {
     console.error(typeof text === "string" ? text : message(text));
@@ -51,7 +69,27 @@ function exit(result: ReturnType<typeof spawnSync>): never {
   process.exit(result.status ?? 1);
 }
 
-const [command, ...args] = process.argv.slice(2);
+const rawArgs = process.argv.slice(2);
+const nonInteractiveFlags = new Set(["-y", "--yes", "--no-interactive"]);
+let command = rawArgs[0];
+let args = rawArgs.slice(1);
+
+if (rawArgs.every((arg) => nonInteractiveFlags.has(arg))) {
+  const interactive = canPrompt({
+    yes: rawArgs.includes("-y") || rawArgs.includes("--yes"),
+    noInteractive: rawArgs.includes("--no-interactive"),
+  });
+  if (interactive) {
+    try {
+      command = await promptCommand();
+      args = [];
+    } catch (error) {
+      fail(error);
+    }
+  } else {
+    fail("Choose a command.");
+  }
+}
 
 if (command === "deploy") {
   // The provider CLI never sees local .env secrets; sync loads them itself.
@@ -68,6 +106,7 @@ if (command === "sync") {
   try {
     process.exit(await sync(args));
   } catch (error) {
+    if (error instanceof PromptCancelledError) process.exit(130);
     console.error(message(error));
     if (
       !(error instanceof Discord0Error) &&
@@ -88,6 +127,8 @@ if (command === "dev") {
         guild: { type: "string" },
         "no-sync": { type: "boolean" },
         tunnel: { type: "boolean" },
+        yes: { type: "boolean", short: "y" },
+        "no-interactive": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -160,7 +201,12 @@ if (command === "task") {
     parsed = parseArgs({
       args,
       allowPositionals: true,
-      options: { help: { type: "boolean", short: "h" } },
+      options: {
+        name: { type: "string" },
+        yes: { type: "boolean", short: "y" },
+        "no-interactive": { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
     });
   } catch (error) {
     fail(error);
@@ -169,14 +215,40 @@ if (command === "task") {
     console.log(usage);
     process.exit(0);
   }
-  const [name, entryArgument] = parsed.positionals;
-  if (!name || parsed.positionals.length > 2)
-    fail("Pass a task name and at most one entry point.");
+  let name: string | undefined;
+  let entryArgument: string | undefined;
+  if (parsed.values.name !== undefined) {
+    if (parsed.positionals.length > 1)
+      fail("Pass a task name and at most one entry point.");
+    name = parsed.values.name.trim() || undefined;
+    entryArgument = parsed.positionals[0];
+  } else {
+    if (parsed.positionals.length > 2)
+      fail("Pass a task name and at most one entry point.");
+    [name, entryArgument] = parsed.positionals;
+  }
   const projectDirectory = process.cwd();
   let entry: string;
   try {
     const config = await loadConfig(projectDirectory);
     entry = entryArgument ?? config.entry ?? "src/index.ts";
+    if (!name) {
+      const interactive = canPrompt({
+        yes: parsed.values.yes,
+        noInteractive: parsed.values["no-interactive"],
+      });
+      if (!interactive) fail("Pass a task name and at most one entry point.");
+      const { tasks } = await readAppData(entry, projectDirectory);
+      if (!tasks.length)
+        fail(
+          new Discord0Error(
+            "UNKNOWN_TASK",
+            "The exported app has no scheduled tasks",
+            { fix: "Register one with app.task()." },
+          ),
+        );
+      name = await promptTaskName(tasks);
+    }
   } catch (error) {
     fail(error);
   }
@@ -217,7 +289,10 @@ if (command === "init") {
       args,
       allowPositionals: true,
       options: {
-        adapter: { type: "string", default: "cloudflare" },
+        adapter: { type: "string" },
+        directory: { type: "string" },
+        yes: { type: "boolean", short: "y" },
+        "no-interactive": { type: "boolean" },
         help: { type: "boolean", short: "h" },
       },
     });
@@ -228,12 +303,41 @@ if (command === "init") {
     console.log(usage);
     process.exit(0);
   }
-  const directory = parsed.positionals[0] ?? ".";
-  const adapter = parsed.values.adapter as AdapterName;
-  if (parsed.positionals.length > 1 || !directory.trim())
+  if (
+    parsed.positionals.length > 1 ||
+    (parsed.values.directory !== undefined && parsed.positionals.length > 0)
+  )
     fail("Pass at most one directory.");
-  if (!adapters.includes(adapter))
-    fail(`Unknown adapter: ${adapter}. Choose ${adapters.join(", ")}.`);
+  const providedDirectory = parsed.values.directory ?? parsed.positionals[0];
+  if (providedDirectory !== undefined && !providedDirectory.trim())
+    fail("Pass at most one directory.");
+  const providedAdapter = parsed.values.adapter;
+  if (
+    providedAdapter !== undefined &&
+    !adapters.includes(providedAdapter as AdapterName)
+  )
+    fail(`Unknown adapter: ${providedAdapter}. Choose ${adapters.join(", ")}.`);
+
+  const interactive = canPrompt({
+    yes: parsed.values.yes,
+    noInteractive: parsed.values["no-interactive"],
+  });
+  let directory: string;
+  let adapter: AdapterName;
+  try {
+    directory =
+      providedDirectory ?? (interactive ? await promptDirectory(".") : ".");
+    adapter =
+      (providedAdapter as AdapterName | undefined) ??
+      (interactive
+        ? await promptAdapter({
+            initialValue: "cloudflare",
+            showDefaultHint: true,
+          })
+        : "cloudflare");
+  } catch (error) {
+    fail(error);
+  }
   try {
     const destination = await init(directory, adapter);
     const manager = packageManager();

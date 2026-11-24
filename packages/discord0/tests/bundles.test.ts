@@ -3,6 +3,7 @@ import {
   cp,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   stat,
@@ -21,6 +22,8 @@ import { base, slash } from "./fixtures";
 const packageDirectory = fileURLToPath(new URL("..", import.meta.url));
 /** Strings only `discord0/testing` contains, even minified. */
 const markers = ["discord0/testing has no fake", "test-token-"];
+/** Strings only `@clack/prompts` (and `@clack/core`) contain, even minified. */
+const clackMarkers = ["clack:cancel", "JetBrains-JediTerm"];
 /**
  * Unminified starter workers were ~269 KB on 2026-11-22; minified settles near
  * 140 KB. Stay well under the old size so a minify regression fails CI.
@@ -75,6 +78,55 @@ test("interaction worker bundles leave out discord0/testing", async () => {
   const leaky = await buildDeployment(adapter(cwd), "src/with-testing.ts", cwd);
   const leakyCode = await readFile(join(leaky.directory, "worker.mjs"), "utf8");
   for (const marker of markers) expect(leakyCode).toContain(marker);
+});
+
+async function sourceFiles(directory: string): Promise<string[]> {
+  const files: string[] = [];
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) files.push(...(await sourceFiles(path)));
+    else if (/\.[cm]?[jt]s$/.test(entry.name)) files.push(path);
+  }
+  return files;
+}
+
+test("interaction worker bundles leave out @clack/prompts and src/ never imports it", async () => {
+  const cwd = root ?? (await starter());
+  const built = await buildDeployment(adapter(cwd), "src/index.ts", cwd);
+  const code = await readFile(join(built.directory, "worker.mjs"), "utf8");
+  for (const marker of clackMarkers) expect(code).not.toContain(marker);
+
+  // The markers do find clack when an entry imports it.
+  const clackEntry = fileURLToPath(import.meta.resolve("@clack/prompts"));
+  await writeFile(
+    join(cwd, "src", "with-clack.ts"),
+    `import app from "./index";\nimport { isCancel, select } from ${JSON.stringify(clackEntry)};\nexport default { fetch: app.fetch, isCancel, select };`,
+  );
+  const leaky = await buildDeployment(
+    { ...adapter(cwd), platform: "node" },
+    "src/with-clack.ts",
+    cwd,
+  );
+  const leakyCode = await readFile(join(leaky.directory, "worker.mjs"), "utf8");
+  for (const marker of clackMarkers) expect(leakyCode).toContain(marker);
+
+  // Never import @clack/* from src/, and only dynamically import it from bin/.
+  for (const file of await sourceFiles(join(packageDirectory, "src"))) {
+    const source = await readFile(file, "utf8");
+    expect(source, file).not.toMatch(/["']@clack\/(?:prompts|core)["']/);
+  }
+  const binFiles = await sourceFiles(join(packageDirectory, "bin"));
+  let dynamicImportCount = 0;
+  for (const file of binFiles) {
+    const source = await readFile(file, "utf8");
+    // Static runtime imports (excluding `import type` / `typeof import(...)`) are disallowed.
+    expect(source, file).not.toMatch(
+      /^\s*import(?!\s+type\b)[^;\n]*from\s+["']@clack\/(?:prompts|core)["']/m,
+    );
+    if (/await\s+import\(\s*["']@clack\/prompts["']\s*\)/.test(source))
+      dynamicImportCount++;
+  }
+  expect(dynamicImportCount).toBeGreaterThan(0);
 });
 
 test("the starter deployment bundle is minified with a linked sourcemap", async () => {

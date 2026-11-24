@@ -30,7 +30,7 @@ Requires [Node.js](https://nodejs.org) 22+ (or [Bun](https://bun.sh)) and a
 [Discord application](https://discord.com/developers/applications).
 
 ```sh
-npx discord0 init my-bot    # --adapter cloudflare | vercel | netlify | aws | node | bun
+npx discord0 init my-bot    # interactive on a TTY; pass --adapter or -y/--no-interactive in scripts
 cd my-bot && npm install
 cp .env.example .env        # add your credentials and test server ID
 npx discord0 dev --tunnel   # run locally and sync commands to your test server

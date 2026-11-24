@@ -338,6 +338,7 @@ export default { entry: "src/bot.ts", adapter: adapter(), guild: "10000000000000
   const calls: unknown[] = [];
   const options = (cwd: string) => ({
     cwd,
+    interactive: false,
     run: async () => ({ exitCode: 0, output: "done" }),
     sync: async (
       entry: string,
