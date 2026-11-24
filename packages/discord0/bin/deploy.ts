@@ -11,6 +11,12 @@ import {
 } from "../src/deploy";
 import { Discord0Error, errorMessage } from "../src/errors";
 import { loadConfig, parseGuild, parseScope, resolveSync } from "./config";
+import {
+  canPrompt,
+  PromptCancelledError,
+  promptAdapter,
+  promptGuildId,
+} from "./prompts";
 import { syncProject } from "./sync";
 
 export const usage = `Usage: discord0 deploy [adapter] [entrypoint] [options] [-- <provider flags>]
@@ -25,14 +31,17 @@ Adapters: cloudflare, vercel, netlify, aws, node, bun
 (node and bun build a server to run yourself instead of uploading)
 
 Options:
-  --prod        Production on Vercel/Netlify, the prod stage on AWS
-                (default: preview/draft, or the dev stage).
-                Cloudflare Workers always deploy live; this flag has no effect.
-  --dry-run     Build without uploading or syncing
+  --adapter <name>  Host adapter (alternative to the positional adapter)
+  --prod            Production on Vercel/Netlify, the prod stage on AWS
+                    (default: preview/draft, or the dev stage).
+                    Cloudflare Workers always deploy live; this flag has no effect.
+  --dry-run         Build without uploading or syncing
   --scope <global|guild>  Sync scope (default: sync.deploy in the config, or global)
-  --guild <id>  Sync commands to one server instead of globally
-  --no-sync     Skip command sync
-  -h, --help    Show this help
+  --guild <id>      Sync commands to one server instead of globally
+  --no-sync         Skip command sync
+  -y, --yes         Accept defaults and skip prompts
+  --no-interactive  Never prompt (error on missing required values)
+  -h, --help        Show this help
 Provider flags after -- pass through unchanged.`;
 
 export function parseDeployArgs(args: string[]) {
@@ -41,20 +50,29 @@ export function parseDeployArgs(args: string[]) {
     args: separator < 0 ? args : args.slice(0, separator),
     allowPositionals: true,
     options: {
+      adapter: { type: "string" },
       "dry-run": { type: "boolean" },
       prod: { type: "boolean" },
       scope: { type: "string" },
       guild: { type: "string" },
       "no-sync": { type: "boolean" },
+      yes: { type: "boolean", short: "y" },
+      "no-interactive": { type: "boolean" },
       help: { type: "boolean", short: "h" },
     },
   });
   if (parsed.values.help) return { help: true } as const;
-  const [adapter, entry] = parsed.positionals;
-  if (
-    (adapter !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(adapter)) ||
-    parsed.positionals.length > 2
-  )
+  let adapter: string | undefined;
+  let entry: string | undefined;
+  if (parsed.values.adapter !== undefined) {
+    if (parsed.positionals.length > 1) throw new Error(usage);
+    adapter = parsed.values.adapter;
+    entry = parsed.positionals[0];
+  } else {
+    if (parsed.positionals.length > 2) throw new Error(usage);
+    [adapter, entry] = parsed.positionals;
+  }
+  if (adapter !== undefined && !/^[a-z0-9][a-z0-9-]*$/.test(adapter))
     throw new Error(usage);
   const guild = parseGuild(parsed.values.guild);
   const scope = parseScope(parsed.values.scope);
@@ -69,6 +87,8 @@ export function parseDeployArgs(args: string[]) {
     scope,
     guild,
     sync: !parsed.values["no-sync"],
+    yes: parsed.values.yes ?? false,
+    noInteractive: parsed.values["no-interactive"] ?? false,
     providerArgs: separator < 0 ? [] : args.slice(separator + 1),
   } as const;
 }
@@ -147,10 +167,17 @@ export async function deploy(
     run = runProvider,
     sync = syncProject,
     cwd = process.cwd(),
+    interactive,
+    prompts = {},
   }: {
     run?: typeof runProvider;
     sync?: typeof syncProject;
     cwd?: string;
+    interactive?: boolean;
+    prompts?: {
+      adapter?: typeof promptAdapter;
+      guildId?: typeof promptGuildId;
+    };
   } = {},
 ) {
   const options = parseDeployArgs(args);
@@ -160,10 +187,25 @@ export async function deploy(
   }
   const config = await loadConfig(cwd);
   const entry = options.entry ?? config.entry ?? "src/index.ts";
+  const mayPrompt =
+    !options.yes && !options.noInteractive && (interactive ?? canPrompt());
+  const fallbackScope = config.sync?.deploy ?? "global";
+  let guild = options.guild;
+  if (
+    mayPrompt &&
+    options.sync &&
+    !guild &&
+    (options.scope ?? fallbackScope) === "guild" &&
+    !config.guild
+  )
+    guild = parseGuild(await (prompts.guildId ?? promptGuildId)());
   // Resolve before building, so a bad sync setting fails fast.
-  const target = resolveSync(options, config.sync?.deploy ?? "global", config);
-  const adapter = options.adapter
-    ? await loadAdapter(options.adapter, cwd)
+  const target = resolveSync({ ...options, guild }, fallbackScope, config);
+  let adapterName = options.adapter;
+  if (!adapterName && !config.adapter && mayPrompt)
+    adapterName = await (prompts.adapter ?? promptAdapter)();
+  const adapter = adapterName
+    ? await loadAdapter(adapterName, cwd)
     : config.adapter;
   if (!adapter)
     throw new Discord0Error(
@@ -240,7 +282,10 @@ if (import.meta.main) {
   try {
     process.exitCode = await deploy(process.argv.slice(2));
   } catch (error) {
-    console.error(errorMessage(error));
-    process.exitCode = 1;
+    if (error instanceof PromptCancelledError) process.exitCode = 130;
+    else {
+      console.error(errorMessage(error));
+      process.exitCode = 1;
+    }
   }
 }

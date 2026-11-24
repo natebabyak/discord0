@@ -247,6 +247,7 @@
         "discord0": "./bin/discord0.js",
       },
       "dependencies": {
+        "@clack/prompts": "^1.9.0",
         "discord-api-types": "^0.38.57",
         "openapi-fetch": "^0.17.0",
       },
