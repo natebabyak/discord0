@@ -1,0 +1,11 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "sortImports": true,
+  "sortPackageJson": true,
+  "ignorePatterns": [
+    ".agents/**",
+    "**/src/generated/**",
+    "apps/docs/public/llms*.txt"
+  ]
+}

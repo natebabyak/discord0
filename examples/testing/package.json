@@ -1,0 +1,17 @@
+{
+  "name": "@discord0/example-testing",
+  "private": true,
+  "description": "Offline tests for commands, components, and deferred replies with discord0/testing",
+  "type": "module",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "discord0": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "typescript": "^7"
+  }
+}

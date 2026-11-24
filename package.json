@@ -10,8 +10,9 @@
   "scripts": {
     "build": "turbo run build",
     "docs": "bun --filter @discord0/docs dev",
-    "format": "bun fmt",
-    "format:check": "bun fmt --check",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "lint": "oxlint --max-warnings 0",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:managers": "turbo run test:managers",
@@ -19,6 +20,8 @@
   },
   "devDependencies": {
     "@types/bun": "latest",
+    "oxfmt": "^0.80.0",
+    "oxlint": "^1.95.0",
     "turbo": "^2.11.13",
     "typescript": "^7"
   },
