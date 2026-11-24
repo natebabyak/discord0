@@ -83,16 +83,6 @@
         "typescript": "^7",
       },
     },
-    "examples/localization-and-entitlements": {
-      "name": "@discord0/example-localization-and-entitlements",
-      "dependencies": {
-        "discord0": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "latest",
-        "typescript": "^7",
-      },
-    },
     "examples/modals": {
       "name": "@discord0/example-modals",
       "dependencies": {
@@ -145,16 +135,6 @@
     },
     "examples/testing": {
       "name": "@discord0/example-testing",
-      "dependencies": {
-        "discord0": "workspace:*",
-      },
-      "devDependencies": {
-        "@types/bun": "latest",
-        "typescript": "^7",
-      },
-    },
-    "examples/tickets": {
-      "name": "@discord0/example-tickets",
       "dependencies": {
         "discord0": "workspace:*",
       },
@@ -404,8 +384,6 @@
 
     "@discord0/example-events": ["@discord0/example-events@workspace:examples/events"],
 
-    "@discord0/example-localization-and-entitlements": ["@discord0/example-localization-and-entitlements@workspace:examples/localization-and-entitlements"],
-
     "@discord0/example-modals": ["@discord0/example-modals@workspace:examples/modals"],
 
     "@discord0/example-ping": ["@discord0/example-ping@workspace:examples/ping"],
@@ -417,8 +395,6 @@
     "@discord0/example-tasks": ["@discord0/example-tasks@workspace:examples/tasks"],
 
     "@discord0/example-testing": ["@discord0/example-testing@workspace:examples/testing"],
-
-    "@discord0/example-tickets": ["@discord0/example-tickets@workspace:examples/tickets"],
 
     "@discord0/example-webhooks": ["@discord0/example-webhooks@workspace:examples/webhooks"],
 

@@ -15,6 +15,11 @@
  * ```
  */
 
+/**
+ * Metadata for one error code in {@link errorCatalog}.
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
+ */
 export interface ErrorInfo {
   /** The area of the API the error belongs to, which groups it in the docs. */
   readonly area: ErrorArea;
@@ -28,6 +33,11 @@ export interface ErrorInfo {
   readonly example?: string;
 }
 
+/**
+ * Functional area used to group error codes in {@link errorCatalog}.
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
+ */
 export type ErrorArea =
   | "App setup"
   | "Commands"
@@ -45,6 +55,19 @@ export type ErrorArea =
 export const errorsDocsUrl =
   "https://github.com/natebabyak/discord0/blob/main/packages/discord0/ERRORS.md";
 
+/**
+ * Catalog of every stable discord0 error code with its summary, explanation,
+ * and fix.
+ *
+ * @example
+ * ```ts
+ * import { errorCatalog } from "discord0";
+ *
+ * console.log(errorCatalog.DUPLICATE_COMMAND.fix);
+ * ```
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
+ */
 export const errorCatalog = {
   // App setup
   INVALID_APP_OPTION: {
@@ -491,6 +514,11 @@ export default defineConfig({
   },
 } as const satisfies Record<string, ErrorInfo>;
 
+/**
+ * Union of every stable discord0 error code in {@link errorCatalog}.
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
+ */
 export type ErrorCode = keyof typeof errorCatalog;
 
 /** The docs anchor for `code`, as GitHub and Starlight slug its heading. */
@@ -498,6 +526,11 @@ export function errorDocsUrl(code: ErrorCode): string {
   return `${errorsDocsUrl}#${code.toLowerCase()}`;
 }
 
+/**
+ * Optional overrides passed to `new Discord0Error(code, detail, options)`.
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
+ */
 export interface Discord0ErrorOptions {
   /** A fix specific to this occurrence, replacing the catalog's general one. */
   fix?: string;
@@ -505,12 +538,23 @@ export interface Discord0ErrorOptions {
 }
 
 /**
- * The error discord0 throws. `code` is stable across releases, so match on it
- * rather than on the message:
+ * Error thrown by discord0. Match on `error.code` (stable across releases)
+ * rather than parsing the message string.
  *
+ * @example
  * ```ts
- * if (error instanceof Discord0Error && error.code === "DUPLICATE_COMMAND") ...
+ * import { Discord0Error } from "discord0";
+ *
+ * try {
+ *   app.command("ping", "Duplicate", () => "Pong!");
+ * } catch (error) {
+ *   if (error instanceof Discord0Error && error.code === "DUPLICATE_COMMAND") {
+ *     console.error(error.fix);
+ *   }
+ * }
  * ```
+ *
+ * @see [Error reference](https://discord0.babyak.dev/reference/errors/)
  */
 export class Discord0Error extends Error {
   override name = "Discord0Error";

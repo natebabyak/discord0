@@ -24,6 +24,12 @@ function toHex(bytes: Uint8Array): string {
   );
 }
 
+/**
+ * Options for `client.sign(body, init)` when constructing signed HTTP requests
+ * for `/interactions` or `/events` in tests.
+ *
+ * @see [Other endpoints](https://discord0.babyak.dev/guides/testing/#other-endpoints)
+ */
 export interface SignInit {
   /** Request path (default: the app's interactions path). */
   path?: string;

@@ -3,8 +3,19 @@ import type { HostedAdapter } from "discord0";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
- * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
- * with this package's `cloudflare(app)` and uploads it.
+ * Cloudflare Workers deployment adapter for `discord0.config.ts`.
+ * `discord0 deploy` bundles the app with `cloudflare(app)` and deploys it with
+ * Wrangler.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-cloudflare";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export default function adapter(): HostedAdapter {
   return {

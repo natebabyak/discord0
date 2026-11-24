@@ -4,7 +4,6 @@
   "description": "Stateless interactive buttons with parameterized custom IDs and in-place message updates.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

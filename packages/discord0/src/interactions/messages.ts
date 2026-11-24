@@ -1,4 +1,19 @@
-/** Fallback replies when a handler fails, is missing, or never responds. */
+/**
+ * Custom fallback replies passed to `new Discord({ messages })` when a handler
+ * throws, is missing, or returns without responding.
+ *
+ * @example
+ * ```ts
+ * import { Discord, type InteractionMessages } from "discord0";
+ *
+ * const messages: InteractionMessages = {
+ *   error: "Oops, something went wrong.",
+ * };
+ * const app = new Discord({ messages });
+ * ```
+ *
+ * @see [Fallback messages and lifecycle hooks](https://discord0.babyak.dev/guides/deferred-work/#fallback-messages-and-lifecycle-hooks)
+ */
 export interface InteractionMessages {
   /** When a handler throws (default below). */
   error?: string;

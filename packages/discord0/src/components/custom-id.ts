@@ -3,6 +3,11 @@ const SEPARATOR = ":";
 const MAX_LENGTH = 100;
 const PARAM = /^\{([A-Za-z_$][\w$]*)\}$/;
 
+/**
+ * Key-value map of string parameters extracted from a {@link CustomId} template.
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ */
 export type CustomIdParams = Readonly<Record<string, string>>;
 
 type ParamName<Segment extends string> = Segment extends `{${infer Name}}`
@@ -13,7 +18,12 @@ type ParamNames<Template extends string> =
     ? ParamName<Head> | ParamNames<Rest>
     : ParamName<Template>;
 
-/** Parameters parsed from a custom ID template such as `approve:{itemId}`. */
+/**
+ * Infers the typed parameter record for a custom ID template such as
+ * `"approve:{itemId}"` → `{ readonly itemId: string }`.
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ */
 export type InferCustomIdParams<Template extends string> =
   string extends Template
     ? CustomIdParams
@@ -21,7 +31,21 @@ export type InferCustomIdParams<Template extends string> =
 
 type Segment = { literal: string } | { param: string };
 
-/** Builds and matches one family of custom IDs from a single template. */
+/**
+ * Builds and matches one family of parameterized Discord `custom_id` strings
+ * from a `:`-delimited template. Usually created via {@link createCustomId}.
+ *
+ * @example
+ * ```ts
+ * import { createCustomId } from "discord0";
+ *
+ * const approve = createCustomId("approve:{id}");
+ * const id = approve.id({ id: "42" }); // "approve:42"
+ * app.component(approve, (c) => c.update(`Approved ${c.params.id}`));
+ * ```
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ */
 export class CustomId<Params extends CustomIdParams = CustomIdParams> {
   readonly #segments: readonly Segment[];
 
@@ -123,8 +147,23 @@ function segmentLength(total: number, segment: Segment): number {
 }
 
 /**
- * Creates a custom ID template. Segments are separated by `:`, and `{name}`
- * segments are parameters, so `approve:{itemId}` matches `approve:123`.
+ * Creates a typed {@link CustomId} template for component and modal routing.
+ * Segments are separated by `:`, and `{name}` segments become typed parameters
+ * on `c.params` and `template.id(...)`.
+ *
+ * @example
+ * ```ts
+ * import { createButton, createCustomId } from "discord0";
+ *
+ * const counter = createCustomId("counter:{action}:{count}");
+ * const button = createButton({
+ *   custom_id: counter.id({ action: "inc", count: "0" }),
+ *   label: "+1",
+ * });
+ * app.component(counter, (c) => c.update(`Count: ${c.params.count}`));
+ * ```
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
  */
 export function createCustomId<const Template extends string>(
   template: Template &

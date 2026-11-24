@@ -9,11 +9,3 @@ command to run the same task on demand.
   `c.scheduledTime` and `c.send()`.
 - **Manual triggers with deferral**: `/standup` defers privately
   (`c.defer(true)`) and calls `app.runTask("standup")`.
-- **Testing tasks and commands** with `discord0/testing` (`client.runTask()` and
-  `client.command()`).
-
-## Run the tests
-
-```sh
-bun test
-```

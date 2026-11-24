@@ -9,6 +9,19 @@ import type { DiscordREST } from "../../rest/types";
 import type { Respond } from "../types";
 import { InteractionContext } from "./interaction";
 
+/**
+ * Context passed to `app.command()`, `app.user()`, and `app.message()`
+ * handlers. Provides typed `c.options`, `c.reply()`, `c.defer()`,
+ * `c.showModal()`, and entitlement/locale helpers.
+ *
+ * @example
+ * ```ts
+ * app.command("ping", "Replies with Pong!", (c) => c.reply("Pong!"));
+ * ```
+ *
+ * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Deferred work](https://discord0.babyak.dev/guides/deferred-work/)
+ */
 export class CommandContext<
   Options = Record<string, unknown>,
   I extends APIApplicationCommandInteraction =

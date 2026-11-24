@@ -4,7 +4,19 @@ import type { TaskData } from "./types";
 
 export type { CreateMessageData } from "../rest/messages";
 
-/** What a task handler receives: the schedule that fired and a few Discord actions. */
+/**
+ * Context passed to `app.task()` handlers when a cron schedule fires.
+ * Provides `c.task`, `c.scheduledTime`, and `c.send()` to post to Discord channels.
+ *
+ * @example
+ * ```ts
+ * app.task("standup", "0 13 * * 1-5", (c) =>
+ *   c.send(process.env.CHANNEL_ID!, `Standup (${c.scheduledTime.toISOString()})`),
+ * );
+ * ```
+ *
+ * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/#the-task-context)
+ */
 export class TaskContext {
   readonly #rest: DiscordREST;
 

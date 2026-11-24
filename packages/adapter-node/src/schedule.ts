@@ -87,13 +87,24 @@ function check({ fields, format }: Compiled, date: Date) {
   };
 }
 
-/** The tasks whose schedule matches the minute containing `date`. */
+/**
+ * Returns every task in `tasks` whose cron expression and IANA time zone match
+ * the wall-clock minute containing `date`.
+ *
+ * @see [Node.js scheduled tasks](https://discord0.babyak.dev/adapters/node/#scheduled-tasks)
+ */
 export function dueTasks(tasks: readonly TaskData[], date: Date): TaskData[] {
   return tasks
     .map(compile)
     .flatMap((compiled) => (check(compiled, date).due ? [compiled.task] : []));
 }
 
+/**
+ * Handle returned by {@link scheduleTasks} to stop scheduling new runs and
+ * wait for in-flight task runs to settle on shutdown.
+ *
+ * @see [Node.js scheduled tasks](https://discord0.babyak.dev/adapters/node/#scheduled-tasks)
+ */
 export interface TaskScheduler {
   /** Stop scheduling new runs. */
   stop(): void;
@@ -101,6 +112,12 @@ export interface TaskScheduler {
   idle(): Promise<void>;
 }
 
+/**
+ * Options for {@link scheduleTasks} (custom error reporting and clock/timer
+ * overrides for tests).
+ *
+ * @see [Node.js scheduled tasks](https://discord0.babyak.dev/adapters/node/#scheduled-tasks)
+ */
 export interface ScheduleOptions {
   /** Reports failed runs (default: `console.error`). */
   onError?: (error: unknown, task: TaskData) => void;
@@ -111,12 +128,18 @@ export interface ScheduleOptions {
 }
 
 /**
- * Runs the app's tasks in this process at each minute their schedule
- * matches, in each task's time zone. A run that is still going when its next
- * minute comes is skipped, and a wall-clock minute repeated by daylight saving
- * time runs once; a minute skipped by it doesn't run.
+ * Runs an app's `app.task()` schedules in-process on Node.js, honoring each
+ * task's IANA time zone. Run this in only one replica when scaling horizontally.
  *
- * Every process that calls this runs the tasks, so run it in one replica.
+ * @example
+ * ```ts
+ * import { scheduleTasks } from "@discord0/adapter-node";
+ * import app from "./index";
+ *
+ * const scheduler = scheduleTasks(app);
+ * ```
+ *
+ * @see [Node.js scheduled tasks](https://discord0.babyak.dev/adapters/node/#scheduled-tasks)
  */
 export function scheduleTasks(
   app: TaskApplication,

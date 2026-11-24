@@ -4,7 +4,6 @@
   "description": "Single slash command with dynamic autocomplete suggestions.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

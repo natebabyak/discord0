@@ -7,7 +7,12 @@ import type {
   WebhookData,
 } from "discord0";
 
-/** A `Bun.serve` handler that also reports when deferred work has finished. */
+/**
+ * `Bun.serve` handler returned by {@link bun}, with an `idle()` method that
+ * resolves once all `waitUntil` deferred work has settled.
+ *
+ * @see [Use it in your own Bun server](https://discord0.babyak.dev/adapters/bun/#use-it-in-your-own-server)
+ */
 export interface BunHandler {
   fetch(request: Request): Response | Promise<Response>;
   /** Resolves once every `waitUntil` promise so far, and any they add, has settled. */
@@ -15,9 +20,18 @@ export interface BunHandler {
 }
 
 /**
- * Serve an app with `Bun.serve(bun(app))`, or `export default bun(app)` and
- * run the file with `bun`. The process is long-lived, so `waitUntil` work just
- * runs; `idle()` lets a shutdown wait for it before exiting.
+ * Wraps a `Discord` app for `Bun.serve(bun(app))` or `export default bun(app)`.
+ * Call `handler.idle()` during graceful shutdown to wait for deferred replies.
+ *
+ * @example
+ * ```ts
+ * import { bun } from "@discord0/adapter-bun";
+ * import app from "./index";
+ *
+ * Bun.serve(bun(app));
+ * ```
+ *
+ * @see [Use it in your own Bun server](https://discord0.babyak.dev/adapters/bun/#use-it-in-your-own-server)
  */
 export function bun(app: FetchApplication): BunHandler {
   const pending = new Set<Promise<void>>();
@@ -35,6 +49,12 @@ export function bun(app: FetchApplication): BunHandler {
   };
 }
 
+/**
+ * Handle returned by {@link scheduleTasks} to stop `Bun.cron` schedules and
+ * wait for in-flight task runs to settle on shutdown.
+ *
+ * @see [Bun scheduled tasks](https://discord0.babyak.dev/adapters/bun/#scheduled-tasks)
+ */
 export interface TaskScheduler {
   /** Stop scheduling new runs. */
   stop(): void;
@@ -43,11 +63,19 @@ export interface TaskScheduler {
 }
 
 /**
- * Runs the app's tasks in this process with `Bun.cron`, in each task's time
- * zone. A run never overlaps the task's previous one. Failures are reported to
- * `onError` and the schedule continues.
+ * Runs an app's `app.task()` schedules in-process with `Bun.cron`, honoring
+ * each task's IANA time zone. Run this in only one replica when scaling
+ * horizontally.
  *
- * Every process that calls this runs the tasks, so run it in one replica.
+ * @example
+ * ```ts
+ * import { scheduleTasks } from "@discord0/adapter-bun";
+ * import app from "./index";
+ *
+ * const scheduler = scheduleTasks(app);
+ * ```
+ *
+ * @see [Bun scheduled tasks](https://discord0.babyak.dev/adapters/bun/#scheduled-tasks)
  */
 export function scheduleTasks(
   app: TaskApplication,
@@ -93,10 +121,21 @@ function hasTasks(
   );
 }
 
-/** Whether `DISCORD0_TASKS` leaves in-process tasks on. */
+/**
+ * Returns `true` unless `DISCORD0_TASKS` (or `value`) is `"off"`, `"false"`,
+ * or `"0"`.
+ *
+ * @see [Bun scheduled tasks](https://discord0.babyak.dev/adapters/bun/#scheduled-tasks)
+ */
 export const tasksEnabled = (value = process.env.DISCORD0_TASKS) =>
   !["off", "false", "0"].includes(value?.trim().toLowerCase() ?? "");
 
+/**
+ * Options for {@link serve} on Bun (`port`, `hostname`, shutdown `signals`,
+ * and in-process `tasks`).
+ *
+ * @see [Bun adapter](https://discord0.babyak.dev/adapters/bun/)
+ */
 export interface ServeOptions {
   /** Default: `$PORT`, or 3000. Pass 0 for a random free port. */
   port?: number;
@@ -112,6 +151,11 @@ export interface ServeOptions {
   tasks?: boolean;
 }
 
+/**
+ * Running Bun server handle returned by {@link serve}.
+ *
+ * @see [Bun adapter](https://discord0.babyak.dev/adapters/bun/)
+ */
 export interface DiscordServer {
   server: Bun.Server<undefined>;
   url: URL;
@@ -120,8 +164,18 @@ export interface DiscordServer {
 }
 
 /**
- * Start a server for the app. On SIGINT or SIGTERM it stops accepting requests,
- * waits for deferred replies to finish, then exits; a second signal exits at once.
+ * Starts a standalone Bun server for `app` with graceful SIGINT/SIGTERM
+ * shutdown (draining in-flight requests, deferred replies, and scheduled tasks).
+ *
+ * @example
+ * ```ts
+ * import { serve } from "@discord0/adapter-bun";
+ * import app from "./index";
+ *
+ * await serve(app, { port: 3000 });
+ * ```
+ *
+ * @see [Bun adapter](https://discord0.babyak.dev/adapters/bun/)
  */
 export async function serve(
   app: FetchApplication,

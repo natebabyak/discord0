@@ -108,27 +108,113 @@ import type {
 } from "./webhooks/types";
 
 type Awaitable<T> = T | Promise<T>;
-/** Return a message to reply with it, or respond through the context. */
+
+/**
+ * Handler for a slash command, context menu, component, or modal interaction.
+ * Return a string or {@link MessageData} to reply directly, or call methods on
+ * `c` (such as `c.reply()`, `c.defer()`, or `c.showModal()`).
+ *
+ * @example
+ * ```ts
+ * import type { CommandContext, Handler } from "discord0";
+ *
+ * const ping: Handler<CommandContext> = () => "Pong!";
+ * ```
+ *
+ * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ */
 export type Handler<Context> = (
   c: Context,
 ) => Awaitable<string | MessageData | void>;
-/** Return choices to send them, or call `c.choices()`. */
+
+/**
+ * Handler for an autocomplete interaction registered with `app.autocomplete()`.
+ * Return up to 25 `{ name, value }` choices, or send them via `c.choices()`.
+ *
+ * @example
+ * ```ts
+ * import type { AutocompleteHandler } from "discord0";
+ *
+ * const search: AutocompleteHandler = (c) => [
+ *   { name: "Getting started", value: "quick-start" },
+ * ];
+ * ```
+ *
+ * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ */
 export type AutocompleteHandler = (
   c: AutocompleteContext,
 ) => Awaitable<AutocompleteChoices | void>;
+
+/**
+ * Callback passed to `app.onError()` when an interaction handler throws.
+ * Receives the thrown error, the raw interaction, and elapsed time in ms.
+ *
+ * @example
+ * ```ts
+ * app.onError((error, interaction, durationMs) => {
+ *   console.error(interaction.id, durationMs, error);
+ * });
+ * ```
+ *
+ * @see [Fallback messages and lifecycle hooks](https://discord0.babyak.dev/guides/deferred-work/#fallback-messages-and-lifecycle-hooks)
+ */
 export type ErrorHandler = (
   error: unknown,
   interaction: APIInteraction,
   durationMs: number,
 ) => void;
-/** Runs before a verified interaction is routed. */
+
+/**
+ * Callback passed to `app.beforeHandle()` that runs before each verified
+ * interaction is routed.
+ *
+ * @example
+ * ```ts
+ * app.beforeHandle((interaction) => {
+ *   console.log("Incoming interaction", interaction.id);
+ * });
+ * ```
+ *
+ * @see [Fallback messages and lifecycle hooks](https://discord0.babyak.dev/guides/deferred-work/#fallback-messages-and-lifecycle-hooks)
+ */
 export type BeforeHandleHandler = (interaction: APIInteraction) => void;
-/** Runs after routing finishes, with how long handling took. */
+
+/**
+ * Callback passed to `app.afterHandle()` that runs after interaction routing
+ * completes, receiving the interaction and elapsed duration in milliseconds.
+ *
+ * @example
+ * ```ts
+ * app.afterHandle((interaction, durationMs) => {
+ *   console.log(interaction.id, `${durationMs}ms`);
+ * });
+ * ```
+ *
+ * @see [Fallback messages and lifecycle hooks](https://discord0.babyak.dev/guides/deferred-work/#fallback-messages-and-lifecycle-hooks)
+ */
 export type AfterHandleHandler = (
   interaction: APIInteraction,
   durationMs: number,
 ) => void;
 
+/**
+ * Configuration options passed to `new Discord(options)`.
+ *
+ * @example
+ * ```ts
+ * import { Discord, type DiscordOptions } from "discord0";
+ *
+ * const options: DiscordOptions = {
+ *   autoDeferAfterMs: 1500,
+ *   messages: { error: "Something went wrong." },
+ * };
+ * const app = new Discord(options);
+ * ```
+ *
+ * @see [Configuration](https://discord0.babyak.dev/guides/configuration/)
+ * @see [Deferred work](https://discord0.babyak.dev/guides/deferred-work/)
+ */
 export interface DiscordOptions {
   /** Bot token (default: `DISCORD_BOT_TOKEN`). */
   token?: string;
@@ -207,16 +293,23 @@ function* leaves(
 }
 
 /**
- * A Discord interactions router. Register handlers, then serve `app.fetch`
- * from any Fetch-compatible host or a deployment adapter.
+ * A Discord HTTP interactions router. Register slash commands, components,
+ * modals, autocomplete, context menus, scheduled tasks, webhooks, and Discord
+ * webhook events, then default-export the app for any deployment adapter.
  *
+ * @example
  * ```ts
  * import { Discord } from "discord0";
  *
  * const app = new Discord();
  * app.command("ping", "Replies with Pong!", () => "Pong!");
+ * app.component("approve:{id}", (c) => c.update(`Approved ${c.params.id}`));
+ *
  * export default app;
  * ```
+ *
+ * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Organizing features with sub-apps](https://discord0.babyak.dev/guides/features/)
  */
 export class Discord {
   readonly #options: DiscordOptions & InternalDiscordOptions;

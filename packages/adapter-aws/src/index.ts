@@ -10,13 +10,19 @@ import {
 } from "discord0";
 
 /**
- * Cold starts often use ~0.7–1.5s before the handler runs (see deferred-work
- * guide). Defer sooner than the global 2000ms default so Discord's 3s window
- * still has room for the acknowledgement.
+ * Default `autoDeferAfterMs` (1000ms) applied on AWS Lambda when left unset on
+ * `new Discord()`, leaving room for cold starts inside Discord's 3s window.
+ *
+ * @see [AWS Lambda deferred work](https://discord0.babyak.dev/adapters/aws/#deferred-work)
  */
 export const defaultAutoDeferAfterMs = 1000;
 
-/** The Lambda Function URL event (payload format 2.0) fields the adapter reads. */
+/**
+ * Lambda Function URL event (payload format 2.0) fields read by {@link toRequest}
+ * and {@link aws}.
+ *
+ * @see [AWS Lambda adapter](https://discord0.babyak.dev/adapters/aws/)
+ */
 export interface FunctionUrlEvent {
   rawPath: string;
   rawQueryString?: string;
@@ -27,6 +33,12 @@ export interface FunctionUrlEvent {
   requestContext: { domainName: string; http: { method: string } };
 }
 
+/**
+ * HTTP status, headers, and cookies passed to
+ * `awslambda.HttpResponseStream.from()`.
+ *
+ * @see [AWS Lambda adapter](https://discord0.babyak.dev/adapters/aws/)
+ */
 export interface ResponseMetadata {
   statusCode: number;
   headers: Record<string, string>;
@@ -39,7 +51,12 @@ type StreamingHandler = (
   context: unknown,
 ) => Promise<void>;
 
-/** The response streaming API the Node.js Lambda runtime installs as a global. */
+/**
+ * Response streaming API installed on `globalThis.awslambda` by the Node.js
+ * Lambda runtime. Pass a fake to `aws(app, lambda)` in tests.
+ *
+ * @see [AWS Lambda deferred work](https://discord0.babyak.dev/adapters/aws/#deferred-work)
+ */
 export interface LambdaStreaming {
   streamifyResponse(handler: StreamingHandler): unknown;
   HttpResponseStream: {
@@ -51,7 +68,11 @@ declare global {
   var awslambda: LambdaStreaming | undefined;
 }
 
-/** Rebuild the Fetch request a Function URL received. */
+/**
+ * Converts a Lambda Function URL v2.0 event into a standard Fetch `Request`.
+ *
+ * @see [AWS Lambda adapter](https://discord0.babyak.dev/adapters/aws/)
+ */
 export function toRequest(event: FunctionUrlEvent): Request {
   const { domainName, http } = event.requestContext;
   const query = event.rawQueryString ? `?${event.rawQueryString}` : "";
@@ -84,9 +105,19 @@ function metadata(response: Response): ResponseMetadata {
 }
 
 /**
- * A Lambda handler for a Function URL with `InvokeMode: RESPONSE_STREAM`.
- * The response reaches Discord as soon as the stream ends, and the invocation
- * stays alive until every `waitUntil` promise settles, so deferred replies finish.
+ * Wraps a `Discord` app into a streaming AWS Lambda Function URL handler
+ * (`InvokeMode: RESPONSE_STREAM`). Streams the response immediately to Discord
+ * and keeps the invocation alive until all `waitUntil` work settles.
+ *
+ * @example
+ * ```ts
+ * import { aws } from "@discord0/adapter-aws";
+ * import app from "./index";
+ *
+ * export const handler = aws(app);
+ * ```
+ *
+ * @see [AWS Lambda adapter](https://discord0.babyak.dev/adapters/aws/)
  */
 export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
   if (!lambda)
@@ -129,7 +160,12 @@ export function aws(app: FetchApplication, lambda = globalThis.awslambda) {
   });
 }
 
-/** The input EventBridge Scheduler sends the generated `tasks` function. */
+/**
+ * Event payload EventBridge Scheduler sends to the {@link awsTask} Lambda
+ * handler.
+ *
+ * @see [AWS Lambda scheduled tasks](https://discord0.babyak.dev/adapters/aws/#scheduled-tasks)
+ */
 export interface TaskEvent {
   task: string;
   /** Scheduler's `<aws.scheduler.scheduled-time>`, an ISO 8601 time. */
@@ -137,8 +173,18 @@ export interface TaskEvent {
 }
 
 /**
- * A Lambda handler that runs the task an EventBridge Scheduler event names.
- * A failed task rejects, so Scheduler's retry policy applies.
+ * Wraps a `Discord` app into a Lambda handler invoked by AWS EventBridge
+ * Scheduler to run a named `app.task()`.
+ *
+ * @example
+ * ```ts
+ * import { awsTask } from "@discord0/adapter-aws";
+ * import app from "./index";
+ *
+ * export const task = awsTask(app);
+ * ```
+ *
+ * @see [AWS Lambda scheduled tasks](https://discord0.babyak.dev/adapters/aws/#scheduled-tasks)
  */
 export function awsTask(app: FetchApplication) {
   return async (event: TaskEvent) => {

@@ -19,14 +19,23 @@ import type {
 
 import { scheduleTasks } from "./schedule";
 
-/** A Node.js request listener that also reports when deferred work has finished. */
+/**
+ * Node.js `http.RequestListener` returned by {@link node}, with an `idle()`
+ * method that resolves once all `waitUntil` deferred work has settled.
+ *
+ * @see [Use it in your own Node.js server](https://discord0.babyak.dev/adapters/node/#use-it-in-your-own-server)
+ */
 export interface NodeHandler {
   (request: IncomingMessage, response: ServerResponse): void;
   /** Resolves once every `waitUntil` promise so far, and any they add, has settled. */
   idle(): Promise<void>;
 }
 
-/** Rebuild the Fetch request a Node.js server received. */
+/**
+ * Converts a Node.js `http.IncomingMessage` into a standard Fetch `Request`.
+ *
+ * @see [Node.js adapter](https://discord0.babyak.dev/adapters/node/)
+ */
 export function toRequest(
   request: IncomingMessage,
   signal?: AbortSignal,
@@ -59,7 +68,11 @@ export function toRequest(
   } as RequestInit);
 }
 
-/** Write a Fetch response to a Node.js response, streaming its body. */
+/**
+ * Streams a Fetch `Response` to a Node.js `http.ServerResponse`.
+ *
+ * @see [Node.js adapter](https://discord0.babyak.dev/adapters/node/)
+ */
 export async function sendResponse(
   response: Response,
   outgoing: ServerResponse,
@@ -80,9 +93,21 @@ export async function sendResponse(
 }
 
 /**
- * A request listener for `http.createServer(node(app))`, or a route in an
- * Express-style server mounted before any body parser. The process is
- * long-lived, so `waitUntil` work just runs; `idle()` lets a shutdown wait for it.
+ * Wraps a `Discord` app into a Node.js `http.RequestListener` for
+ * `http.createServer(node(app))` or mounting in Express/Fastify (before any
+ * body parser). Call `handler.idle()` during graceful shutdown to wait for
+ * deferred replies.
+ *
+ * @example
+ * ```ts
+ * import { createServer } from "node:http";
+ * import { node } from "@discord0/adapter-node";
+ * import app from "./index";
+ *
+ * createServer(node(app)).listen(3000);
+ * ```
+ *
+ * @see [Use it in your own Node.js server](https://discord0.babyak.dev/adapters/node/#use-it-in-your-own-server)
  */
 export function node(app: FetchApplication): NodeHandler {
   const pending = new Set<Promise<void>>();
@@ -124,6 +149,12 @@ export function node(app: FetchApplication): NodeHandler {
   });
 }
 
+/**
+ * Options for {@link serve} on Node.js (`port`, `hostname`, shutdown `signals`,
+ * and in-process `tasks`).
+ *
+ * @see [Node.js adapter](https://discord0.babyak.dev/adapters/node/)
+ */
 export interface ServeOptions {
   /** Default: `$PORT`, or 3000. Pass 0 for a random free port. */
   port?: number;
@@ -139,6 +170,11 @@ export interface ServeOptions {
   tasks?: boolean;
 }
 
+/**
+ * Running Node.js server handle returned by {@link serve}.
+ *
+ * @see [Node.js adapter](https://discord0.babyak.dev/adapters/node/)
+ */
 export interface DiscordServer {
   server: Server;
   url: URL;
@@ -158,13 +194,28 @@ function hasTasks(
 const count = (length: number) =>
   length === 1 ? "1 scheduled task" : `${length} scheduled tasks`;
 
-/** Whether `DISCORD0_TASKS` leaves in-process tasks on. */
+/**
+ * Returns `true` unless `DISCORD0_TASKS` (or `value`) is `"off"`, `"false"`,
+ * or `"0"`.
+ *
+ * @see [Node.js scheduled tasks](https://discord0.babyak.dev/adapters/node/#scheduled-tasks)
+ */
 export const tasksEnabled = (value = process.env.DISCORD0_TASKS) =>
   !["off", "false", "0"].includes(value?.trim().toLowerCase() ?? "");
 
 /**
- * Start a server for the app. On SIGINT or SIGTERM it stops accepting requests,
- * waits for deferred replies to finish, then exits; a second signal exits at once.
+ * Starts a standalone Node.js HTTP server for `app` with graceful SIGINT/SIGTERM
+ * shutdown (draining in-flight requests, deferred replies, and scheduled tasks).
+ *
+ * @example
+ * ```ts
+ * import { serve } from "@discord0/adapter-node";
+ * import app from "./index";
+ *
+ * await serve(app, { port: 3000 });
+ * ```
+ *
+ * @see [Node.js adapter](https://discord0.babyak.dev/adapters/node/)
  */
 export async function serve(
   app: FetchApplication,

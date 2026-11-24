@@ -2,6 +2,11 @@ import { logError } from "../errors";
 import type { WebhookRequest } from "./context";
 import type { WebhookVerifier } from "./types";
 
+/**
+ * Options for {@link verifyHmac} to verify HMAC-signed outside-API webhooks.
+ *
+ * @see [Verifying webhook requests](https://discord0.babyak.dev/guides/webhooks/#verifying-requests)
+ */
 export interface HmacOptions {
   /**
    * The shared signing secret. Pass a function to read it per request, such
@@ -34,19 +39,27 @@ function decode(value: string, encoding: "hex" | "base64") {
 }
 
 /**
- * A verifier for HMAC-signed webhooks, such as GitHub's:
+ * Creates a constant-time Web Crypto HMAC {@link WebhookVerifier} for
+ * `app.webhook()` routes (such as GitHub or Stripe webhooks).
  *
+ * @example
  * ```ts
- * app.webhook("/webhooks/github", {
- *   verify: verifyHmac({
- *     secret: () => process.env.GITHUB_WEBHOOK_SECRET,
- *     header: "x-hub-signature-256",
- *     prefix: "sha256=",
- *   }),
- * }, handler);
+ * import { verifyHmac } from "discord0";
+ *
+ * app.webhook(
+ *   "/webhooks/github",
+ *   {
+ *     verify: verifyHmac({
+ *       secret: () => process.env.GITHUB_WEBHOOK_SECRET,
+ *       header: "x-hub-signature-256",
+ *       prefix: "sha256=",
+ *     }),
+ *   },
+ *   (c) => new Response(null, { status: 202 }),
+ * );
  * ```
  *
- * The comparison runs in constant time through Web Crypto.
+ * @see [Verifying webhook requests](https://discord0.babyak.dev/guides/webhooks/#verifying-requests)
  */
 export function verifyHmac(options: HmacOptions): WebhookVerifier {
   const {

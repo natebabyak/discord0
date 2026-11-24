@@ -20,7 +20,12 @@ import {
 import type { CommandData, CommandOption } from "../commands/types";
 import { Discord0Error } from "../errors";
 
-/** IDs the builders use unless told otherwise. */
+/**
+ * Default snowflake IDs used by `discord0/testing` payload builders unless
+ * overridden via {@link InteractionInit}.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export const testIds = {
   application: "100000000000000001",
   user: "100000000000000002",
@@ -28,7 +33,12 @@ export const testIds = {
   guild: "100000000000000004",
 } as const;
 
-/** Who sends a test interaction, and where. Every field is optional. */
+/**
+ * Optional caller and location overrides (user, guild, channel, locale,
+ * entitlements) for `discord0/testing` builders and {@link TestClient} calls.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export interface InteractionInit {
   /** Fields merged onto the default test user. */
   user?: Partial<APIUser>;
@@ -47,10 +57,19 @@ export interface InteractionInit {
   appPermissions?: string;
 }
 
-/** A slash command option value, as a user would type or pick it. */
+/**
+ * Slash command option value passed to {@link buildCommand} or `client.command()`.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export type OptionValue = string | number | boolean;
 
-/** Anything with command definitions, such as a `Discord` app. */
+/**
+ * Structural interface for anything exposing `commands` (such as a `Discord`
+ * app), accepted by {@link buildCommand} and {@link buildAutocomplete}.
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
+ */
 export interface HasCommands {
   readonly commands: readonly CommandData[];
 }
@@ -111,7 +130,21 @@ function envelope(init: InteractionInit) {
   };
 }
 
-/** A message the bot sent earlier, for components to be attached to. */
+/**
+ * Builds a minimal bot-authored `APIMessage` fixture for component clicks or
+ * modals opened from a message.
+ *
+ * @example
+ * ```ts
+ * import { buildComponent, testMessage } from "discord0/testing";
+ *
+ * const interaction = buildComponent("approve:42", {
+ *   message: testMessage({ content: "Pending request" }),
+ * });
+ * ```
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
+ */
 export function testMessage(fields: Partial<APIMessage> = {}): APIMessage {
   return {
     id: snowflake(),
@@ -241,12 +274,17 @@ function commandOptions(
 }
 
 /**
- * A slash command interaction. Name a subcommand by its path, such as
- * `"ticket open"`; option types come from the app's command definitions.
+ * Builds a slash command interaction payload from the app's registered command
+ * definitions. Use spaces for subcommands, such as `"ticket open"`.
  *
+ * @example
  * ```ts
- * buildCommand(app, "choose", { choice: "rock" });
+ * import { buildCommand } from "discord0/testing";
+ *
+ * const interaction = buildCommand(app, "choose", { choice: "rock" });
  * ```
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
  */
 export function buildCommand(
   app: HasCommands,
@@ -270,12 +308,17 @@ export function buildCommand(
 }
 
 /**
- * An autocomplete interaction while the user types into `focused`. Other
- * values are options the user already filled in.
+ * Builds an autocomplete interaction payload while the user is typing into
+ * `focused`. Pass any other already-filled options in `values`.
  *
+ * @example
  * ```ts
- * buildAutocomplete(app, "search", { query: "ap" }, "query");
+ * import { buildAutocomplete } from "discord0/testing";
+ *
+ * const interaction = buildAutocomplete(app, "search", { query: "ap" }, "query");
  * ```
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
  */
 export function buildAutocomplete(
   app: HasCommands,
@@ -299,6 +342,11 @@ export function buildAutocomplete(
   } as APIApplicationCommandAutocompleteInteraction;
 }
 
+/**
+ * Options for {@link buildComponent} and `client.component()`.
+ *
+ * @see [Sending interactions](https://discord0.babyak.dev/guides/testing/#sending-interactions)
+ */
 export interface ComponentInit extends InteractionInit {
   /** Selected values; a select menu sends them (default type: string select). */
   values?: string[];
@@ -309,12 +357,17 @@ export interface ComponentInit extends InteractionInit {
 }
 
 /**
- * A button click or select menu choice on a component with `customId`.
+ * Builds a button click or select menu interaction payload for `customId`.
  *
+ * @example
  * ```ts
+ * import { buildComponent } from "discord0/testing";
+ *
  * buildComponent("approve:42");
  * buildComponent("color", { values: ["red"] });
  * ```
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
  */
 export function buildComponent(
   customId: string,
@@ -338,18 +391,28 @@ export function buildComponent(
   } as APIMessageComponentInteraction;
 }
 
+/**
+ * Options for {@link buildModalSubmit} and `client.modal()`.
+ *
+ * @see [Sending interactions](https://discord0.babyak.dev/guides/testing/#sending-interactions)
+ */
 export interface ModalSubmitInit extends InteractionInit {
   /** The message the modal was opened from, needed for `c.update()`. */
   message?: APIMessage;
 }
 
 /**
- * A modal submission. `fields` maps each text input's custom ID to what the
- * user typed.
+ * Builds a modal submission payload where `fields` maps each text input's
+ * `custom_id` to its submitted string value.
  *
+ * @example
  * ```ts
- * buildModalSubmit("feedback", { comment: "Great bot" });
+ * import { buildModalSubmit } from "discord0/testing";
+ *
+ * const interaction = buildModalSubmit("feedback", { comment: "Great bot" });
  * ```
+ *
+ * @see [Building payloads yourself](https://discord0.babyak.dev/guides/testing/#building-payloads-yourself)
  */
 export function buildModalSubmit(
   customId: string,

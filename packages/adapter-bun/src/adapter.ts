@@ -1,8 +1,19 @@
 import type { SelfHostedAdapter } from "discord0";
 
 /**
- * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
- * into a server that starts with this package's `serve(app)`; run it yourself.
+ * Self-hosted Bun deployment adapter for `discord0.config.ts`.
+ * `discord0 deploy` bundles the app into a standalone Bun server started with
+ * `serve(app)`.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-bun";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [Bun adapter](https://discord0.babyak.dev/adapters/bun/)
  */
 export default function adapter(): SelfHostedAdapter {
   return {

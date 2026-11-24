@@ -1,3 +1,19 @@
+/**
+ * Minimal, Hono-style router for Discord HTTP interactions, scheduled tasks,
+ * webhooks, and Discord webhook events on serverless hosts.
+ *
+ * @example
+ * ```ts
+ * import { Discord } from "discord0";
+ *
+ * const app = new Discord();
+ * app.command("ping", "Replies with Pong!", () => "Pong!");
+ * export default app;
+ * ```
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @packageDocumentation
+ */
 export {
   Discord,
   type AfterHandleHandler,

@@ -9,6 +9,18 @@ import type { DiscordREST } from "../../rest/types";
 import type { EditMessageData, Respond } from "../types";
 import { InteractionContext } from "./interaction";
 
+/**
+ * Context passed to `app.component()` handlers for button clicks and select
+ * menu selections. Provides `c.params`, `c.customId`, `c.values`, `c.update()`,
+ * `c.deferUpdate()`, and `c.showModal()`.
+ *
+ * @example
+ * ```ts
+ * app.component("approve:{id}", (c) => c.update(`Approved ${c.params.id}`));
+ * ```
+ *
+ * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ */
 export class ComponentContext<
   Params extends CustomIdParams = Record<never, never>,
 > extends InteractionContext<APIMessageComponentInteraction> {

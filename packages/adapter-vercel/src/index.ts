@@ -6,13 +6,28 @@ import {
 } from "discord0";
 
 /**
- * Cold starts often use ~0.7–1.6s before the handler runs (see deferred-work
- * guide). Defer sooner than the global 2000ms default so Discord's 3s window
- * still has room for the acknowledgement.
+ * Default `autoDeferAfterMs` (1000ms) applied on Vercel Functions when left
+ * unset on `new Discord()`, leaving room for cold starts inside Discord's 3s
+ * acknowledgement window.
+ *
+ * @see [Vercel deferred work](https://discord0.babyak.dev/adapters/vercel/#deferred-work)
  */
 export const defaultAutoDeferAfterMs = 1000;
 
-/** A Vercel Fetch function that keeps deferred replies alive with `waitUntil`. */
+/**
+ * Wraps a `Discord` app into a Vercel Fetch function that keeps deferred
+ * replies alive with `@vercel/functions`'s `waitUntil`.
+ *
+ * @example
+ * ```ts
+ * import { vercel } from "@discord0/adapter-vercel";
+ * import app from "./index";
+ *
+ * export default vercel(app);
+ * ```
+ *
+ * @see [Vercel Functions adapter](https://discord0.babyak.dev/adapters/vercel/)
+ */
 export function vercel(app: FetchApplication) {
   applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
   return {
@@ -22,13 +37,27 @@ export function vercel(app: FetchApplication) {
   };
 }
 
-/** The query parameter naming the task in each generated cron path. */
+/**
+ * Query parameter name (`"task"`) used in generated Vercel Cron Job paths
+ * (`/api/tasks?task=<name>`).
+ *
+ * @see [Vercel scheduled tasks](https://discord0.babyak.dev/adapters/vercel/#scheduled-tasks)
+ */
 export const taskParameter = "task";
 
 /**
- * A Vercel Fetch function for Cron Jobs. Each cron path names a task as
- * `?task=<name>`; Vercel sends `Authorization: Bearer $CRON_SECRET`, and
- * requests without it are refused, so set `CRON_SECRET` in the project.
+ * Creates a Vercel Fetch function for Cron Jobs that verifies
+ * `Authorization: Bearer $CRON_SECRET` and runs the task named by `?task=<name>`.
+ *
+ * @example
+ * ```ts
+ * import { vercelTasks } from "@discord0/adapter-vercel";
+ * import app from "./index";
+ *
+ * export default vercelTasks(app);
+ * ```
+ *
+ * @see [Vercel scheduled tasks](https://discord0.babyak.dev/adapters/vercel/#scheduled-tasks)
  */
 export function vercelTasks(
   app: TaskApplication,

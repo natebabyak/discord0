@@ -1,9 +1,16 @@
 import { Discord0Error } from "discord0";
 /**
- * Converts a five-field cron expression (days of the week 0-6, Sunday first)
- * to EventBridge's six fields, `cron(minute hour day-of-month month
- * day-of-week year)`, where days of the week run 1-7 from Sunday and one of the
- * two day fields must be `?`.
+ * Converts a standard five-field cron expression (days of the week `0-6`,
+ * Sunday first) into AWS EventBridge Scheduler's six-field `cron(...)` format.
+ *
+ * @example
+ * ```ts
+ * import { toAwsCron } from "@discord0/adapter-aws";
+ *
+ * toAwsCron("0 13 * * 1-5"); // "0 13 ? * 2-6 *"
+ * ```
+ *
+ * @see [AWS Lambda scheduled tasks](https://discord0.babyak.dev/adapters/aws/#scheduled-tasks)
  */
 export function toAwsCron(expression: string): string {
   const [minute, hour, dayOfMonth, month, dayOfWeek, ...rest] = expression

@@ -31,7 +31,12 @@ import {
 } from "./build";
 import { type SignInit, signRequest, testKeys } from "./sign";
 
-/** A request the app made to Discord's REST API, which never left the process. */
+/**
+ * Recorded REST API call made by the app during a test run (intercepted in
+ * memory without hitting Discord).
+ *
+ * @see [Faking Discord's answers](https://discord0.babyak.dev/guides/testing/#faking-discords-answers)
+ */
 export interface RESTCall {
   method: string;
   /** The path after `/api/v10`, such as `/channels/123/messages`. */
@@ -44,11 +49,19 @@ export interface RESTCall {
 }
 
 /**
- * Answers a REST call yourself: return a `Response` to send it as is, any
- * other value to send it as JSON, or `undefined` to use the default fake.
+ * Custom REST interceptor passed as `createTestClient(app, { rest })`. Return
+ * a `Response`, a JSON-serializable value, or `undefined` to fall through to
+ * the default fake.
+ *
+ * @see [Faking Discord's answers](https://discord0.babyak.dev/guides/testing/#faking-discords-answers)
  */
 export type RESTStub = (call: RESTCall) => unknown;
 
+/**
+ * Options for {@link createTestClient}.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export interface TestClientOptions {
   /**
    * How `command()`, `component()`, `modal()`, and `autocomplete()` send
@@ -62,7 +75,12 @@ export interface TestClientOptions {
   interaction?: InteractionInit;
 }
 
-/** What the app did with one interaction, once its handler finished. */
+/**
+ * Plain-data summary returned by `client.command()`, `client.component()`,
+ * `client.modal()`, `client.autocomplete()`, and `client.send()`.
+ *
+ * @see [Results](https://discord0.babyak.dev/guides/testing/#results)
+ */
 export interface InteractionResult {
   interaction: APIInteraction;
   /** The HTTP status from `app.fetch` (always 200 through `dispatch`). */
@@ -92,7 +110,12 @@ export interface InteractionResult {
   errors: unknown[];
 }
 
-/** What a task run did. */
+/**
+ * Plain-data summary returned by `client.runTask()`, listing messages posted
+ * via `c.send()` and all recorded REST calls.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export interface TaskResult {
   /** Messages posted with `c.send()`, in order. */
   messages: { channelId: string; data: CreateMessageData }[];
@@ -154,9 +177,11 @@ function initialOriginal(
 }
 
 /**
- * Sends test interactions to an app and records what it sent back, with no
- * Discord and no network. REST calls go to a fake that answers like Discord.
+ * Creates a {@link TestClient} that sends interactions and scheduled tasks to
+ * a `Discord` app offline, recording replies, edits, follow-ups, and REST calls
+ * with no Discord and no network.
  *
+ * @example
  * ```ts
  * import { createTestClient } from "discord0/testing";
  * import app from "./index";
@@ -168,6 +193,8 @@ function initialOriginal(
  *
  * The client attaches to the app the first time it sends something, so use
  * one client per app at a time.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
  */
 export function createTestClient(
   app: Discord,
@@ -176,6 +203,13 @@ export function createTestClient(
   return new TestClient(app, options);
 }
 
+/**
+ * Offline test client returned by {@link createTestClient}. Simulates slash
+ * commands, components, modals, autocomplete, scheduled tasks, and signed HTTP
+ * requests against a `Discord` app.
+ *
+ * @see [Testing](https://discord0.babyak.dev/guides/testing/)
+ */
 export class TestClient {
   readonly #app: Discord;
   readonly #options: TestClientOptions;

@@ -8,8 +8,11 @@ import {
 import type { DiscordREST } from "../rest/types";
 
 /**
- * A request to a webhook route, with its body already read so a verifier can
- * check the exact bytes that were signed.
+ * Incoming webhook request passed to custom {@link WebhookVerifier} functions,
+ * with its raw `body` bytes pre-read so signatures can be verified before the
+ * handler reads `text()` or `json()`.
+ *
+ * @see [Verifying webhook requests](https://discord0.babyak.dev/guides/webhooks/#verifying-requests)
  */
 export class WebhookRequest {
   /** The request URL, for its path and query. */
@@ -44,8 +47,20 @@ export class WebhookRequest {
 }
 
 /**
- * What a webhook handler receives: the verified request, `waitUntil` to keep
- * work alive after the response, and a few ways to post to Discord.
+ * Context passed to `app.webhook()` handlers after verification succeeds.
+ * Extends {@link WebhookRequest} with `c.waitUntil()`, `c.send()`, and
+ * `c.executeWebhook()`.
+ *
+ * @example
+ * ```ts
+ * app.webhook("/webhooks/github", { verify }, (c) => {
+ *   const payload = c.json<{ repository: { full_name: string } }>();
+ *   c.waitUntil(c.send(channelId, `Push to ${payload.repository.full_name}`));
+ *   return new Response(null, { status: 202 });
+ * });
+ * ```
+ *
+ * @see [The webhook context](https://discord0.babyak.dev/guides/webhooks/#the-webhook-context)
  */
 export class WebhookContext extends WebhookRequest {
   readonly #rest: () => DiscordREST;

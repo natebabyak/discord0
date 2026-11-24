@@ -4,7 +4,6 @@
   "description": "Outside-API webhooks with verifyHmac, custom verification, waitUntil, and Discord webhook delivery.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

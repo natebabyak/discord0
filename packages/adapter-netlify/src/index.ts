@@ -7,14 +7,29 @@ import {
 } from "discord0";
 
 /**
- * Cold starts can use most of Discord's 3s window before the handler runs
- * (see deferred-work guide). Defer soon after the handler starts.
+ * Default `autoDeferAfterMs` (500ms) applied on Netlify Functions when left
+ * unset on `new Discord()`, leaving room for cold starts inside Discord's 3s
+ * acknowledgement window.
+ *
+ * @see [Netlify deferred work](https://discord0.babyak.dev/adapters/netlify/#deferred-work)
  */
 export const defaultAutoDeferAfterMs = 500;
 
 /**
- * A Netlify function; export `config = { path: "/interactions" }` beside it,
- * with an array of paths when the app has webhook routes.
+ * Wraps a `Discord` app into a Netlify Function handler. Export
+ * `config = { path: "/interactions" }` beside it (or an array of paths when
+ * serving webhooks).
+ *
+ * @example
+ * ```ts
+ * import { netlify } from "@discord0/adapter-netlify";
+ * import app from "./index";
+ *
+ * export default netlify(app);
+ * export const config = { path: "/interactions" };
+ * ```
+ *
+ * @see [Netlify Functions adapter](https://discord0.babyak.dev/adapters/netlify/)
  */
 export function netlify(app: FetchApplication) {
   applyHostDefaults(app, { autoDeferAfterMs: defaultAutoDeferAfterMs });
@@ -23,9 +38,19 @@ export function netlify(app: FetchApplication) {
 }
 
 /**
- * A Netlify scheduled function that runs one task; export
- * `config = { schedule: "<cron>" }` beside it. Netlify posts the next run time
- * in the body, so the task sees the current time as its scheduled time.
+ * Wraps one scheduled task from `app` into a Netlify Scheduled Function.
+ * Export `config = { schedule: "<cron>" }` beside it.
+ *
+ * @example
+ * ```ts
+ * import { netlifyTask } from "@discord0/adapter-netlify";
+ * import app from "./index";
+ *
+ * export default netlifyTask(app, "standup");
+ * export const config = { schedule: "0 13 * * 1-5" };
+ * ```
+ *
+ * @see [Netlify scheduled tasks](https://discord0.babyak.dev/adapters/netlify/#scheduled-tasks)
  */
 export function netlifyTask(app: FetchApplication, name: string) {
   return async () => {
