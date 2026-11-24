@@ -9,8 +9,18 @@ import type { DiscordREST } from "../rest/types";
 import type { EventBody, EventData } from "./types";
 
 /**
- * What an event handler receives: the event's type and data, and a few ways to
- * post to Discord. Discord has already been answered `204` by the time it runs.
+ * Context passed to `app.event()` handlers for Discord HTTP webhook events.
+ * Provides `c.type`, typed `c.data`, `c.timestamp`, `c.send()`, and
+ * `c.executeWebhook()`. Discord has already been answered `204` when it runs.
+ *
+ * @example
+ * ```ts
+ * app.event("APPLICATION_AUTHORIZED", (c) =>
+ *   c.send(logChannelId, `${c.data.user.username} installed the app!`),
+ * );
+ * ```
+ *
+ * @see [The event context](https://discord0.babyak.dev/guides/events/#the-event-context)
  */
 export class EventContext<Type extends string = string> {
   readonly #rest: () => DiscordREST;

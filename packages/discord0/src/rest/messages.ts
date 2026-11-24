@@ -2,11 +2,29 @@ import { Discord0Error } from "../errors";
 import type { components } from "../generated/discord-api";
 import type { DiscordREST } from "./types";
 
+/**
+ * Channel message payload accepted by `c.send(channelId, data)` in task,
+ * webhook, and event handlers.
+ *
+ * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/#the-task-context)
+ */
 export type CreateMessageData = components["schemas"]["MessageCreateRequest"];
+
+/**
+ * Message payload accepted by `c.executeWebhook(webhook, data)` in webhook and
+ * event handlers.
+ *
+ * @see [The webhook context](https://discord0.babyak.dev/guides/webhooks/#the-webhook-context)
+ */
 export type ExecuteWebhookData =
   components["schemas"]["IncomingWebhookRequestPartial"];
 
-/** A Discord webhook: its URL from the channel's Integrations settings, or its ID and token. */
+/**
+ * Target Discord webhook for `c.executeWebhook()`: either its full URL from
+ * Integrations → Webhooks, or `{ id, token }`.
+ *
+ * @see [The webhook context](https://discord0.babyak.dev/guides/webhooks/#the-webhook-context)
+ */
 export type DiscordWebhook = string | { id: string; token: string };
 
 const webhookHosts = new Set([

@@ -4,8 +4,20 @@ export interface ValidationIssue {
 }
 
 /**
- * An interaction's options don't match the command's definition, usually
- * because the command registered with Discord is out of date.
+ * Thrown when an incoming interaction's options do not match the command's
+ * definition, usually because commands have not been synced with Discord after
+ * a change. Inspect `error.issues` for each mismatch.
+ *
+ * @example
+ * ```ts
+ * import { ValidationError } from "discord0";
+ *
+ * app.onError((error) => {
+ *   if (error instanceof ValidationError) console.error(error.issues);
+ * });
+ * ```
+ *
+ * @see [INVALID_COMMAND_OPTIONS](https://discord0.babyak.dev/reference/errors/#invalid_command_options)
  */
 export class ValidationError extends Discord0Error {
   override name = "ValidationError";

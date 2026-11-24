@@ -4,7 +4,6 @@
   "description": "Minimal /ping slash command replying with Pong!",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

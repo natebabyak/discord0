@@ -9,9 +9,3 @@ the message in place.
 - **Parameterized custom IDs** with `createCustomId("counter:{action}:{count}")`
   so state travels in the button ID with no database needed.
 - **In-place updates** with `c.update()`.
-
-## Run the tests
-
-```sh
-bun test
-```

@@ -24,6 +24,13 @@ function message(data: string | MessageData): MessageData {
   return typeof data === "string" ? { content: data } : data;
 }
 
+/**
+ * Base context shared by {@link CommandContext}, {@link ComponentContext}, and
+ * {@link ModalContext}. Provides `reply()`, `replyEphemeral()`, `defer()`,
+ * `editReply()`, `followUp()`, `locale`, and `requireEntitlement()`.
+ *
+ * @see [Deferred work](https://discord0.babyak.dev/guides/deferred-work/)
+ */
 export class InteractionContext<
   I extends MessageInteraction = MessageInteraction,
 > {

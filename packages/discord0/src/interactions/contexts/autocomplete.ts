@@ -24,6 +24,19 @@ function findFocused(
   return undefined;
 }
 
+/**
+ * Context passed to `app.autocomplete()` handlers. Read `c.focused` for the
+ * option being typed and return choices or call `c.choices()`.
+ *
+ * @example
+ * ```ts
+ * app.autocomplete("docs", (c) => [
+ *   { name: `Search "${c.focused?.value ?? ""}"`, value: "search" },
+ * ]);
+ * ```
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ */
 export class AutocompleteContext {
   #acknowledged = false;
   constructor(

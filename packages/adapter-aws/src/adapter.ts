@@ -5,8 +5,19 @@ import { toAwsCron } from "./cron";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
- * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
- * with this package's `aws(app)` and uploads it.
+ * AWS Lambda deployment adapter for `discord0.config.ts`.
+ * `discord0 deploy` bundles the app with `aws(app)` behind a Lambda Function
+ * URL (`RESPONSE_STREAM`) and uploads it with Serverless Framework v3.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-aws";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [AWS Lambda adapter](https://discord0.babyak.dev/adapters/aws/)
  */
 export default function adapter(): HostedAdapter {
   return {

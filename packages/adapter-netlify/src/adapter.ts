@@ -18,8 +18,19 @@ function functionPath(webhooks: readonly WebhookData[]) {
 }
 
 /**
- * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
- * with this package's `netlify(app)` and uploads it.
+ * Netlify Functions deployment adapter for `discord0.config.ts`.
+ * `discord0 deploy` bundles the app with `netlify(app)` and uploads it with
+ * Netlify CLI.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-netlify";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [Netlify Functions adapter](https://discord0.babyak.dev/adapters/netlify/)
  */
 export default function adapter(): HostedAdapter {
   return {

@@ -9,9 +9,3 @@ Right-click **User** and **Message** context menu commands.
 - **Message context menu** (`app.message`) reading the target message from
   `c.interaction.data.resolved.messages`.
 - **Ephemeral replies** with `c.replyEphemeral()`.
-
-## Run the tests
-
-```sh
-bun test
-```

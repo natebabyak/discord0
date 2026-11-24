@@ -8,7 +8,11 @@ import type { EventContext } from "./context";
 
 type Awaitable<T> = T | Promise<T>;
 
-/** The `data` of each webhook event type, by its `event.type`. */
+/**
+ * Maps known Discord webhook event names to their typed `event.data` payloads.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
+ */
 export interface EventDataMap {
   APPLICATION_AUTHORIZED: APIWebhookEventApplicationAuthorizedData;
   APPLICATION_DEAUTHORIZED: APIWebhookEventApplicationDeauthorizedData;
@@ -19,17 +23,27 @@ export interface EventDataMap {
 }
 
 /**
- * A webhook event type, such as `APPLICATION_AUTHORIZED`. Types without typed
- * data, such as `LOBBY_MESSAGE_CREATE`, are accepted with `unknown` data.
+ * Discord webhook event name accepted by `app.event()`, such as
+ * `"APPLICATION_AUTHORIZED"`. Unknown event names are accepted with `unknown` data.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */
 export type EventType = keyof EventDataMap | (string & {});
 
-/** The `data` a handler for `Type` receives. */
+/**
+ * Typed `c.data` payload for a Discord webhook event {@link EventType}.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
+ */
 export type EventData<Type extends string> = Type extends keyof EventDataMap
   ? EventDataMap[Type]
   : unknown;
 
-/** The `event` object of a signed webhook event, as Discord sends it. */
+/**
+ * Inner `event` payload of a signed Discord webhook event request.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
+ */
 export interface EventBody<Type extends string = string> {
   type: Type;
   /** When the event occurred, in ISO 8601. */
@@ -38,8 +52,10 @@ export interface EventBody<Type extends string = string> {
 }
 
 /**
- * A signed webhook event request body. Type `0` is Discord's PING, sent when
- * the Webhook Events URL is saved; type `1` carries an `event`.
+ * Signed Discord webhook event HTTP request body passed to `app.dispatchEvent()`.
+ * Type `0` is Discord's PING; type `1` carries an `event`.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */
 export interface DiscordEvent<Type extends string = string> {
   version: 1;
@@ -48,7 +64,11 @@ export interface DiscordEvent<Type extends string = string> {
   event?: EventBody<Type>;
 }
 
-/** The events endpoint, as `discord0 deploy` reads it from `app.events`. */
+/**
+ * Events endpoint metadata exposed on `app.events` and read by `discord0 deploy`.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
+ */
 export interface EventsData {
   /** The Webhook Events URL path, such as `/events`. */
   readonly path: string;
@@ -56,7 +76,12 @@ export interface EventsData {
   readonly types: readonly string[];
 }
 
-/** The return value is ignored; a thrown error or rejection is logged. */
+/**
+ * Handler registered with `app.event()`. Return values are ignored; thrown
+ * errors are logged.
+ *
+ * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
+ */
 export type EventHandler<Type extends string = string> = (
   c: EventContext<Type>,
 ) => Awaitable<unknown>;

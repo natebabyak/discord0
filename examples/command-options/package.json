@@ -4,7 +4,6 @@
   "description": "Typed slash command options with required values, bounds, and optional ephemeral replies.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

@@ -3,14 +3,21 @@ import type { WebhookContext, WebhookRequest } from "./context";
 type Awaitable<T> = T | Promise<T>;
 
 /**
- * Checks that a request came from the outside API, such as by its HMAC
- * signature. Return `true` to accept it, `false` to answer `401`, or a
- * `Response` to answer with that instead. A verifier that throws answers `401`.
+ * Verifies an incoming outside-API webhook request before its handler runs.
+ * Return `true` to accept, `false` to reply `401`, or a custom `Response`.
+ * Throwing also replies `401`.
+ *
+ * @see [Verifying webhook requests](https://discord0.babyak.dev/guides/webhooks/#verifying-requests)
  */
 export type WebhookVerifier = (
   request: WebhookRequest,
 ) => Awaitable<boolean | Response>;
 
+/**
+ * Options passed as the second argument to `app.webhook(path, options, handler)`.
+ *
+ * @see [Outside-API webhooks](https://discord0.babyak.dev/guides/webhooks/)
+ */
 export interface WebhookOptions {
   /**
    * Checks each request before the handler runs. Pass `false` to accept
@@ -23,15 +30,31 @@ export interface WebhookOptions {
   maxBodyBytes?: number;
 }
 
+/**
+ * Object form of `app.webhook(config, handler)` combining `path` with
+ * {@link WebhookOptions}.
+ *
+ * @see [Outside-API webhooks](https://discord0.babyak.dev/guides/webhooks/)
+ */
 export interface WebhookConfig extends WebhookOptions {
   /** The exact path to serve, such as `/webhooks/github`. */
   path: string;
 }
 
-/** Return a `Response`, or nothing to answer `204 No Content`. */
+/**
+ * Handler for an `app.webhook()` route. Return a `Response`, or return nothing
+ * to answer `204 No Content`.
+ *
+ * @see [The webhook context](https://discord0.babyak.dev/guides/webhooks/#the-webhook-context)
+ */
 export type WebhookHandler = (c: WebhookContext) => Awaitable<Response | void>;
 
-/** A registered webhook route, as `discord0 deploy` reads it from `app.webhooks`. */
+/**
+ * Registered webhook route metadata exposed on `app.webhooks` and read by
+ * `discord0 deploy`.
+ *
+ * @see [How each host routes webhooks](https://discord0.babyak.dev/guides/webhooks/#how-each-host-routes-webhooks)
+ */
 export interface WebhookData {
   readonly path: string;
   readonly methods: readonly string[];

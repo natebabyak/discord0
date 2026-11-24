@@ -180,7 +180,7 @@ app.event("APPLICATION_AUTHORIZED", (c) => {
 ### Localization & entitlements
 
 Localize replies with `c.locale` and gate premium commands with
-`c.requireEntitlement()`. ([Example](examples/localization-and-entitlements))
+`c.requireEntitlement()`.
 
 ```ts
 app.command("pro", "Premium feature", async (c) => {
@@ -208,9 +208,6 @@ Share Discord's global rate limit across serverless isolates.
 ```ts
 const app = new Discord({ rateLimitStore: new MemoryRateLimitStore() }); // or Redis / Durable Object
 ```
-
-For a full app combining sub-apps, Components v2, modals, autocomplete, and
-context menus, see [`examples/tickets`](examples/tickets).
 
 ## Deployment
 

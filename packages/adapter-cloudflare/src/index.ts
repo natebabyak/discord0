@@ -6,7 +6,12 @@ import {
   type TaskApplication,
 } from "discord0";
 
-/** The `controller` Workers passes to `scheduled()` when a Cron Trigger fires. */
+/**
+ * The `controller` Cloudflare Workers passes to `scheduled()` when a Cron
+ * Trigger fires.
+ *
+ * @see [Cloudflare Workers scheduled tasks](https://discord0.babyak.dev/adapters/cloudflare/#scheduled-tasks)
+ */
 export interface ScheduledController {
   /** The trigger's cron expression, as written in `triggers.crons`. */
   cron: string;
@@ -15,8 +20,10 @@ export interface ScheduledController {
 }
 
 /**
- * Worker cold starts are typically tens of milliseconds, so the global
- * 2000ms auto-defer default still fits Discord's 3s window.
+ * Default `autoDeferAfterMs` (2000ms) applied on Cloudflare Workers when left
+ * unset on `new Discord()`.
+ *
+ * @see [Cloudflare Workers deferred work](https://discord0.babyak.dev/adapters/cloudflare/#deferred-work)
  */
 export const defaultAutoDeferAfterMs = 2000;
 
@@ -38,12 +45,18 @@ function prepare(app: FetchApplication) {
 }
 
 /**
- * A module Worker. Pass a factory to build the app from explicit bindings;
- * it runs per request, so cache the app yourself to reuse in-memory rate
- * limits within one isolate (or pass `rateLimitStore` to share across many).
+ * Wraps a `Discord` app (or a `(env) => app` factory for explicit Worker
+ * bindings) into a Cloudflare Module Worker exporting `fetch` and `scheduled`.
  *
- * `scheduled()` runs every `app.task()` whose expression matches the Cron
- * Trigger that fired, so tasks sharing a schedule share one trigger.
+ * @example
+ * ```ts
+ * import { cloudflare } from "@discord0/adapter-cloudflare";
+ * import app from "./index";
+ *
+ * export default cloudflare(app);
+ * ```
+ *
+ * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export function cloudflare<Env = unknown>(
   application: FetchApplication | ((env: Env) => FetchApplication),

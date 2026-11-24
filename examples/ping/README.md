@@ -6,10 +6,3 @@ with `Pong!`.
 ## Features shown
 
 - **Slash command** (`app.command`) with a string shorthand reply.
-- **Offline test** with `createTestClient` from `discord0/testing`.
-
-## Run the tests
-
-```sh
-bun test
-```

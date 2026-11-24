@@ -2,7 +2,12 @@ import { Discord0Error } from "../../errors";
 /** Sync or async; remote stores return Promises, in-memory stores stay sync. */
 export type MaybeAsync<T> = T | Promise<T>;
 
-/** Per-bucket remaining count and when the bucket may accept requests again. */
+/**
+ * Per-bucket remaining request count and reset timestamp stored by a
+ * {@link RateLimitStore}.
+ *
+ * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
+ */
 export interface RateLimitBucket {
   /** Requests left in this bucket; `0` means wait until `resetAt`. */
   remaining: number;
@@ -11,12 +16,18 @@ export interface RateLimitBucket {
 }
 
 /**
- * Optional shared backing for rate-limit state across concurrent clients that
- * share a bot token (for example, many serverless isolates).
+ * Shared backing store for Discord rate-limit state across concurrent
+ * serverless isolates sharing one bot token. Pass an instance to
+ * `new Discord({ rateLimitStore })`.
  *
- * The limiter keeps a local cache of bucket resets and global holds. It skips
- * the store when that cache already requires waiting, so a remote backend does
- * not add a round trip to every request that was already going to wait.
+ * @example
+ * ```ts
+ * import { Discord, MemoryRateLimitStore } from "discord0";
+ *
+ * const app = new Discord({ rateLimitStore: new MemoryRateLimitStore() });
+ * ```
+ *
+ * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export interface RateLimitStore {
   getRouteHash(route: string): MaybeAsync<string | undefined>;
@@ -44,8 +55,20 @@ const GLOBAL_LIMIT = 50;
 const GLOBAL_WINDOW_MS = 1000;
 
 /**
- * In-process store. Pass the same instance to multiple REST clients to share
- * one global cap; the rate limiter's default is a private instance per client.
+ * In-process {@link RateLimitStore}. Share one instance across multiple
+ * `Discord` apps in the same process or tests to coordinate Discord's 50 req/s
+ * global limit; for multi-isolate serverless hosts, implement {@link RateLimitStore}
+ * with Redis or a Durable Object.
+ *
+ * @example
+ * ```ts
+ * import { Discord, MemoryRateLimitStore } from "discord0";
+ *
+ * const rateLimitStore = new MemoryRateLimitStore();
+ * const app = new Discord({ rateLimitStore });
+ * ```
+ *
+ * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export class MemoryRateLimitStore implements RateLimitStore {
   readonly #routes = new Map<string, string>();

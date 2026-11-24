@@ -4,7 +4,6 @@
   "description": "Scheduled tasks with discord0, tested with discord0/testing.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

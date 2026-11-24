@@ -14,9 +14,3 @@ without setting up a separate REST client.
 - **Discord webhook delivery** (`c.executeWebhook`) so alerts post without a bot
   token.
 - **Route introspection** (`app.webhooks`) exposed through `/webhooks`.
-
-## Run the tests
-
-```sh
-bun test
-```

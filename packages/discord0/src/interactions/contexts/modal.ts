@@ -10,6 +10,20 @@ import type { DiscordREST } from "../../rest/types";
 import type { EditMessageData, Respond } from "../types";
 import { InteractionContext } from "./interaction";
 
+/**
+ * Context passed to `app.modal()` handlers when a user submits a modal. Read
+ * submitted text inputs with `c.text(customId)` and reply or update the source
+ * message with `c.reply()` or `c.update()`.
+ *
+ * @example
+ * ```ts
+ * app.modal("feedback", (c) =>
+ *   c.replyEphemeral(`Received: ${c.text("subject")}`),
+ * );
+ * ```
+ *
+ * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ */
 export class ModalContext<
   Params extends CustomIdParams = Record<never, never>,
 > extends InteractionContext<APIModalSubmitInteraction> {

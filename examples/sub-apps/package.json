@@ -4,7 +4,6 @@
   "description": "Splitting commands into a sub-app and mounting it with app.route().",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

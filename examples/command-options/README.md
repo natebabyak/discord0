@@ -8,9 +8,3 @@ A single `/roll` slash command with typed required and optional options.
   `String`, `Boolean`).
 - **Option bounds** (`min_value` and `max_value`).
 - **Conditional ephemeral replies** with `c.replyEphemeral()`.
-
-## Run the tests
-
-```sh
-bun test
-```

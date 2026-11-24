@@ -18,7 +18,12 @@ import { addDevCommand } from "./package-manager";
 import type { TaskData } from "./tasks/types";
 import type { WebhookData } from "./webhooks/types";
 
-/** What `files()` receives about the project being deployed. */
+/**
+ * Project metadata passed to an adapter's `files()` and `entry()` hooks during
+ * `discord0 deploy`.
+ *
+ * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
+ */
 export interface DeploymentProject {
   /** The package name, made safe for host project names. */
   name: string;
@@ -31,7 +36,11 @@ export interface DeploymentProject {
   webhooks: readonly WebhookData[];
 }
 
-/** How a host runs an app's scheduled tasks. */
+/**
+ * Describes how a deployment adapter runs `app.task()` schedules.
+ *
+ * @see [How each host runs tasks](https://discord0.babyak.dev/guides/scheduled-tasks/#how-each-host-runs-tasks)
+ */
 export interface AdapterTasks {
   /** Whether the host honors each task's IANA time zone; otherwise it runs schedules in UTC. */
   timezones: boolean;
@@ -66,7 +75,12 @@ interface AdapterBase {
   tasks?: AdapterTasks;
 }
 
-/** An adapter whose build `discord0 deploy` uploads with the provider's CLI. */
+/**
+ * Adapter whose build `discord0 deploy` uploads using a provider CLI
+ * (Cloudflare, Vercel, Netlify, AWS).
+ *
+ * @see [Switching adapters](https://discord0.babyak.dev/guides/switching-adapters/)
+ */
 export interface HostedAdapter extends AdapterBase {
   /** The provider CLI and its arguments that upload the build directory, as run by `npx`. */
   command(options: { prod: boolean }): string[];
@@ -76,15 +90,29 @@ export interface HostedAdapter extends AdapterBase {
   urlHint: string;
 }
 
-/** An adapter whose build is a server you run yourself. */
+/**
+ * Adapter whose build is a standalone server you run yourself (Node.js, Bun).
+ *
+ * @see [Switching adapters](https://discord0.babyak.dev/guides/switching-adapters/)
+ */
 export interface SelfHostedAdapter extends AdapterBase {
   /** The command, run in the build directory, that starts the server. */
   start: string[];
 }
 
 /**
- * What an adapter package's default export returns. Set it as `adapter` in
- * `discord0.config.ts`, like `adapter: adapter()`.
+ * Deployment adapter returned by an `@discord0/adapter-*` package's default
+ * export and configured as `adapter` in `discord0.config.ts`.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-cloudflare";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [Switching adapters](https://discord0.babyak.dev/guides/switching-adapters/)
  */
 export type Adapter = HostedAdapter | SelfHostedAdapter;
 
@@ -284,7 +312,20 @@ function checkTasks(adapter: Adapter, tasks: readonly TaskData[]) {
       );
 }
 
-/** Build only application code, never copy local env files or the source tree. */
+/**
+ * Bundles an app entry point and writes the host config files for `adapter`
+ * into `.discord0/<adapter.name>`. Used internally by `discord0 deploy`.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-cloudflare";
+ * import { buildDeployment } from "discord0";
+ *
+ * const result = await buildDeployment(adapter(), "src/index.ts");
+ * ```
+ *
+ * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
+ */
 export async function buildDeployment(
   adapter: Adapter,
   entry: string,
@@ -436,6 +477,12 @@ export async function buildDeployment(
   return { directory: output, tasks, webhooks, events, notes };
 }
 
+/**
+ * Extracts the deployed `/interactions` HTTPS endpoint URL from a provider
+ * CLI's stdout/stderr using `adapter.urlPatterns`.
+ *
+ * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
+ */
 export function deploymentEndpoint(
   adapter: Pick<HostedAdapter, "urlPatterns">,
   output: string,
@@ -468,6 +515,12 @@ export function eventsEndpoint(endpoint: string, events: EventsData) {
   return new URL(events.path, endpoint).href;
 }
 
+/**
+ * Returns a human-readable hint explaining where to find the deployed endpoint
+ * URL when {@link deploymentEndpoint} cannot parse it from CLI output.
+ *
+ * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
+ */
 export function deploymentHint(adapter: Pick<HostedAdapter, "urlHint">) {
   return `Could not find a deployment URL. Use ${adapter.urlHint} and append /interactions.`;
 }

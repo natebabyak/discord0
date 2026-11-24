@@ -19,8 +19,19 @@ function rewrites(webhooks: readonly WebhookData[]) {
 }
 
 /**
- * Set as `adapter` in discord0.config.ts. `discord0 deploy` bundles the app
- * with this package's `vercel(app)` and uploads it.
+ * Vercel Functions deployment adapter for `discord0.config.ts`.
+ * `discord0 deploy` bundles the app with `vercel(app)` and deploys it with the
+ * Vercel CLI.
+ *
+ * @example
+ * ```ts
+ * import adapter from "@discord0/adapter-vercel";
+ * import { defineConfig } from "discord0";
+ *
+ * export default defineConfig({ adapter: adapter() });
+ * ```
+ *
+ * @see [Vercel Functions adapter](https://discord0.babyak.dev/adapters/vercel/)
  */
 export default function adapter(): HostedAdapter {
   return {

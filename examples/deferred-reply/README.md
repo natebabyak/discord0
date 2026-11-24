@@ -8,9 +8,3 @@ Discord's 3-second interaction window.
 - **Deferring a reply** with `await c.defer()` before slow async work.
 - **Updating the deferred reply** with `c.editReply()`.
 - **Sending an extra message** with `c.followUp()`.
-
-## Run the tests
-
-```sh
-bun test
-```

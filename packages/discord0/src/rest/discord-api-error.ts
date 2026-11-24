@@ -67,9 +67,22 @@ function redact(path: string): string {
 }
 
 /**
- * Discord's API rejected a request. `status` is the HTTP status, `code` is
- * Discord's JSON error code (see Discord's error code table), and `errors` is
- * its field-by-field detail, which the message also lists.
+ * Thrown when Discord's REST API rejects a request. Inspect `status` (HTTP
+ * status), `code` (Discord JSON error code), `errors` (field-level validation
+ * details), and `hint` (likely fix).
+ *
+ * @example
+ * ```ts
+ * import { DiscordAPIError } from "discord0";
+ *
+ * app.onError((error) => {
+ *   if (error instanceof DiscordAPIError) {
+ *     console.error(error.status, error.code, error.hint);
+ *   }
+ * });
+ * ```
+ *
+ * @see [DISCORD_API_ERROR](https://discord0.babyak.dev/reference/errors/#discord_api_error)
  */
 export class DiscordAPIError extends Error {
   /** The fixed discord0 error code; Discord's own code is in `code`. */

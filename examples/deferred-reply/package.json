@@ -4,7 +4,6 @@
   "description": "Deferring a slow slash command, editing the deferred reply, and sending a follow-up.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {

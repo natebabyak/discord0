@@ -4,7 +4,6 @@
   "description": "Discord HTTP webhook events (installs and entitlements) with no Gateway connection.",
   "type": "module",
   "scripts": {
-    "test": "bun test",
     "typecheck": "bun check"
   },
   "dependencies": {
