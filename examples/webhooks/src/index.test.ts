@@ -75,7 +75,7 @@ test("POST /webhooks/github verifies HMAC and posts release cards via waitUntil"
   const call = client.calls[before];
   expect(call?.method).toBe("POST");
   expect(call?.path).toBe(`/channels/${CHANNEL_ID}/messages`);
-  expect((call?.body as { flags?: number }).flags).toBe(
+  expect((call?.body as { flags?: number } | undefined)?.flags).toBe(
     MessageFlags.IsComponentsV2,
   );
   expect(JSON.stringify(call?.body)).toContain("acme/discord0 v0.2.0");

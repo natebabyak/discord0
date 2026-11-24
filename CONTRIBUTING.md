@@ -16,11 +16,11 @@ bun install --frozen-lockfile
 
 | Command                 | What it does                                                                     |
 | ----------------------- | -------------------------------------------------------------------------------- |
-| `bun lint`              | Bun's built-in linter (Bun canary only, for now)                                 |
+| `bun run lint`          | Lints the repo with `oxlint`                                                     |
+| `bun run format`        | Formats the repo with `oxfmt`                                                    |
+| `bun run format:check`  | Checks formatting with `oxfmt --check`                                           |
 | `bun run typecheck`     | `bun check` in every package                                                     |
 | `bun run test`          | `bun test` in every package                                                      |
-| `bun run format`        | `bun fmt`                                                                        |
-| `bun run format:check`  | `bun fmt --check`                                                                |
 | `bun run test:starter`  | Packs every package, generates a starter, installs, and builds each target       |
 | `bun run test:managers` | Follows the README with npm, pnpm, Yarn, and Bun (needs Node.js, pnpm, and Yarn) |
 | `bun run build`         | Builds the docs site in `apps/docs`                                              |
@@ -30,18 +30,12 @@ bun install --frozen-lockfile
 
 ## Conventions
 
-- **Formatting and linting.** Settings live in the `[fmt]` and `[lint]`
-  sections of `bunfig.toml`, which skip the generated Discord OpenAPI types.
-- **`bun lint` is canary-only.** CI runs it with Bun canary in a separate job.
-  On stable Bun it fails with `Script not found "lint"`. Don't add a `lint`
-  package script that calls `bun lint`: on stable Bun, that script calls itself
-  forever.
+- **Formatting and linting.** Configured in `.oxfmtrc.json` and `.oxlintrc.json`,
+  which skip the generated Discord OpenAPI types.
 - **OpenAPI types.** Regenerate them (exported as `discord0/openapi`) with
   `bun run openapi` in `packages/discord0`.
 - **Errors.** Throw `Discord0Error` with a code from `src/errors.ts`. Run
   `bun run errors:docs` in `packages/discord0` after changing the catalog.
-  [AGENTS.md](AGENTS.md#errors) has the full rules.
-- **Changelog.** Record user-facing changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## Packaging and publishing
 
@@ -60,5 +54,4 @@ bun install --frozen-lockfile
 ## Docs site
 
 `apps/docs` is a [Starlight](https://starlight.astro.build) site that can use
-Svelte components through `@astrojs/svelte`. It isn't deployed or published to
-npm yet; run it locally with `bun run docs`.
+Svelte components through `@astrojs/svelte`. Run it locally with `bun run docs`.

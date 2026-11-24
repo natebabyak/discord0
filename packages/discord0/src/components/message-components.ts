@@ -79,7 +79,10 @@ export type ComponentMessageData = ComponentMessageOptions & {
 
 function copy<
   T extends
-    MessageComponent | ButtonComponent | SelectComponent | ThumbnailComponent,
+    | MessageComponent
+    | ButtonComponent
+    | SelectComponent
+    | ThumbnailComponent,
 >(component: T): T {
   validateComponent(component);
   return structuredClone(component);
