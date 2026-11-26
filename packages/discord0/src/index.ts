@@ -12,7 +12,7 @@
  * export default app;
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [discord0 documentation](https://discord0.babyak.dev/)
  * @packageDocumentation
  */
 export {

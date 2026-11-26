@@ -84,7 +84,7 @@ const url = (page: Page) => `${site}/${page.slug}/`;
 const index = [
   "# discord0",
   "",
-  "> A minimal, Hono-style router for Discord HTTP interactions on serverless hosts (Cloudflare Workers, Vercel, Netlify, AWS Lambda, Node.js, Bun). No Gateway connection.",
+  "> The Discord application framework that scales to zero. It answers Discord HTTP interactions on serverless hosts (Cloudflare Workers, Vercel, Netlify, AWS Lambda, Node.js, Bun), with no Gateway connection.",
   "",
   "Agents: the package ships a primer at `node_modules/discord0/skills/discord0/SKILL.md` and the error reference at `node_modules/discord0/ERRORS.md`. Every discord0 error starts with a code such as `[DUPLICATE_COMMAND]`, which has a section in the [error reference](" +
     `${site}/reference/errors/).`,

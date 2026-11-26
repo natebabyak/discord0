@@ -1,6 +1,6 @@
 ---
 name: discord0
-description: Build, test, debug, and deploy Discord bots with discord0, a Hono-style router for Discord HTTP interactions on serverless hosts. Use when code imports "discord0" or "@discord0/adapter-*", when a discord0 error code such as [DUPLICATE_COMMAND] appears, or when adding slash commands, components, modals, tasks, or webhooks to a discord0 app.
+description: Build, test, debug, and deploy Discord bots with discord0, the Discord application framework that scales to zero on serverless hosts. Use when code imports "discord0" or "@discord0/adapter-*", when a discord0 error code such as [DUPLICATE_COMMAND] appears, or when adding slash commands, components, modals, tasks, or webhooks to a discord0 app.
 ---
 
 # discord0

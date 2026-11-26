@@ -12,9 +12,8 @@ export default defineConfig({
   },
   integrations: [
     starlight({
-      title: "Discord0",
-      description:
-        "A minimal, Hono-style router for Discord HTTP interactions, deployed to serverless hosts.",
+      title: "discord0",
+      description: "The Discord application framework that scales to zero.",
       logo: { src: "./src/assets/logo.svg", replacesTitle: false },
       social: [
         {
@@ -30,6 +29,7 @@ export default defineConfig({
         {
           label: "Start here",
           items: [
+            { slug: "start/about" },
             { slug: "start/quick-start" },
             { slug: "start/credentials" },
             { slug: "start/local-development" },

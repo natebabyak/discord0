@@ -7,7 +7,7 @@ sidebar:
 
 Discord waits only 3 seconds for the first response to an interaction. A
 handler that takes longer, such as one that calls another API, has to
-acknowledge the interaction first and send its reply later. Discord0 does that
+acknowledge the interaction first and send its reply later. discord0 does that
 for you, and each adapter keeps the host running until the reply is sent.
 
 ## Automatic deferral

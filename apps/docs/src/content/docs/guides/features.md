@@ -6,7 +6,7 @@ sidebar:
 ---
 
 A feature, such as tickets, can live in its own file as a sub-app, which is a
-plain `Discord` instance. Mount it with `app.route()`, like a sub-app in Hono.
+plain `Discord` instance. Mount it with `app.route()`.
 Discord has no URL paths, so the mount prefix is a command name, and the
 sub-app's commands become its subcommands.
 

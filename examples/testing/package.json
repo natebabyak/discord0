@@ -11,6 +11,7 @@
     "discord0": "workspace:*"
   },
   "devDependencies": {
+    "@discord0/tsconfig": "workspace:*",
     "@types/bun": "latest",
     "typescript": "^7"
   }
