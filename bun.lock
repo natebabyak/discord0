@@ -5,6 +5,7 @@
     "": {
       "name": "discord0-monorepo",
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "oxfmt": "^0.80.0",
         "oxlint": "^1.95.0",
@@ -29,6 +30,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -39,6 +41,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -49,6 +52,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -59,6 +63,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -69,6 +74,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -79,6 +85,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -89,6 +96,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -99,6 +107,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -109,6 +118,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -119,6 +129,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -129,6 +140,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -139,6 +151,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -149,6 +162,7 @@
         "discord0": "workspace:*",
       },
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -272,6 +286,10 @@
       "peerDependencies": {
         "typescript": "^7",
       },
+    },
+    "packages/tsconfig": {
+      "name": "@discord0/tsconfig",
+      "version": "0.0.0",
     },
   },
   "packages": {
@@ -398,6 +416,8 @@
     "@discord0/example-testing": ["@discord0/example-testing@workspace:examples/testing"],
 
     "@discord0/example-webhooks": ["@discord0/example-webhooks@workspace:examples/webhooks"],
+
+    "@discord0/tsconfig": ["@discord0/tsconfig@workspace:packages/tsconfig"],
 
     "@emnapi/core": ["@emnapi/core@1.11.1", "", { "dependencies": { "@emnapi/wasi-threads": "1.2.2", "tslib": "^2.4.0" } }, "sha512-RSvbQmHzdKzNsLYa/wHrbc3KN4sYLKAdPZxqiM2HATqv/SBk2/ENSHpvXGaLOMcsAyz0poEGqkmmKYG3OWiJEQ=="],
 

@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-Every Discord0 app needs a Discord application. Locally, the starter keeps its
+Every discord0 app needs a Discord application. Locally, the starter keeps its
 credentials in `.env`. `discord0 dev`, `discord0 sync`, `discord0 task`, and the
 command sync after `discord0 deploy` load `.env` and then `.env.local`. Your
 `.env` never leaves your machine. `discord0 deploy` doesn't upload it or pass

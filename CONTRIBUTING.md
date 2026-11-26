@@ -35,13 +35,21 @@ contacts Discord.
   which skip the generated Discord OpenAPI types.
 - **OpenAPI types.** Regenerate them (exported as `discord0/openapi`) with
   `bun run openapi` in `packages/discord0`.
+- **TypeScript config.** Every package and example extends
+  `@discord0/tsconfig/base.json` from `packages/tsconfig`. Examples list
+  `"@discord0/tsconfig": "workspace:*"` in their `devDependencies`. Published
+  packages resolve it from the root `package.json` instead, so their packed
+  manifests never name the private package. The starter
+  in `packages/discord0/template` keeps its own `tsconfig.json`, since it ships
+  to users.
 - **Errors.** Throw `Discord0Error` with a code from `src/errors.ts`. Run
   `bun run errors:docs` in `packages/discord0` after changing the catalog.
 
 ## Packaging and publishing
 
-- Packages publish their TypeScript source. All seven packages share one
-  version, currently `0.1.0-alpha.0`.
+- Packages publish their TypeScript source. All seven published packages
+  share one version, currently `0.1.0-alpha.0`. `@discord0/tsconfig` is
+  private and never published.
 - The `discord0` binary is `bin/discord0.js`, plain JavaScript so Node.js can
   start it from `npx`. It runs the TypeScript CLI on Bun, falling back to the
   `@oven/bun-*` binary pinned in `optionalDependencies`. Keep that pin at the

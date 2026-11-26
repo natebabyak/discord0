@@ -1,8 +1,8 @@
 The first alpha pre-release of discord0. APIs can change between alpha releases
 without notice.
 
-discord0 is a Hono-style router for Discord HTTP interactions on serverless
-hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`, `task`, and
+discord0 is the Discord application framework that scales to zero: a router
+for Discord HTTP interactions on serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`, `task`, and
 `test`). Create a project with `npx discord0 init my-bot`.
 
 ### Added

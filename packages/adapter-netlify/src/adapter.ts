@@ -55,7 +55,7 @@ export default function adapter(): HostedAdapter {
         type: "module",
         engines: { node: "22.x" },
       }),
-      "public/index.html": "Discord0 interactions endpoint: /interactions\n",
+      "public/index.html": "discord0 interactions endpoint: /interactions\n",
       "netlify.toml":
         '[build]\n  publish = "public"\n[functions]\n  directory = "functions"\n  node_bundler = "esbuild"\n',
       // One scheduled function per task; Netlify reads config.schedule from each file.
