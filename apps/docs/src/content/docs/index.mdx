@@ -34,9 +34,9 @@ export default app;
     [adapter](/guides/switching-adapters/).
   </Card>
   <Card title="Slow handlers just work" icon="seti:clock">
-    Handlers that take longer than two seconds are deferred for you, and the
-    adapter keeps the host alive until the reply is sent. [Deferred
-    work](/guides/deferred-work/) explains the limits.
+    A slow handler is deferred for you before Discord's three-second deadline,
+    and the adapter keeps the host alive until the reply is sent. [Deferred
+    work](/guides/deferred-work/) explains each host's limits.
   </Card>
   <Card title="Local first" icon="laptop">
     `discord0 dev` serves `/interactions` with hot reload and syncs your

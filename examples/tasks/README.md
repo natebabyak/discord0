@@ -7,5 +7,5 @@ command to run the same task on demand.
 
 - **Cron schedules** (`app.task("standup", "45 12 * * 1-5", ...)`), using
   `c.scheduledTime` and `c.send()`.
-- **Manual triggers with deferral**: `/standup` defers privately
+- **Manual triggers with deferral.** `/standup` defers privately
   (`c.defer(true)`) and calls `app.runTask("standup")`.

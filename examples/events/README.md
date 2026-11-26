@@ -7,6 +7,6 @@ connection.
 
 - **Typed event handlers** (`app.event`) for `APPLICATION_AUTHORIZED`,
   `APPLICATION_DEAUTHORIZED`, `ENTITLEMENT_CREATE`, and `ENTITLEMENT_DELETE`.
-- **Multiple handlers per event type**: a mounted sub-app attaches a second
-  `APPLICATION_AUTHORIZED` handler that runs alongside the main handler.
+- **Multiple handlers per event type.** A mounted sub-app adds a second
+  `APPLICATION_AUTHORIZED` handler that runs alongside the main one.
 - **Posting from event handlers** with `c.send()` and `c.executeWebhook()`.

@@ -34,8 +34,10 @@ app.webhook(
 );
 ```
 
-`discord0 deploy` routes the path to the app on every host, and prints its URL
-next to the Interactions endpoint. Give that URL to the outside service.
+`discord0 deploy` routes the path to the app on every host. Hosted adapters
+print each `Webhook endpoint` URL after the `Interactions endpoint` line, and
+the Node.js and Bun servers log each webhook URL when they start. Give that URL
+to the outside service.
 
 `/interactions` stays Discord's signed interactions endpoint. A webhook route
 never reaches it, and Discord's Ed25519 check never runs on a webhook route.
@@ -43,8 +45,8 @@ never reaches it, and Discord's Ed25519 check never runs on a webhook route.
 ## Verifying requests
 
 `verify` runs before the handler, with the request and its raw body. It's
-required: pass `false` only for a route that checks requests itself or needs
-no check.
+required. Pass `false` only for a route that checks requests itself or needs no
+check.
 
 | The verifier returns | The response           |
 | -------------------- | ---------------------- |
@@ -57,12 +59,16 @@ no check.
 header that carries the signature, and `prefix` to any text before it.
 `encoding` is `hex` (the default) or `base64`, and `algorithm` is `SHA-256`
 (the default), `SHA-1`, or `SHA-512`. Pass `secret` as a function to read it on
-each request; while it's unset, requests answer `503`.
+each request. While the secret is unset or empty, requests answer `503`.
 
-Services that sign more than the body, such as Stripe, which signs
-`<timestamp>.<body>`, need a verifier of their own. Its argument has `body` (the
-raw bytes), `text()`, `json()`, `headers`, `method`, and `url`, as the handler's
-`c` does.
+Set `payload` when the service signs more than the raw body. It receives the
+request and returns the signed string or bytes. Slack, for example, signs
+`v0:<timestamp>:<body>`.
+
+A service whose signature header holds several values, such as Stripe's
+`t=<timestamp>,v1=<signature>`, needs a verifier of its own. Its argument has
+`body` (the raw bytes), `text()`, `json()`, `headers`, `method`, and `url`, as
+the handler's `c` does.
 
 ## The webhook context
 
@@ -83,15 +89,17 @@ way it keeps [deferred interaction replies](/guides/deferred-work/) alive.
 
 ## Paths and methods
 
-Paths are exact and static, such as `/webhooks/github`: no parameters, query,
-or trailing slash. Each path is unique across the app and its
-[mounted sub-apps](/guides/features/), and can't be the interactions path.
+Paths are exact and static, such as `/webhooks/github`. Each segment uses
+letters, digits, `.`, `_`, `~`, and `-`, with no parameters, query, or trailing
+slash. Each path is unique across the app and its
+[mounted sub-apps](/guides/features/). It can't be the interactions path
+(`/interactions` by default) or the events path (`/events` by default).
 Requests to any other path answer `404`.
 
 Routes accept `POST` unless you set `methods`, such as `["GET", "POST"]` for a
 service that checks the URL with a `GET` first. Other methods answer `405`.
-Bodies are limited to the app's `maxBodyBytes` (1 MiB by default); set
-`maxBodyBytes` on the route to change that.
+Bodies are limited to the app's `maxBodyBytes` (1 MiB by default), and a larger
+body answers `413`. Set `maxBodyBytes` on the route to change the limit.
 
 ```ts
 app.webhook(

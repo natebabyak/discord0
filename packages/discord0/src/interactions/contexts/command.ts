@@ -11,8 +11,8 @@ import { InteractionContext } from "./interaction";
 
 /**
  * Context passed to `app.command()`, `app.user()`, and `app.message()`
- * handlers. Provides typed `c.options`, `c.reply()`, `c.defer()`,
- * `c.showModal()`, and entitlement/locale helpers.
+ * handlers. Provides typed `c.options`, `c.showModal()`, and everything on
+ * {@link InteractionContext}, such as `c.reply()` and `c.defer()`.
  *
  * @example
  * ```ts
@@ -39,13 +39,18 @@ export class CommandContext<
     this.#options = options;
   }
 
-  /** Option values, typed from the command's option definitions. */
+  /**
+   * Option values, typed from the command's option definitions. discord0
+   * checks them before the handler runs, and a mismatch fails the run with a
+   * `ValidationError`.
+   */
   get options(): Options {
     if (typeof this.#options === "function")
       this.#options = (this.#options as () => Options)();
     return this.#options;
   }
 
+  /** Opens a modal as the initial response. */
   showModal(data: ModalData): Promise<void> {
     return this.acknowledge(
       { type: InteractionResponseType.Modal, data },

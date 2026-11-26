@@ -1,6 +1,6 @@
 # Sub-apps
 
-Splitting commands into a separate file and mounting them as subcommands with
+Splits commands into a separate file and mounts them as subcommands with
 `app.route()`.
 
 ## Features shown

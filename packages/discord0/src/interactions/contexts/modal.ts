@@ -12,8 +12,8 @@ import { InteractionContext } from "./interaction";
 
 /**
  * Context passed to `app.modal()` handlers when a user submits a modal. Read
- * submitted text inputs with `c.text(customId)` and reply or update the source
- * message with `c.reply()` or `c.update()`.
+ * submitted text inputs with `c.text(customId)`, and reply with `c.reply()`
+ * or edit the message the modal was opened from with `c.update()`.
  *
  * @example
  * ```ts
@@ -22,7 +22,7 @@ import { InteractionContext } from "./interaction";
  * );
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Modals in Discord's documentation](https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-response-object-modal)
  */
 export class ModalContext<
   Params extends CustomIdParams = Record<never, never>,
@@ -37,11 +37,15 @@ export class ModalContext<
     super(interaction, rest, respond);
   }
 
+  /** The submitted modal's full custom ID. */
   get customId(): string {
     return this.interaction.data.custom_id;
   }
 
-  /** Supports both legacy action rows and current label-based text inputs. */
+  /**
+   * The submitted value of the text input with `customId`, or `undefined`
+   * when the modal has none. Reads text inputs in labels and in action rows.
+   */
   text(customId: string): string | undefined {
     for (const component of this.interaction.data.components) {
       if (component.type === ComponentType.ActionRow) {
@@ -64,6 +68,10 @@ export class ModalContext<
     return undefined;
   }
 
+  /**
+   * Edits the message the modal was opened from, as the initial response.
+   * Throws `MODAL_WITHOUT_MESSAGE` when a command opened the modal.
+   */
   update(data: string | EditMessageData): Promise<void> {
     if (!this.interaction.message)
       throw new Discord0Error(
@@ -78,6 +86,11 @@ export class ModalContext<
       "updated",
     );
   }
+  /**
+   * Acknowledges the submission without a new message, to edit the source
+   * message later with `c.editReply()`. Throws `MODAL_WITHOUT_MESSAGE` when a
+   * command opened the modal.
+   */
   deferUpdate(): Promise<void> {
     if (!this.interaction.message)
       throw new Discord0Error(

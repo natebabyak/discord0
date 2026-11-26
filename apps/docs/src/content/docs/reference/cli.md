@@ -7,27 +7,33 @@ The `discord0` CLI ships with the `discord0` package. Run it with `npx
 discord0`, `pnpm exec discord0`, `yarn discord0`, or `bun x discord0`, or
 through the starter's package scripts.
 
-The CLI runs on Bun. Started by Bun 1.4.4 or newer, as with `bun dev`, it
-runs there; otherwise it uses the Bun binary that installs with `discord0`, so
-you don't need Bun yourself. With Yarn, the starter's `.yarnrc.yml` installs
-into `node_modules`, since Bun doesn't read Plug'n'Play.
+The CLI runs on Bun. When Bun 1.4.4 or newer starts it, the CLI runs in that
+process. Otherwise it runs on the Bun binary that `discord0` installs as an
+optional dependency (`@oven/bun-<platform>`), so you don't need Bun yourself.
+With Yarn, the starter's `.yarnrc.yml` installs into `node_modules`, because Bun
+doesn't read Plug'n'Play.
 
 Settings in [`discord0.config.ts`](/guides/configuration/) apply when flags
 don't override them.
 
+`-h` or `--help` prints usage. `discord0 sync --help` and
+`discord0 deploy --help` print the options for those commands. `discord0 test
+--help` prints the help for `bun test`.
+
 ## Interactive prompts
 
 When stdin and stdout are both TTYs and `CI` is unset, `discord0` prompts for
-missing arguments — including options that have a default, with the default
-preselected (for example, `init` prompts for the directory and adapter with
-Cloudflare preselected).
+missing arguments. `init` and `sync` prompt even for options that have a
+default, with the default preselected. For example, `init` prompts for the
+directory, then for the adapter with Cloudflare preselected. Run `discord0`
+with no command to pick one from a list.
 
 - Every prompt has a matching flag or argument. Passing a flag skips only that
-  prompt; any other missing values are still prompted.
+  prompt. The CLI still prompts for the other missing values.
 - Prompts work on all platforms, including Windows.
-- With `-y` / `--yes`, `--no-interactive`, `CI` set, or non-TTY stdin/stdout,
-  the CLI never prompts: it uses defaults and errors on missing required
-  values.
+- With `-y`, `--yes`, `--no-interactive`, or `CI` set, or when stdin or stdout
+  isn't a TTY, the CLI never prompts. It uses defaults and exits with an error
+  when a required value is missing.
 
 | Option             | Description                                                                     |
 | ------------------ | ------------------------------------------------------------------------------- |
@@ -60,11 +66,11 @@ Serves the app at `http://127.0.0.1:3000/interactions` (set `PORT` to change
 the port) with hot reload, loading `.env` and `.env.local`. See
 [Local development](/start/local-development/).
 
-| Option         | Description                                                                                       |
-| -------------- | ------------------------------------------------------------------------------------------------- |
-| `--guild <id>` | Sync commands to this server on start and whenever they change. Default: `guild` from the config. |
-| `--no-sync`    | Don't sync commands.                                                                              |
-| `--tunnel`     | Start a Cloudflare Quick Tunnel and print the HTTPS `/interactions` URL for the Developer Portal. |
+| Option         | Description                                                                                                                     |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `--guild <id>` | Sync commands to this server on start and whenever they change. Default: `guild` from the config, unless `sync.dev` is `false`. |
+| `--no-sync`    | Don't sync commands.                                                                                                            |
+| `--tunnel`     | Start a Cloudflare Quick Tunnel and print the HTTPS `/interactions` URL for the Developer Portal.                               |
 
 ## `sync`
 
@@ -141,13 +147,13 @@ projects need no Bun of their own. Options pass through to `bun test`. See
 
 ## Environment variables
 
-| Variable             | Used by                             | Description                                                                  |
-| -------------------- | ----------------------------------- | ---------------------------------------------------------------------------- |
-| `DISCORD_PUBLIC_KEY` | The app                             | Verifies that requests come from Discord.                                    |
-| `DISCORD_BOT_TOKEN`  | The app, `sync`, `dev`, `deploy`    | Sends replies and syncs commands.                                            |
-| `APPLICATION_ID`     | `sync`, `dev`, `deploy`             | Optional. Looked up from the bot token when unset.                           |
-| `DISCORD_GUILD_ID`   | `discord0.config.ts` in the starter | Your test server's ID.                                                       |
-| `PORT`               | `dev`, the Node.js and Bun servers  | The port to listen on. Default: 3000.                                        |
-| `CRON_SECRET`        | The Vercel task route               | Required for scheduled tasks on Vercel.                                      |
-| `DISCORD0_TASKS`     | The Node.js and Bun servers         | `off` stops this server running scheduled tasks.                             |
-| `CI`                 | The CLI                             | When set (anything other than `0` or `false`), disables interactive prompts. |
+| Variable             | Used by                             | Description                                                                            |
+| -------------------- | ----------------------------------- | -------------------------------------------------------------------------------------- |
+| `DISCORD_PUBLIC_KEY` | The app                             | Verifies that requests come from Discord. Falls back to `PUBLIC_KEY`.                  |
+| `DISCORD_BOT_TOKEN`  | The app, `sync`, `dev`, `deploy`    | Sends replies and syncs commands. Falls back to `BOT_TOKEN`.                           |
+| `APPLICATION_ID`     | `sync`, `dev`, `deploy`             | Optional. Falls back to `DISCORD_APPLICATION_ID`, then to a lookup with the bot token. |
+| `DISCORD_GUILD_ID`   | `discord0.config.ts` in the starter | Your test server's ID.                                                                 |
+| `PORT`               | `dev`, the Node.js and Bun servers  | The port to listen on. Default: 3000.                                                  |
+| `CRON_SECRET`        | The Vercel task route               | Required for scheduled tasks on Vercel.                                                |
+| `DISCORD0_TASKS`     | The Node.js and Bun servers         | `off`, `false`, or `0` stops this server from running scheduled tasks.                 |
+| `CI`                 | The CLI                             | Any value other than empty, `0`, or `false` disables interactive prompts.              |

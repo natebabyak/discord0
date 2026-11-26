@@ -7,7 +7,7 @@ sidebar:
 
 Discord can send some events to your app as signed HTTP requests, with no
 Gateway connection. These are
-[webhook events](https://discord.com/developers/docs/events/webhook-events),
+[webhook events](https://docs.discord.com/developers/events/webhook-events),
 such as `APPLICATION_AUTHORIZED` when someone installs the app, and
 `ENTITLEMENT_CREATE` when someone buys a SKU. On a serverless host, they're the
 only way to receive events. Handle one with `app.event()`:
@@ -29,19 +29,21 @@ app.event("ENTITLEMENT_CREATE", (c) => {
 `c.data` is typed by the event type. Types without typed data, such as
 `LOBBY_MESSAGE_CREATE`, are accepted too, with `unknown` data.
 
-## Setting the Webhook Events URL
+## Set the Webhook Events URL
 
 Discord sends webhook events to their own URL, apart from the Interactions
 Endpoint URL. The app serves them at `/events` once it has an `app.event()`
 handler.
 
-1. Deploy. `discord0 deploy` routes `/events` on every host and prints the URL
-   next to the Interactions endpoint:
+1. Deploy. `discord0 deploy` routes `/events` on every host. On a hosted
+   adapter, it prints the URL next to the Interactions endpoint:
 
    ```txt
    Interactions endpoint: https://my-bot.example.workers.dev/interactions
    Webhook Events URL: https://my-bot.example.workers.dev/events
    ```
+
+   On Node.js and Bun, `serve()` logs the URL when the server starts.
 
 2. In the [Developer Portal](https://discord.com/developers/applications), open
    your app's **Webhooks** page, paste that URL into **Endpoint URL**, and save.
@@ -70,8 +72,8 @@ const app = new Discord({ eventsPath: "/discord/events" });
 - An event type may have several handlers, such as one per
   [sub-app](/guides/features/). They run together, and an event with no
   handler is still answered `204`.
-- A handler's error is logged. Discord does not retry an event once it's
-  answered.
+- The app logs a handler's error. Discord retries only events that go
+  unanswered, so it doesn't resend an event whose handler failed.
 
 ## The event context
 
@@ -98,7 +100,16 @@ await app.dispatchEvent({
   event: {
     type: "APPLICATION_AUTHORIZED",
     timestamp: new Date().toISOString(),
-    data: { user, scopes: ["applications.commands"] },
+    data: {
+      user: {
+        id: "456",
+        username: "tester",
+        discriminator: "0",
+        global_name: null,
+        avatar: null,
+      },
+      scopes: ["applications.commands"],
+    },
   },
 });
 ```

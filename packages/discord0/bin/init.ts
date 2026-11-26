@@ -42,19 +42,32 @@ function inside(parent: string, child: string) {
   );
 }
 
-/** A version range when published, or `file:` paths into this checkout. */
+/** The adapter's directory when it sits next to this package, as in this checkout. */
+async function localAdapter(adapter: AdapterName) {
+  const directory = join(packageDirectory, "..", `adapter-${adapter}`);
+  try {
+    const manifest = JSON.parse(
+      await readFile(join(directory, "package.json"), "utf8"),
+    );
+    return manifest.name === `@discord0/adapter-${adapter}`
+      ? directory
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** `file:` paths into this checkout, or the published version range. */
 async function dependencies(destination: string, adapter: AdapterName) {
   const framework = JSON.parse(
     await readFile(join(packageDirectory, "package.json"), "utf8"),
   );
   const local = (directory: string) =>
     `file:${relative(destination, directory).split(sep).join("/") || "."}`;
+  const adapterDirectory = await localAdapter(adapter);
   // Adapters are versioned with the framework.
-  return framework.private || !framework.version
-    ? {
-        discord0: local(packageDirectory),
-        adapter: local(join(packageDirectory, "..", `adapter-${adapter}`)),
-      }
+  return adapterDirectory
+    ? { discord0: local(packageDirectory), adapter: local(adapterDirectory) }
     : { discord0: `^${framework.version}`, adapter: `^${framework.version}` };
 }
 

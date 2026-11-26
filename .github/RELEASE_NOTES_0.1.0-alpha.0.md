@@ -1,6 +1,9 @@
-First public release of discord0: a Hono-style Discord interactions router for
-serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`,
-`task`, `test`).
+The first alpha pre-release of discord0. APIs can change between alpha releases
+without notice.
+
+discord0 is a Hono-style router for Discord HTTP interactions on serverless
+hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`, `task`, and
+`test`). Create a project with `npx discord0 init my-bot`.
 
 ### Added
 
@@ -16,7 +19,8 @@ serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`,
   `c.followUp()`.
 - **Six adapters.** Cloudflare Workers, Vercel Functions, Netlify Functions,
   AWS Lambda (Function URL), a Node.js server, and a Bun server. Pick one with
-  `npx discord0 init my-bot` (default Cloudflare) or `--adapter <name>`.
+  `discord0 init --adapter <name>`, or from the prompt `init` shows on a
+  terminal. The default is Cloudflare.
 - **Scheduled tasks.** `app.task(name, cron, handler)` (or a config object with
   `timezone`). `discord0 deploy` writes each task into the host scheduler
   (Cloudflare Cron Triggers, Vercel Cron Jobs, Netlify scheduled functions, or
@@ -25,8 +29,8 @@ serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`,
 - **Outside-API webhooks.** `app.webhook(path, options, handler)` accepts
   requests from other services (for example GitHub or Stripe). Optional
   `verify` (including `verifyHmac`) checks the request. `discord0 deploy`
-  routes each path on every host. Use `c.send` / `c.waitUntil` from the handler
-  without a public REST client.
+  routes each path on every host. Handlers post with `c.send` and run background
+  work with `c.waitUntil`, with no REST client to set up.
 - **Discord HTTP webhook events.** `app.event(type, handler)` handles events
   such as `APPLICATION_AUTHORIZED` over signed HTTP at `/events` (override with
   `eventsPath`). `discord0 deploy` prints the Webhook Events URL next to the
@@ -35,52 +39,53 @@ serverless hosts, plus the `discord0` CLI (`init`, `dev`, `deploy`, `sync`,
   bundles the app, uploads with the provider CLI (or builds a self-hosted
   server), registers host schedules for tasks, routes webhook paths, and prints
   the Interactions and Events URLs. Command sync after deploy uses the local
-  `.env` token; host secrets are set with the provider.
+  `.env` token. Set host secrets with the provider.
 - **Testing helpers.** `discord0/testing` (`createTestClient`) drives an app the
   way Discord would: signed requests or `dispatch`, typed payloads, recorded
-  replies / deferrals / follow-ups, a fake REST backend, and `client.runTask()`.
+  replies, deferrals, and follow-ups, a fake REST backend, and `client.runTask()`.
   It is a separate entry point so deploy bundles leave it out. The starter ships
   a `/ping` test run with `npm test` (`discord0 test`).
 - **Localization and entitlements.** Command configs accept typed
-  `name_localizations` / `description_localizations`. Interaction contexts
+  `name_localizations` and `description_localizations`. Interaction contexts
   expose `c.locale`, `c.guildLocale`, `c.entitlements`, `c.hasEntitlement`, and
   `c.requireEntitlement`.
 - **Error and lifecycle hooks.** Replaceable fallback messages
-  (`messages.error` / `unavailable` / `noResponse`), plus `beforeHandle`,
+  (`messages.error`, `messages.unavailable`, and `messages.noResponse`), plus `beforeHandle`,
   `afterHandle`, and `onError` on the main app.
 - **Pluggable rate-limit store.** Pass `rateLimitStore` to coordinate Discord's
   global and per-route buckets across isolates. `MemoryRateLimitStore` is the
-  in-process default; see `examples/rate-limit-store` for Redis / Durable Object
-  shapes.
+  in-process default; `examples/rate-limit-store` has Upstash Redis and Durable
+  Object stores.
 - **Minified deploy bundles.** Adapter builds minify output and emit linked
   sourcemaps.
-- **CLI and starter.** `npx discord0 init` copies a starter (no install). From a
+- **CLI and starter.** `npx discord0 init` copies a starter without installing it. From a
   published package the starter depends on matching registry versions; from this
   monorepo checkout it uses `file:` paths into the local packages. User-facing
   commands use `npx` (the binary runs the TypeScript CLI on Bun).
 
 ### Runtime requirements
 
-- Node.js 22+ (or Bun 1.4.4+) to run the CLI and generated projects. The
-  `discord0` launcher installs a pinned Bun when started from Node.js.
+- Node.js 22+ (or Bun 1.4.4+) to run the CLI and generated projects. From
+  Node.js, the `discord0` launcher runs the CLI on the Bun binary that installs
+  with it as an optional `@oven/bun-*` dependency.
 - A Discord application with `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN`. Local
-  `dev` / `sync` also use optional `APPLICATION_ID` and `DISCORD_GUILD_ID`.
+  `dev` and `sync` also read the optional `APPLICATION_ID` and
+  `DISCORD_GUILD_ID`.
 
 ### Known limitations
 
-- The REST client is **internal only**. It is not a public export. Handlers send
-  messages through interaction context methods, `c.send` on tasks / webhooks /
-  events, and the testing fake — not a documented REST SDK.
-- Rate limiting is **per process / isolate** unless you pass a shared
-  `rateLimitStore`. On serverless hosts with many cold isolates sharing one bot
-  token, omit that store and concurrent instances can exhaust the global budget
-  together.
-- **No Gateway (WebSocket) events.** Only HTTP interactions and Discord webhook
+- The REST client is internal. It is not a public export. Handlers send
+  messages through interaction context methods, and through `c.send` in tasks,
+  webhooks, and events.
+- Rate limits are tracked per process or isolate unless you pass a shared
+  `rateLimitStore`. Without one, many serverless isolates that share a bot token
+  can exhaust Discord's global limit together.
+- No Gateway (WebSocket) events. Only HTTP interactions and Discord webhook
   events over HTTP are supported.
-- Deferred work is bounded by Discord's 15-minute interaction token **and** each
-  host's `waitUntil` / function timeout (documented per adapter). A handler that
+- Deferred work is bounded by Discord's 15-minute interaction token and by each
+  host's `waitUntil` or function timeout (documented per adapter). A handler that
   works under `discord0 dev` can still hit the host limit in production.
-- Scheduled-task time zones: Cloudflare, Vercel, and Netlify are UTC-only;
-  deploying a non-UTC `timezone` there fails.
+- Scheduled-task time zones: Cloudflare, Vercel, and Netlify schedule in UTC
+  only. Deploying a task with a non-UTC `timezone` there fails.
 - Host credentials for production (`DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`)
-  must be set with the provider; `discord0 deploy` does not upload `.env`.
+  must be set with the provider. `discord0 deploy` does not upload `.env`.

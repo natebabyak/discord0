@@ -20,7 +20,7 @@ function functionPath(webhooks: readonly WebhookData[]) {
 /**
  * Netlify Functions deployment adapter for `discord0.config.ts`.
  * `discord0 deploy` bundles the app with `netlify(app)` and uploads it with
- * Netlify CLI.
+ * the Netlify CLI.
  *
  * @example
  * ```ts

@@ -20,9 +20,17 @@ type Awaitable<T> = T | Promise<T>;
  * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/)
  */
 export interface TaskConfig {
-  /** Name used to run the task, such as `daily-reminder`. */
+  /**
+   * Name used to run the task, such as `daily-reminder`: 1 to 64 lowercase
+   * letters, digits, hyphens, and underscores, starting with a letter or digit.
+   */
   name: string;
-  /** Five-field cron expression, such as `"0 9 * * 1-5"`. */
+  /**
+   * Five-field cron expression, such as `"0 9 * * 1-5"`. Fields take numbers,
+   * `*`, lists, ranges, and steps. Day names, nicknames such as `@daily`, and
+   * `L`, `W`, `#`, and `?` throw `INVALID_CRON`. Days of the week run from 0
+   * (Sunday) to 6.
+   */
   expression: string;
   /**
    * IANA time zone the expression is read in (default: `UTC`). Cloudflare,
@@ -37,15 +45,17 @@ export interface TaskConfig {
  * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/)
  */
 export interface TaskData {
+  /** The task's name. */
   readonly name: string;
   /** The cron expression with single spaces between fields. */
   readonly expression: string;
+  /** The IANA time zone the expression is read in, such as `UTC`. */
   readonly timezone: string;
 }
 
 /**
- * Handler passed to `app.task()`. Return values are ignored; throwing or
- * rejecting fails the run.
+ * Handler passed to `app.task()`. Return values are ignored. Throwing or
+ * rejecting fails the run, and `app.runTask()` rejects with the error.
  *
  * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/)
  */

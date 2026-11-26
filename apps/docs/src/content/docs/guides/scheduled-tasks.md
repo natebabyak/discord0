@@ -15,8 +15,10 @@ app.task("standup", "0 13 * * 1-5", async (c) => {
 });
 ```
 
-`discord0 deploy` writes every task into the host's scheduler, and the host
-calls the handler when the schedule fires. The app itself starts no timers.
+On Cloudflare, Vercel, Netlify, and AWS, `discord0 deploy` writes every task
+into the host's scheduler, and the host calls the handler when the schedule
+fires. The Node.js and Bun servers run the schedule themselves. The app itself
+starts no timers.
 
 ## Schedules
 
@@ -42,7 +44,8 @@ daylight saving time, so write the expression in UTC instead, or use an
 adapter that honors time zones: AWS, Node.js, or Bun.
 
 Task names are 1 to 64 lowercase letters, digits, hyphens, and underscores,
-unique across the app and its [mounted sub-apps](/guides/features/).
+and start with a letter or digit. Each name is unique across the app and its
+[mounted sub-apps](/guides/features/).
 
 ## The task context
 
@@ -54,12 +57,13 @@ The handler receives `c`:
 | `c.scheduledTime` | When the host scheduled this run, or the current time when it has none. |
 | `c.send(id, msg)` | Posts a message to a channel as the bot and returns it.                 |
 
-A handler that throws fails the run; the host records the failure as it would
-for any other scheduled job.
+A handler that throws fails the run. A hosted scheduler records the failure as
+it does for any other scheduled job, and the Node.js and Bun servers log it.
 
 ## Running a task yourself
 
-Run a task once, now, with your local `.env`:
+Run a task once, now, with the variables in your local `.env` and `.env.local`.
+The run posts to Discord for real:
 
 ```sh
 npx discord0 task standup
@@ -71,26 +75,29 @@ throws. `app.tasks` lists every task's schedule.
 
 ## How each host runs tasks
 
-| Adapter    | Scheduler                                                               | Time zones | Limits                                                                               |
-| ---------- | ----------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------ |
-| Cloudflare | Cron Triggers in `wrangler.json`, handled by the Worker's `scheduled()` | UTC only   | Workers Free: 5 triggers per account and 10 ms of CPU per run. Paid: 1,000 triggers. |
-| Vercel     | Cron Jobs in `vercel.json`, calling `/api/tasks`                        | UTC only   | Production deployments only. Hobby: at most once a day, within the scheduled hour.   |
-| Netlify    | One scheduled function per task                                         | UTC only   | Published deploys only. Each run stops after 30 seconds.                             |
-| AWS        | EventBridge Scheduler, invoking a `tasks` function                      | Yes        | The function stops after 300 seconds. Scheduler bills per invocation.                |
-| Node.js    | In the server process                                                   | Yes        | Runs only while the server is up.                                                    |
-| Bun        | `Bun.cron` in the server process                                        | Yes        | Runs only while the server is up.                                                    |
+| Adapter    | Scheduler                                                               | Time zones | Limits                                                                                       |
+| ---------- | ----------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------- |
+| Cloudflare | Cron Triggers in `wrangler.json`, handled by the Worker's `scheduled()` | UTC only   | Workers Free: 5 triggers per account and 10 ms of CPU per run. Paid: 1,000 triggers.         |
+| Vercel     | Cron Jobs in `vercel.json`, calling `/api/tasks`                        | UTC only   | Production deployments only. Hobby: at most once a day, at any minute of the scheduled hour. |
+| Netlify    | One scheduled function per task                                         | UTC only   | Published deploys only. Each run stops after 30 seconds.                                     |
+| AWS        | EventBridge Scheduler, invoking a `tasks` function                      | Yes        | The function stops after 300 seconds. Scheduler bills per invocation.                        |
+| Node.js    | In the server process                                                   | Yes        | Runs only while the server is up.                                                            |
+| Bun        | `Bun.cron` in the server process                                        | Yes        | Runs only while the server is up.                                                            |
 
-Tasks sharing a schedule on Cloudflare share one Cron Trigger, which runs them
-all. A deploy prints each task with notes like these for its host.
+On Cloudflare, tasks with the same schedule share one Cron Trigger, which runs
+them all. Trigger changes can take up to 15 minutes to apply. A deploy prints
+each task with notes like these for its host.
 
 On Vercel, set `CRON_SECRET` in the project. Vercel sends it with each cron
-request, and the task route refuses requests without it.
+request, and the task route refuses requests without it. While `CRON_SECRET` is
+unset, the route answers `503` and no task runs.
 
 ### Self-hosted servers and replicas
 
 The Node.js and Bun servers run tasks in process, so every running copy of the
 server runs every task. If you run more than one, set `DISCORD0_TASKS=off` in
-all but one, or pass `tasks: false` to `serve()`. A run that's still going when
-its next time comes is skipped rather than overlapped.
+all but one, or pass `tasks: false` to `serve()`. If a run is still going when
+its next time comes, the server skips that time instead of starting a second
+run.
 
 Removing a task and deploying again removes its schedule from the host.

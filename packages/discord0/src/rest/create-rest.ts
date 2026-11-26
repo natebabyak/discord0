@@ -43,7 +43,7 @@ export function createREST(options: RESTOptions = {}) {
         request.headers.set("Authorization", `Bot ${options.token}`);
       request.headers.set(
         "User-Agent",
-        "DiscordBot (https://github.com/discord/discord-api-spec, 0.1.0)",
+        "DiscordBot (https://github.com/natebabyak/discord0, 0.1.0-alpha.0)",
       );
       const response = await limiter.request(request, transport, !tokenRoute);
       if (!response.ok) {

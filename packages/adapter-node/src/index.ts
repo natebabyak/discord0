@@ -94,9 +94,9 @@ export async function sendResponse(
 
 /**
  * Wraps a `Discord` app into a Node.js `http.RequestListener` for
- * `http.createServer(node(app))` or mounting in Express/Fastify (before any
- * body parser). Call `handler.idle()` during graceful shutdown to wait for
- * deferred replies.
+ * `http.createServer(node(app))`, or for mounting in an Express-style server
+ * before any body parser. Call `handler.idle()` during graceful shutdown to
+ * wait for deferred replies.
  *
  * @example
  * ```ts

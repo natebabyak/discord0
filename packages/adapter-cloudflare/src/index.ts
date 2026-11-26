@@ -47,6 +47,9 @@ function prepare(app: FetchApplication) {
 /**
  * Wraps a `Discord` app (or a `(env) => app` factory for explicit Worker
  * bindings) into a Cloudflare Module Worker exporting `fetch` and `scheduled`.
+ * Use the factory form only in a Worker you deploy yourself with Wrangler.
+ * `discord0 deploy` wraps the entry point's default export again, so a
+ * factory there never gets the bindings.
  *
  * @example
  * ```ts

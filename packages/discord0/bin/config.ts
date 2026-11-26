@@ -140,8 +140,9 @@ export interface SyncFlags {
 }
 
 /**
- * Decide what to sync. Flags win over the configured fallback scope; `--guild`
- * implies guild scope. Returns false to skip, or the guild (undefined = global).
+ * Decide what to sync. Flags win over the configured fallback scope, and
+ * `--guild` implies guild scope. Returns `false` to skip, or the guild to sync
+ * to, which is `undefined` for a global sync.
  */
 export function resolveSync(
   flags: SyncFlags,

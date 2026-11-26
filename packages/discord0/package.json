@@ -1,9 +1,23 @@
 {
   "name": "discord0",
-  "version": "0.1.0",
-  "private": true,
-  "description": "A minimal Discord interactions router for serverless hosts.",
+  "version": "0.1.0-alpha.0",
+  "description": "The Discord application framework that scales to zero.",
+  "keywords": [
+    "discord",
+    "discord-bot",
+    "discord-interactions",
+    "serverless",
+    "slash-commands"
+  ],
+  "homepage": "https://discord0.babyak.dev",
+  "bugs": "https://github.com/natebabyak/discord0/issues",
   "license": "MIT",
+  "author": "Nate Babyak",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/natebabyak/discord0.git",
+    "directory": "packages/discord0"
+  },
   "bin": {
     "discord0": "./bin/discord0.js"
   },
@@ -12,9 +26,9 @@
     "bin",
     "template",
     "skills",
-    "AGENTS.md",
     "ERRORS.md",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "type": "module",
   "sideEffects": false,
@@ -24,6 +38,9 @@
     ".": "./src/index.ts",
     "./openapi": "./src/generated/discord-api.d.ts",
     "./testing": "./src/testing/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "errors:docs": "bun scripts/errors-docs.ts",

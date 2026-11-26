@@ -11,7 +11,8 @@ import type { EventBody, EventData } from "./types";
 /**
  * Context passed to `app.event()` handlers for Discord HTTP webhook events.
  * Provides `c.type`, typed `c.data`, `c.timestamp`, `c.send()`, and
- * `c.executeWebhook()`. Discord has already been answered `204` when it runs.
+ * `c.executeWebhook()`. Over HTTP, discord0 has already answered Discord with
+ * `204` when the handler runs.
  *
  * @example
  * ```ts

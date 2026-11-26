@@ -82,7 +82,10 @@ interface AdapterBase {
  * @see [Switching adapters](https://discord0.babyak.dev/guides/switching-adapters/)
  */
 export interface HostedAdapter extends AdapterBase {
-  /** The provider CLI and its arguments that upload the build directory, as run by `npx`. */
+  /**
+   * The provider CLI and its arguments that upload the build directory.
+   * `discord0 deploy` runs them with `bun x` from that directory.
+   */
   command(options: { prod: boolean }): string[];
   /** Regular expressions, tried in order, whose first group or match is the host URL. */
   urlPatterns: string[];
@@ -314,7 +317,15 @@ function checkTasks(adapter: Adapter, tasks: readonly TaskData[]) {
 
 /**
  * Bundles an app entry point and writes the host config files for `adapter`
- * into `.discord0/<adapter.name>`. Used internally by `discord0 deploy`.
+ * into `.discord0/<adapter.name>` under `cwd` (default: `process.cwd()`).
+ * `discord0 deploy` calls it, and it runs only on Bun. It resolves to the
+ * build `directory`, the app's `tasks`, `webhooks`, and `events`, and the
+ * adapter's `notes`.
+ *
+ * It rejects with `INVALID_ENTRY` when the entry point isn't a file,
+ * `APP_LOAD_FAILED` when the app fails to load,
+ * `TASKS_UNSUPPORTED` when the adapter can't run the app's tasks, and
+ * `BUILD_FAILED` when bundling fails.
  *
  * @example
  * ```ts
@@ -478,8 +489,9 @@ export async function buildDeployment(
 }
 
 /**
- * Extracts the deployed `/interactions` HTTPS endpoint URL from a provider
- * CLI's stdout/stderr using `adapter.urlPatterns`.
+ * Finds the deployed interactions endpoint in a provider CLI's output. It
+ * returns `/interactions` on the origin of the first HTTPS URL that
+ * `adapter.urlPatterns` matches, or `undefined` when none does.
  *
  * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
  */

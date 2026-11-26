@@ -56,8 +56,8 @@ export const errorsDocsUrl =
   "https://github.com/natebabyak/discord0/blob/main/packages/discord0/ERRORS.md";
 
 /**
- * Catalog of every stable discord0 error code with its summary, explanation,
- * and fix.
+ * Catalog of every discord0 error code with its area, summary, explanation,
+ * fix, and optional example.
  *
  * @example
  * ```ts
@@ -534,11 +534,12 @@ export function errorDocsUrl(code: ErrorCode): string {
 export interface Discord0ErrorOptions {
   /** A fix specific to this occurrence, replacing the catalog's general one. */
   fix?: string;
+  /** The underlying error, set as the standard `Error.cause`. */
   cause?: unknown;
 }
 
 /**
- * Error thrown by discord0. Match on `error.code` (stable across releases)
+ * Error thrown by discord0. Match on `error.code`
  * rather than parsing the message string.
  *
  * @example
@@ -564,9 +565,9 @@ export class Discord0Error extends Error {
   detail: string;
   /** Why discord0 or Discord rejects it. */
   readonly why: string;
-  /** What to change. */
+  /** What to change: the fix for this occurrence, or the catalog's general one. */
   readonly fix: string;
-  /** The error's section in the error reference. */
+  /** The URL of the error's section in `ERRORS.md` on GitHub. */
   readonly docs: string;
 
   constructor(
@@ -594,7 +595,7 @@ export class Discord0Error extends Error {
     this.message = this.#format();
   }
 
-  /** A plain object for structured logs. */
+  /** A plain object for structured logs: `name`, `code`, `detail`, `why`, `fix`, and `docs`. */
   toJSON() {
     return {
       name: this.name,

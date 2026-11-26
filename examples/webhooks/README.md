@@ -13,4 +13,5 @@ without setting up a separate REST client.
   timestamped `<timestamp>.<body>` HMAC signatures on `POST`.
 - **Discord webhook delivery** (`c.executeWebhook`) so alerts post without a bot
   token.
-- **Route introspection** (`app.webhooks`) exposed through `/webhooks`.
+- **Route introspection** (`app.webhooks`) listed by the `/webhooks` slash
+  command.

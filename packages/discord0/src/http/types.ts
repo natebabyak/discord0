@@ -15,6 +15,7 @@
  * @see [How waitUntil keeps work alive](https://discord0.babyak.dev/guides/deferred-work/#how-waituntil-keeps-work-alive)
  */
 export interface AppExecutionContext {
+  /** Keeps the runtime alive until `completion` settles. */
   waitUntil(completion: Promise<void>): void;
 }
 

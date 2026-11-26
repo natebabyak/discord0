@@ -26,7 +26,7 @@ function findFocused(
 
 /**
  * Context passed to `app.autocomplete()` handlers. Read `c.focused` for the
- * option being typed and return choices or call `c.choices()`.
+ * option being typed, then return choices or call `c.choices()`.
  *
  * @example
  * ```ts
@@ -35,7 +35,7 @@ function findFocused(
  * ]);
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Autocomplete in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#autocomplete)
  */
 export class AutocompleteContext {
   #acknowledged = false;
@@ -43,13 +43,19 @@ export class AutocompleteContext {
     readonly interaction: APIApplicationCommandAutocompleteInteraction,
     private readonly respond: Respond,
   ) {}
+  /** Whether choices were sent. */
   get acknowledged(): boolean {
     return this.#acknowledged;
   }
-  /** The option the user is typing into. */
+  /** The option the user is typing into, with its partial value. */
   get focused(): Focused | undefined {
     return findFocused(this.interaction.data.options);
   }
+  /**
+   * Sends up to 25 choices, whose values must be all strings or all finite
+   * numbers. Throws `INVALID_AUTOCOMPLETE_CHOICES` otherwise, and
+   * {@link InteractionAlreadyRepliedError} on a second call.
+   */
   async choices(choices: AutocompleteChoices): Promise<void> {
     if (this.#acknowledged) throw new InteractionAlreadyRepliedError();
     if (choices.length > 25)

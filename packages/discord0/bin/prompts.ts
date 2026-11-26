@@ -30,9 +30,9 @@ export function isCI(
 }
 
 /**
- * True when the CLI may prompt interactively: both stdin and stdout are TTYs,
- * `CI` is unset, and neither `--yes`/`-y` nor `--no-interactive` was passed.
- * Works on all platforms, including Windows.
+ * True when the CLI may prompt interactively: stdin and stdout are both TTYs,
+ * `CI` is unset or falsy, and neither `--yes` (`-y`) nor `--no-interactive`
+ * was passed. Works on all platforms, including Windows.
  */
 export function canPrompt({
   yes = false,

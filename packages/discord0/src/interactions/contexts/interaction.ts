@@ -27,7 +27,13 @@ function message(data: string | MessageData): MessageData {
 /**
  * Base context shared by {@link CommandContext}, {@link ComponentContext}, and
  * {@link ModalContext}. Provides `reply()`, `replyEphemeral()`, `defer()`,
- * `editReply()`, `followUp()`, `locale`, and `requireEntitlement()`.
+ * `editReply()`, `getReply()`, `deleteReply()`, `followUp()`, `locale`, and
+ * `requireEntitlement()`.
+ *
+ * An interaction takes one initial response: a reply, a deferral, a message
+ * update, or a modal. A second one throws {@link InteractionAlreadyRepliedError}.
+ * The REST methods need the initial response first, and throw
+ * `NOT_ACKNOWLEDGED` without one.
  *
  * @see [Deferred work](https://discord0.babyak.dev/guides/deferred-work/)
  */
@@ -47,15 +53,19 @@ export class InteractionContext<
     this.#rest = rest;
   }
 
+  /** Whether the interaction has its initial response, or is sending it. */
   get acknowledged(): boolean {
     return this.#state !== "pending";
   }
+  /** Whether the initial response is `defer()`, and `reply()` hasn't answered it yet. */
   get deferred(): boolean {
     return this.#state === "deferred";
   }
+  /** The invoking user, in a server or a DM. */
   get user() {
     return this.interaction.member?.user ?? this.interaction.user;
   }
+  /** The ID of the app the interaction is for. */
   get applicationId(): string {
     return this.interaction.application_id;
   }
@@ -72,7 +82,7 @@ export class InteractionContext<
     return this.interaction.entitlements;
   }
 
-  /** Whether the invoking user has an active entitlement for `skuId`. */
+  /** Whether the invoking user has an entitlement for `skuId` that isn't deleted. */
   hasEntitlement(skuId: string): boolean {
     return this.entitlements.some(
       (entitlement) => entitlement.sku_id === skuId && !entitlement.deleted,
@@ -80,8 +90,9 @@ export class InteractionContext<
   }
 
   /**
-   * Returns `true` when the user has `skuId`. Otherwise replies with a
-   * premium button (ephemeral by default) and returns `false`.
+   * Returns `true` when the user has `skuId`. Otherwise replies with
+   * `options.content` (default: `"Premium required."`) and a premium button,
+   * ephemeral unless `options.ephemeral` is `false`, and returns `false`.
    */
   async requireEntitlement(
     skuId: string,
@@ -119,6 +130,11 @@ export class InteractionContext<
     }
   }
 
+  /**
+   * Sends the initial reply. After a deferral, edits the deferred reply
+   * instead. The ephemeral flag can't change after a public deferral, and
+   * setting it throws `EPHEMERAL_MISMATCH`.
+   */
   async reply(data: string | MessageData): Promise<void> {
     const body = message(data);
     // An automatic defer may still be completing via the REST callback transport.
@@ -155,6 +171,7 @@ export class InteractionContext<
     );
   }
 
+  /** Replies as `reply()` does, visible only to the invoking user. */
   replyEphemeral(data: string | MessageData): Promise<void> {
     const body = message(data);
     return this.reply({
@@ -163,6 +180,11 @@ export class InteractionContext<
     });
   }
 
+  /**
+   * Acknowledges the interaction now and replies later, with `reply()` or
+   * `editReply()`. Discord shows a loading state until then. Pass `true` to
+   * make the later reply ephemeral (default: `false`).
+   */
   async defer(ephemeral = false): Promise<void> {
     if (this.acknowledged) throw new InteractionAlreadyRepliedError();
     this.#ephemeral = ephemeral;
@@ -175,6 +197,7 @@ export class InteractionContext<
     );
   }
 
+  /** Edits the original response message through Discord's REST API, and returns it. */
   async editReply(data: string | EditMessageData) {
     await this.#requireResponse();
     const result = await this.#rest.PATCH(
@@ -192,6 +215,7 @@ export class InteractionContext<
     return result.data;
   }
 
+  /** Fetches the original response message from Discord's REST API. */
   async getReply() {
     await this.#requireResponse();
     const result = await this.#rest.GET(
@@ -208,6 +232,7 @@ export class InteractionContext<
     return result.data;
   }
 
+  /** Deletes the original response message. */
   async deleteReply(): Promise<void> {
     await this.#requireResponse();
     await this.#rest.DELETE(
@@ -223,6 +248,7 @@ export class InteractionContext<
     );
   }
 
+  /** Sends another message after the initial response, and returns it. */
   async followUp(data: string | MessageData) {
     await this.#requireResponse();
     const result = await this.#rest.POST(
@@ -241,7 +267,10 @@ export class InteractionContext<
     return result.data;
   }
 
-  /** Finish an error response without attempting a second acknowledgement. */
+  /**
+   * Internal: shows `content` as an error without a second initial response.
+   * Replies ephemerally when nothing was sent, or edits a deferred reply.
+   */
   async replyError(content: string): Promise<void> {
     if (this.#state === "sending") await this.#acknowledgement;
     if (this.#state === "pending") await this.replyEphemeral(content);

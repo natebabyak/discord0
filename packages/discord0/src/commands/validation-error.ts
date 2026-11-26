@@ -6,7 +6,9 @@ export interface ValidationIssue {
 /**
  * Thrown when an incoming interaction's options do not match the command's
  * definition, usually because commands have not been synced with Discord after
- * a change. Inspect `error.issues` for each mismatch.
+ * a change. Its code is `INVALID_COMMAND_OPTIONS`, and `error.issues` holds the
+ * mismatch. discord0 checks options before the handler runs, so the error
+ * reaches `app.onError()`.
  *
  * @example
  * ```ts

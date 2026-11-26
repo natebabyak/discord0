@@ -23,7 +23,7 @@ cd .discord0/bun
 DISCORD_PUBLIC_KEY=... DISCORD_BOT_TOKEN=... bun index.js
 ```
 
-It listens on `PORT`, or 3000, on every interface. Discord only connects over
+It listens on `PORT`, or 3000, on every interface. Discord connects only over
 HTTPS, so put it behind a reverse proxy or load balancer that terminates TLS,
 and set `https://<your domain>/interactions` as the Interactions Endpoint URL.
 
@@ -41,8 +41,8 @@ const handler = bun(app);
 Bun.serve({ port: 3000, fetch: handler.fetch });
 ```
 
-`serve(app, { port, hostname, signals })` starts a server with graceful
-shutdown; it's what the built `index.js` runs.
+`serve(app, { port, hostname, signals, tasks })` starts a server with graceful
+shutdown. The built `index.js` runs it.
 
 ## Deferred work
 
@@ -59,7 +59,7 @@ Deferred work lives in memory, so give your process manager a stop timeout
 longer than your slowest handler. Otherwise it kills the process before the
 work finishes:
 
-- `docker stop` waits 10 seconds by default; raise it with `--time` or
+- `docker stop` waits 10 seconds by default. Raise it with `--time` or
   [`stop_grace_period`](https://docs.docker.com/reference/compose-file/services/#stop_grace_period).
   ([docker stop](https://docs.docker.com/reference/cli/docker/container/stop/))
 - Kubernetes waits `terminationGracePeriodSeconds`, 30 seconds by default.

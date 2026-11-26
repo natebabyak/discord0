@@ -6,7 +6,7 @@ const PARAM = /^\{([A-Za-z_$][\w$]*)\}$/;
 /**
  * Key-value map of string parameters extracted from a {@link CustomId} template.
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Component reference in Discord's documentation](https://discord.com/developers/docs/components/reference)
  */
 export type CustomIdParams = Readonly<Record<string, string>>;
 
@@ -19,10 +19,10 @@ type ParamNames<Template extends string> =
     : ParamName<Template>;
 
 /**
- * Infers the typed parameter record for a custom ID template such as
- * `"approve:{itemId}"` → `{ readonly itemId: string }`.
+ * Infers the typed parameter record for a custom ID template. For
+ * `"approve:{itemId}"`, it is `{ readonly itemId: string }`.
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Component reference in Discord's documentation](https://discord.com/developers/docs/components/reference)
  */
 export type InferCustomIdParams<Template extends string> =
   string extends Template
@@ -32,8 +32,12 @@ export type InferCustomIdParams<Template extends string> =
 type Segment = { literal: string } | { param: string };
 
 /**
- * Builds and matches one family of parameterized Discord `custom_id` strings
- * from a `:`-delimited template. Usually created via {@link createCustomId}.
+ * Builds and matches the Discord `custom_id` strings of one template, whose
+ * segments are separated by `:`. Create one with {@link createCustomId}.
+ *
+ * The constructor throws `INVALID_CUSTOM_ID_TEMPLATE` for an empty or brace
+ * segment that isn't a `{name}` parameter, a repeated parameter, a template
+ * with no parameters, or one that can't fit in 100 characters.
  *
  * @example
  * ```ts
@@ -44,7 +48,7 @@ type Segment = { literal: string } | { param: string };
  * app.component(approve, (c) => c.update(`Approved ${c.params.id}`));
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Component reference in Discord's documentation](https://discord.com/developers/docs/components/reference)
  */
 export class CustomId<Params extends CustomIdParams = CustomIdParams> {
   readonly #segments: readonly Segment[];
@@ -83,7 +87,10 @@ export class CustomId<Params extends CustomIdParams = CustomIdParams> {
       );
   }
 
-  /** Builds a custom ID, rejecting values that would not match this template. */
+  /**
+   * Builds a custom ID from `params`. Throws `INVALID_CUSTOM_ID` when a value
+   * is empty or contains `:`, or when the result exceeds 100 characters.
+   */
   id(params: Params): string {
     const customId = this.#segments
       .map((segment) => {
@@ -149,7 +156,8 @@ function segmentLength(total: number, segment: Segment): number {
 /**
  * Creates a typed {@link CustomId} template for component and modal routing.
  * Segments are separated by `:`, and `{name}` segments become typed parameters
- * on `c.params` and `template.id(...)`.
+ * on `c.params` and `template.id(...)`. A template needs at least one
+ * parameter. Register an ID without one as a plain string.
  *
  * @example
  * ```ts
@@ -163,7 +171,7 @@ function segmentLength(total: number, segment: Segment): number {
  * app.component(counter, (c) => c.update(`Count: ${c.params.count}`));
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Component reference in Discord's documentation](https://discord.com/developers/docs/components/reference)
  */
 export function createCustomId<const Template extends string>(
   template: Template &
