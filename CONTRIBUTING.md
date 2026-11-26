@@ -36,8 +36,10 @@ contacts Discord.
 - **OpenAPI types.** Regenerate them (exported as `discord0/openapi`) with
   `bun run openapi` in `packages/discord0`.
 - **TypeScript config.** Every package and example extends
-  `@discord0/tsconfig/base.json` from `packages/tsconfig` and lists
-  `"@discord0/tsconfig": "workspace:*"` in its `devDependencies`. The starter
+  `@discord0/tsconfig/base.json` from `packages/tsconfig`. Examples list
+  `"@discord0/tsconfig": "workspace:*"` in their `devDependencies`. Published
+  packages resolve it from the root `package.json` instead, so their packed
+  manifests never name the private package. The starter
   in `packages/discord0/template` keeps its own `tsconfig.json`, since it ships
   to users.
 - **Errors.** Throw `Discord0Error` with a code from `src/errors.ts`. Run

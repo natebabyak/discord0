@@ -5,6 +5,7 @@
     "": {
       "name": "discord0-monorepo",
       "devDependencies": {
+        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "oxfmt": "^0.80.0",
         "oxlint": "^1.95.0",
@@ -170,7 +171,6 @@
       "name": "@discord0/adapter-aws",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -185,7 +185,6 @@
       "name": "@discord0/adapter-bun",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -200,7 +199,6 @@
       "name": "@discord0/adapter-cloudflare",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -215,7 +213,6 @@
       "name": "@discord0/adapter-netlify",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -230,7 +227,6 @@
       "name": "@discord0/adapter-node",
       "version": "0.1.0-alpha.0",
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -248,7 +244,6 @@
         "@vercel/functions": "^3.0.0",
       },
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },
@@ -271,7 +266,6 @@
         "openapi-fetch": "^0.17.0",
       },
       "devDependencies": {
-        "@discord0/tsconfig": "workspace:*",
         "@types/bun": "latest",
         "typescript": "^7",
       },

@@ -39,7 +39,6 @@
     "test": "bun test ./tests"
   },
   "devDependencies": {
-    "@discord0/tsconfig": "workspace:*",
     "@types/bun": "latest",
     "typescript": "^7"
   },

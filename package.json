@@ -19,6 +19,7 @@
     "test:starter": "turbo run test:starter"
   },
   "devDependencies": {
+    "@discord0/tsconfig": "workspace:*",
     "@types/bun": "latest",
     "oxfmt": "^0.80.0",
     "oxlint": "^1.95.0",

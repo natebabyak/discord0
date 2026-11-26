@@ -56,7 +56,6 @@
     "openapi-fetch": "^0.17.0"
   },
   "devDependencies": {
-    "@discord0/tsconfig": "workspace:*",
     "@types/bun": "latest",
     "typescript": "^7"
   },
