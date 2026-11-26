@@ -19,12 +19,13 @@ Yarn, or Bun.
 You need:
 
 - [Node.js](https://nodejs.org) 22 or newer, or [Bun](https://bun.sh) 1.4.4 or
-  newer. The `discord0` CLI runs on Bun, and installs its own copy of Bun when
-  you start it from Node.js, so you don't have to install Bun yourself.
+  newer. The `discord0` CLI runs on Bun. The `discord0` package installs a Bun
+  binary as a dependency and uses it when Node.js starts the CLI, so you don't
+  have to install Bun yourself.
 - A Discord account and a server where you can add apps. A private test server
-  works best; create one from the **+** button in the Discord server list.
+  works best. Create one from the **+** button in the Discord server list.
 - Optional: an HTTPS tunnel for local testing. `discord0 dev --tunnel` starts
-  a Cloudflare Quick Tunnel for you; you can also use
+  a Cloudflare Quick Tunnel for you. You can also run
   [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/)
   or [ngrok](https://ngrok.com/docs/getting-started/) yourself.
 
@@ -37,7 +38,8 @@ Pick the host you plan to deploy to. You can
 
 <Steps>
 
-1. Create the project and install its dependencies:
+1. Create the project and install its dependencies. For another host, add
+   `--adapter <name>` to `init`, as the picker shows.
 
    ```sh
    npx discord0 init my-bot
@@ -45,12 +47,10 @@ Pick the host you plan to deploy to. You can
    npm install
    ```
 
-   `init` copies a starter into `my-bot` without installing anything. A
-   published `discord0` writes registry versions (`discord0` and
-   `@discord0/adapter-*` at `^` the CLI version). Running `init` from this
-   monorepo checkout writes `file:` paths into the local packages instead.
-   There is no package or starter README; keep following this site (or the
-   short root README). The starter has one command in `src/index.ts`:
+   `init` copies a starter into `my-bot` but doesn't install anything. Its
+   `package.json` depends on `discord0` and the adapter package at the CLI's
+   own version, such as `^0.1.0-alpha.0`. The starter has one command in
+   `src/index.ts`:
 
    ```ts title="src/index.ts"
    import { Discord } from "discord0";
@@ -62,13 +62,15 @@ Pick the host you plan to deploy to. You can
    export default app;
    ```
 
-2. Create a Discord application, add it to your test server, and copy its
-   credentials into `.env`. [Credentials](/start/credentials/) walks through
-   each value.
+2. Copy `.env.example` to `.env`:
 
    ```sh
    cp .env.example .env
    ```
+
+   Then create a Discord application, add it to your test server, and fill in
+   its credentials and your server ID. [Credentials](/start/credentials/) walks
+   through each value.
 
 3. Start the local server with a Quick Tunnel:
 
@@ -76,7 +78,7 @@ Pick the host you plan to deploy to. You can
    npx discord0 dev --tunnel
    ```
 
-   It prints the local endpoint, a public `https://…/interactions` URL, and
+   It prints the local endpoint and a public `https://…/interactions` URL, then
    registers `/ping` with your test server:
 
    ```txt
@@ -89,7 +91,7 @@ Pick the host you plan to deploy to. You can
 4. In the [Developer Portal](https://discord.com/developers/applications),
    open your application's **General Information** page and set
    **Interactions Endpoint URL** to the printed HTTPS URL. Save the change.
-   Discord sends a signed test request, and the save only succeeds if
+   Discord sends a signed test request, and the save succeeds only if
    `discord0 dev` answers it.
 
 5. In your test server, type `/ping`. The app replies **Pong!**
@@ -97,8 +99,9 @@ Pick the host you plan to deploy to. You can
 </Steps>
 
 <Aside type="tip">
-  The starter's `dev`, `deploy`, `sync`, and `typecheck` scripts run the same
-  commands, so `npm run dev`, `pnpm dev`, `yarn dev`, and `bun dev` work too.
+  The starter's `dev`, `deploy`, `sync`, and `test` scripts run the matching
+  `discord0` commands, so `npm run dev`, `pnpm dev`, `yarn dev`, and `bun dev`
+  work too. With npm, pass flags after `--`, as in `npm run dev -- --tunnel`.
 </Aside>
 
 ## Next steps

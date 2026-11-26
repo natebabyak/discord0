@@ -8,9 +8,9 @@ import {
 import type { DiscordREST } from "../rest/types";
 
 /**
- * Incoming webhook request passed to custom {@link WebhookVerifier} functions,
- * with its raw `body` bytes pre-read so signatures can be verified before the
- * handler reads `text()` or `json()`.
+ * Incoming webhook request passed to {@link WebhookVerifier} functions. discord0
+ * reads the body first, so a verifier can check a signature over the raw
+ * `body` bytes and the handler can still read `text()` or `json()`.
  *
  * @see [Verifying webhook requests](https://discord0.babyak.dev/guides/webhooks/#verifying-requests)
  */
@@ -27,10 +27,12 @@ export class WebhookRequest {
     this.url = new URL(request.url);
   }
 
+  /** The HTTP method, such as `POST`. */
   get method(): string {
     return this.request.method;
   }
 
+  /** The request headers. */
   get headers(): Headers {
     return this.request.headers;
   }
@@ -47,7 +49,8 @@ export class WebhookRequest {
 }
 
 /**
- * Context passed to `app.webhook()` handlers after verification succeeds.
+ * Context passed to `app.webhook()` handlers after verification succeeds, or
+ * for every request with `verify: false`.
  * Extends {@link WebhookRequest} with `c.waitUntil()`, `c.send()`, and
  * `c.executeWebhook()`.
  *
@@ -78,8 +81,9 @@ export class WebhookContext extends WebhookRequest {
   }
 
   /**
-   * Keeps `promise` running after the handler returns its response, as long as
-   * the host allows. A rejection is logged. Return a fast response, then post:
+   * Keeps `promise` running after the handler returns its response, as long
+   * as the host allows. discord0 logs a rejection with the code
+   * `BACKGROUND_WORK_FAILED`. Return a fast response, then post:
    *
    * ```ts
    * c.waitUntil(c.send(channelId, "Deployed!"));

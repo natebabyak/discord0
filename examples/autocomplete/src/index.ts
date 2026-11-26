@@ -2,9 +2,9 @@ import { ApplicationCommandOptionType, Discord } from "discord0";
 
 const TOPICS = [
   { name: "Quick Start", slug: "start/quick-start" },
-  { name: "Slash Commands", slug: "guides/commands" },
-  { name: "Components", slug: "guides/components" },
-  { name: "Modals", slug: "guides/modals" },
+  { name: "Features", slug: "guides/features" },
+  { name: "Deferred Work", slug: "guides/deferred-work" },
+  { name: "Events", slug: "guides/events" },
   { name: "Scheduled Tasks", slug: "guides/scheduled-tasks" },
   { name: "Webhooks", slug: "guides/webhooks" },
   { name: "Testing", slug: "guides/testing" },
@@ -29,7 +29,7 @@ app.command(
   (c) => {
     const match = TOPICS.find((topic) => topic.slug === c.options.topic);
     if (!match) return `No docs page found for \`${c.options.topic}\`.`;
-    return `**${match.name}**: https://discord0.dev/${match.slug}`;
+    return `**${match.name}**: https://discord0.babyak.dev/${match.slug}`;
   },
 );
 

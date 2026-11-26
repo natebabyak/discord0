@@ -1,6 +1,7 @@
 /**
- * Minimal, Hono-style router for Discord HTTP interactions, scheduled tasks,
- * webhooks, and Discord webhook events on serverless hosts.
+ * A router for Discord HTTP interactions, scheduled tasks, outside-API
+ * webhooks, and Discord webhook events. Register handlers on `new Discord()`
+ * and default-export the app for a deployment adapter.
  *
  * @example
  * ```ts

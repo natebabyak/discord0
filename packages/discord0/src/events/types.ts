@@ -24,7 +24,8 @@ export interface EventDataMap {
 
 /**
  * Discord webhook event name accepted by `app.event()`, such as
- * `"APPLICATION_AUTHORIZED"`. Unknown event names are accepted with `unknown` data.
+ * `"APPLICATION_AUTHORIZED"`. Other names of uppercase letters, digits, and
+ * underscores are accepted, with `unknown` data.
  *
  * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */
@@ -40,7 +41,7 @@ export type EventData<Type extends string> = Type extends keyof EventDataMap
   : unknown;
 
 /**
- * Inner `event` payload of a signed Discord webhook event request.
+ * The `event` object inside a signed Discord webhook event request.
  *
  * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */
@@ -52,8 +53,9 @@ export interface EventBody<Type extends string = string> {
 }
 
 /**
- * Signed Discord webhook event HTTP request body passed to `app.dispatchEvent()`.
- * Type `0` is Discord's PING; type `1` carries an `event`.
+ * Body of a signed Discord webhook event request, as passed to
+ * `app.dispatchEvent()`. Type `0` is Discord's PING. Type `1` carries an
+ * `event`.
  *
  * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */
@@ -77,8 +79,9 @@ export interface EventsData {
 }
 
 /**
- * Handler registered with `app.event()`. Return values are ignored; thrown
- * errors are logged.
+ * Handler registered with `app.event()`. Return values are ignored. Over
+ * HTTP, discord0 logs thrown errors. Through `app.dispatchEvent()`, they
+ * reject.
  *
  * @see [Discord webhook events](https://discord0.babyak.dev/guides/events/)
  */

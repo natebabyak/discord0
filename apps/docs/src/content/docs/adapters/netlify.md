@@ -14,11 +14,15 @@ npx discord0 init my-bot --adapter netlify
 
 ## What deploy generates
 
-`.discord0/netlify` contains `functions/interactions.mjs`, which serves
-`/interactions`, a `netlify.toml`, a placeholder `public/index.html`, and a
-`package.json` that pins Node.js 22.
+`.discord0/netlify` contains:
 
-The Netlify CLI asks you to log in and link a site on the first deploy.
+- `functions/interactions.mjs`, which serves `/interactions` and each
+  [webhook](/guides/webhooks/) path,
+- a `netlify.toml`,
+- a placeholder `public/index.html`, and
+- a `package.json` that sets `engines.node` to `22.x`.
+
+The Netlify CLI asks you to log in and link a project on the first deploy.
 Deploys are drafts unless you pass `--prod`:
 
 ```sh
@@ -29,7 +33,7 @@ Use the production URL for your Interactions Endpoint URL.
 
 ## Credentials
 
-Add `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` in **Site configuration →
+Add `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` in **Project configuration →
 Environment variables**, or from `.discord0/netlify`:
 
 ```sh
@@ -45,9 +49,9 @@ Variables apply to new deploys, so deploy again after setting them.
 The adapter passes deferred work to the function's
 [`context.waitUntil()`](https://docs.netlify.com/build/functions/api/#waituntil).
 
-When you leave `autoDeferAfterMs` unset, the adapter defaults it to **500ms**
-so cold starts that use most of Discord's 3-second window still leave room for
-an acknowledgement once the handler starts. Set `autoDeferAfterMs` on
+When you leave `autoDeferAfterMs` unset, the adapter defaults it to **500ms**.
+A cold start can use most of Discord's 3-second window before the handler
+runs, and the lower default still leaves room for the acknowledgement. Set `autoDeferAfterMs` on
 `new Discord()` to override. See
 [Deferred work](/guides/deferred-work/#per-host-defaults).
 

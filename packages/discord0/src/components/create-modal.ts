@@ -4,14 +4,15 @@ import type { components } from "../generated/discord-api";
 /**
  * Modal payload passed to {@link createModal} and `c.showModal()`.
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Modals in Discord's documentation](https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-response-object-modal)
  */
 export type ModalData =
   components["schemas"]["ModalInteractionCallbackRequestData"];
 
 /**
- * Validates and clones a Discord modal payload (1–100 char `custom_id`,
- * 1–45 char `title`, 1–5 components) for `c.showModal()`.
+ * Checks a Discord modal payload and returns a copy for `c.showModal()`.
+ * Throws `INVALID_COMPONENT` unless `custom_id` has 1 to 100 characters,
+ * `title` has 1 to 45, and there are 1 to 5 components.
  *
  * @example
  * ```ts
@@ -34,7 +35,7 @@ export type ModalData =
  * );
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Modals in Discord's documentation](https://discord.com/developers/docs/interactions/receiving-and-responding#interaction-response-object-modal)
  */
 export function createModal(data: ModalData): ModalData {
   if (!data.custom_id.length || data.custom_id.length > 100)

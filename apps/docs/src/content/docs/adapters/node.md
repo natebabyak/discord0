@@ -22,7 +22,7 @@ cd .discord0/node
 DISCORD_PUBLIC_KEY=... DISCORD_BOT_TOKEN=... node index.mjs
 ```
 
-It listens on `PORT`, or 3000, on every interface. Discord only connects over
+It listens on `PORT`, or 3000, on every interface. Discord connects only over
 HTTPS, so put it behind a reverse proxy or load balancer that terminates TLS,
 and set `https://<your domain>/interactions` as the Interactions Endpoint URL.
 
@@ -44,8 +44,8 @@ createServer(node(app)).listen(3000);
 In an Express-style server, mount it before any body parser, since the app
 verifies Discord's signature against the raw body.
 
-`serve(app, { port, hostname, signals })` starts a server with graceful
-shutdown; it's what the built `index.mjs` runs.
+`serve(app, { port, hostname, signals, tasks })` starts a server with graceful
+shutdown. The built `index.mjs` runs it.
 
 ## Deferred work
 
@@ -62,7 +62,7 @@ Deferred work lives in memory, so give your process manager a stop timeout
 longer than your slowest handler. Otherwise it kills the process before the
 work finishes:
 
-- `docker stop` waits 10 seconds by default; raise it with `--time` or
+- `docker stop` waits 10 seconds by default. Raise it with `--time` or
   [`stop_grace_period`](https://docs.docker.com/reference/compose-file/services/#stop_grace_period).
   ([docker stop](https://docs.docker.com/reference/cli/docker/container/stop/))
 - Kubernetes waits `terminationGracePeriodSeconds`, 30 seconds by default.

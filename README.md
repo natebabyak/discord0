@@ -1,41 +1,51 @@
 # discord0
 
 [![CI](https://github.com/natebabyak/discord0/actions/workflows/ci.yml/badge.svg)](https://github.com/natebabyak/discord0/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/discord0)](https://www.npmjs.com/package/discord0)
 
 The Discord application framework that scales to zero.
 
-Read the docs at [discord0.babyak.dev](https://discord0.babyak.dev).
+> [!WARNING]
+> discord0 is in alpha. APIs can change between releases without notice.
 
-## Features
-
-- **HTTP interactions**: slash commands, components, modals, autocomplete, and
-  context menus — no Gateway connection required
-- **Sub-apps**: organize features into modules and mount them with `app.route()`
-- **Automatic deferrals**: long-running handlers defer and finish via `waitUntil`
-- **Scheduled tasks**: `app.task()` compiles cron schedules to your host's
-  native scheduler
-- **Webhooks & events**: handle external webhooks (`app.webhook()`) and Discord
-  events (`app.event()`)
-- **Localization & monetization**: typed locale maps, `c.locale`, and
-  `c.requireEntitlement()`
-- **Offline testing**: `discord0/testing` simulates Discord interactions with
-  any test runner
-- **Multi-host CLI**: `init`, `dev --tunnel`, `deploy`, `sync`, `task`, and
-  `test`
+Docs: [discord0.babyak.dev](https://discord0.babyak.dev)
 
 ## Quick start
 
-Requires [Node.js](https://nodejs.org) 22+ (or [Bun](https://bun.sh)) and a
+You need [Node.js](https://nodejs.org) 22+ or [Bun](https://bun.sh), and a
 [Discord application](https://discord.com/developers/applications).
 
+Create a project:
+
 ```sh
-npx discord0 init my-bot    # interactive on a TTY; pass --adapter or -y/--no-interactive in scripts
-cd my-bot && npm install
-cp .env.example .env        # add your credentials and test server ID
-npx discord0 dev --tunnel   # run locally and sync commands to your test server
-npx discord0 deploy         # bundle, deploy, and sync commands globally
+npx discord0 init my-bot
 ```
+
+Install dependencies:
+
+```sh
+cd my-bot && npm install
+```
+
+Copy `.env.example` to `.env`, then add your credentials and test server ID:
+
+```sh
+cp .env.example .env
+```
+
+Run locally and sync commands to your test server:
+
+```sh
+npx discord0 dev --tunnel
+```
+
+Deploy and sync commands globally:
+
+```sh
+npx discord0 deploy
+```
+
+## Example
 
 ```ts
 import { Discord } from "discord0";
@@ -43,19 +53,17 @@ import { Discord } from "discord0";
 const app = new Discord();
 
 app.command("ping", "Replies with Pong!", () => "Pong!");
-app.component("approve:{id}", (c) => c.update(`Approved ${c.params.id}`));
 
 export default app;
 ```
 
-See [`examples/ping`](examples/ping).
+[`examples/ping`](examples/ping)
 
-## Usage
+## Features
 
 ### Command options
 
-Typed `c.options` inferred from your command definition.
-([Example](examples/command-options))
+`c.options` is typed from the command definition.
 
 ```ts
 app.command(
@@ -75,9 +83,11 @@ app.command(
 );
 ```
 
+[`examples/command-options`](examples/command-options)
+
 ### Autocomplete
 
-Return dynamic choices as the user types. ([Example](examples/autocomplete))
+Return choices as the user types.
 
 ```ts
 app.autocomplete("docs", (c) =>
@@ -87,10 +97,11 @@ app.autocomplete("docs", (c) =>
 );
 ```
 
+[`examples/autocomplete`](examples/autocomplete)
+
 ### Components
 
-Route buttons and select menus with typed `CustomId` templates.
-([Example](examples/buttons))
+Route buttons and select menus with typed custom ID templates.
 
 ```ts
 const counter = createCustomId("counter:{action}:{count}");
@@ -101,10 +112,11 @@ app.component(counter, (c) => {
 });
 ```
 
+[`examples/buttons`](examples/buttons)
+
 ### Modals
 
-Open a modal and read submitted fields with `c.text()`.
-([Example](examples/modals))
+Open a modal and read the submitted fields with `c.text()`.
 
 ```ts
 app.command("feedback", "Send feedback", (c) =>
@@ -114,20 +126,23 @@ app.command("feedback", "Send feedback", (c) =>
 app.modal("feedback", (c) => c.replyEphemeral(`Received: ${c.text("subject")}`));
 ```
 
+[`examples/modals`](examples/modals)
+
 ### Context menus
 
-Handle right-click user and message commands.
-([Example](examples/context-menus))
+Handle user and message commands from the right-click menu.
 
 ```ts
 app.user("User Info", (c) => c.replyEphemeral(c.interaction.data.target_id));
 app.message("Word Count", (c) => c.replyEphemeral("Counted!"));
 ```
 
+[`examples/context-menus`](examples/context-menus)
+
 ### Deferred replies
 
-Defer slow work and edit or follow up when done.
-([Example](examples/deferred-reply))
+Defer slow work, then edit the reply. Handlers that don't respond in time are
+deferred for you.
 
 ```ts
 app.command("summarize", "Run async work", async (c) => {
@@ -136,29 +151,33 @@ app.command("summarize", "Run async work", async (c) => {
 });
 ```
 
+[`examples/deferred-reply`](examples/deferred-reply)
+
 ### Sub-apps
 
-Group related commands into sub-apps and mount them as subcommand groups.
-([Example](examples/sub-apps))
+Mount a sub-app as a command group.
 
 ```ts
 const math = new Discord().command("add", "Add numbers", () => "42");
 app.route("math", "Basic arithmetic", math); // /math add
 ```
 
+[`examples/sub-apps`](examples/sub-apps)
+
 ### Scheduled tasks
 
-Define cron jobs that deploy to your host's native scheduler.
-([Example](examples/tasks))
+`discord0 deploy` registers each cron schedule with your host's scheduler.
+The Node.js and Bun adapters run tasks in process.
 
 ```ts
 app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
 ```
 
+[`examples/tasks`](examples/tasks)
+
 ### Webhooks
 
-Verify and handle incoming webhooks from external services.
-([Example](examples/webhooks))
+Verify and handle webhooks from other services.
 
 ```ts
 app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
@@ -167,9 +186,11 @@ app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
 });
 ```
 
+[`examples/webhooks`](examples/webhooks)
+
 ### Discord events
 
-Receive Discord webhook events over HTTP. ([Example](examples/events))
+Receive Discord webhook events over HTTP.
 
 ```ts
 app.event("APPLICATION_AUTHORIZED", (c) => {
@@ -177,10 +198,11 @@ app.event("APPLICATION_AUTHORIZED", (c) => {
 });
 ```
 
-### Localization & entitlements
+[`examples/events`](examples/events)
 
-Localize replies with `c.locale` and gate premium commands with
-`c.requireEntitlement()`.
+### Entitlements
+
+Gate premium commands with `c.requireEntitlement()`.
 
 ```ts
 app.command("pro", "Premium feature", async (c) => {
@@ -191,8 +213,7 @@ app.command("pro", "Premium feature", async (c) => {
 
 ### Testing
 
-Test commands, components, and deferred replies offline.
-([Example](examples/testing))
+Run interactions against your app offline, with any test runner.
 
 ```ts
 const client = createTestClient(app);
@@ -200,19 +221,25 @@ const result = await client.command("greet", { name: "Ada" });
 expect(result.reply?.content).toBe("Hello, Ada!");
 ```
 
+[`examples/testing`](examples/testing)
+
 ### Shared rate limits
 
-Share Discord's global rate limit across serverless isolates.
-([Example](examples/rate-limit-store))
+Pass a shared `RateLimitStore` so serverless instances share Discord's rate
+limits.
 
 ```ts
-const app = new Discord({ rateLimitStore: new MemoryRateLimitStore() }); // or Redis / Durable Object
+const app = new Discord({
+  rateLimitStore: upstashRateLimitStore({ url, token }),
+});
 ```
 
-## Deployment
+[`examples/rate-limit-store`](examples/rate-limit-store)
 
-Pick a host with `--adapter` during `init` (or switch anytime in
-`discord0.config.ts`) and run `npx discord0 deploy`:
+## Hosts
+
+Choose a host with `discord0 init --adapter <name>`. To switch later, change
+the adapter in `discord0.config.ts`.
 
 | Host               | Adapter                                                       |
 | ------------------ | ------------------------------------------------------------- |
@@ -225,12 +252,9 @@ Pick a host with `--adapter` during `init` (or switch anytime in
 
 ## Contributing
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
-
-## Acknowledgements
-
-See [ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) and
+[ACKNOWLEDGEMENTS.md](ACKNOWLEDGEMENTS.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 Nate Babyak.
+https://github.com/natebabyak/discord0/blob/main/LICENSE

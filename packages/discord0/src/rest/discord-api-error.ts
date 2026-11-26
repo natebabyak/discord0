@@ -87,8 +87,11 @@ function redact(path: string): string {
 export class DiscordAPIError extends Error {
   /** The fixed discord0 error code; Discord's own code is in `code`. */
   readonly errorCode = "DISCORD_API_ERROR" as const;
+  /** The HTTP status of Discord's response. */
   readonly status: number;
+  /** Discord's JSON error code, such as `50013`, when the body has one. */
   readonly code: number | undefined;
+  /** Discord's nested field errors, as sent, when the body has them. */
   readonly errors: unknown;
   /** Discord's message, without discord0's additions. */
   readonly discordMessage: string;

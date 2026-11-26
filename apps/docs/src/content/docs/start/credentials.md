@@ -5,10 +5,11 @@ sidebar:
   order: 2
 ---
 
-Every Discord0 app needs a Discord application. The starter reads its
-credentials from `.env`, which `discord0 dev`, `discord0 sync`, and the command
-sync after `discord0 deploy` load. Your `.env` never leaves your machine:
-`discord0 deploy` doesn't upload it or pass it to the provider's CLI.
+Every Discord0 app needs a Discord application. Locally, the starter keeps its
+credentials in `.env`. `discord0 dev`, `discord0 sync`, `discord0 task`, and the
+command sync after `discord0 deploy` load `.env` and then `.env.local`. Your
+`.env` never leaves your machine. `discord0 deploy` doesn't upload it or pass
+it to the provider's CLI.
 
 ```sh title=".env"
 # Loaded locally by discord0 dev and by command sync after discord0 deploy.
@@ -56,16 +57,22 @@ to reach every server.
 
 ## Credentials in production
 
-Hosted adapters read `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` from the
-host's environment, which you set with the provider. [Deploy](/start/deploy/)
+In production, the app reads `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` from
+the host's environment, which you set with the provider. [Deploy](/start/deploy/)
 shows how for each host. The app doesn't need `DISCORD_GUILD_ID` or
 `APPLICATION_ID` in production.
 
-You can also pass credentials to the app directly:
+To read the credentials from somewhere else, such as variables with other
+names, pass them to `new Discord()`:
 
 ```ts
+import { Discord } from "discord0";
+
 const app = new Discord({
-  publicKey: env.DISCORD_PUBLIC_KEY,
-  token: env.DISCORD_BOT_TOKEN,
+  publicKey: process.env.STAGING_PUBLIC_KEY,
+  token: process.env.STAGING_BOT_TOKEN,
 });
 ```
+
+To pass Worker bindings instead, see
+[Cloudflare Workers](/adapters/cloudflare/).

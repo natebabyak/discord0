@@ -26,18 +26,21 @@ export default defineConfig({
 });
 ```
 
-The CLI loads `.env` before it reads the config, so values from `.env` are
-available through `process.env`. It also accepts `discord0.config.mts`,
-`discord0.config.js`, and `discord0.config.mjs`.
+The CLI loads `.env` and `.env.local` before it reads the config, so the config
+can read their values through `process.env`. `.env.local` wins over `.env`, and
+variables already set in your environment win over both. The CLI also accepts
+`discord0.config.mts`, `discord0.config.js`, and `discord0.config.mjs`.
 
 ## Options
 
-| Option        | Default                     | Description                                                                                                                     |
-| ------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `entry`       | `"src/index.ts"`            | The module that default-exports the app. A path passed to `dev`, `sync`, or `deploy` overrides it.                              |
-| `adapter`     | none                        | What `deploy` builds for, such as `adapter()` from `@discord0/adapter-vercel`. An adapter name passed to `deploy` overrides it. |
-| `guild`       | none                        | Your test server's ID. An empty or unset value counts as no server.                                                             |
-| `sync.dev`    | `"guild"` if `guild` is set | `"guild"` syncs to `guild` when `dev` starts and when commands change. `false` never syncs from `dev`.                          |
-| `sync.deploy` | `"global"`                  | Where `deploy` syncs after a successful upload: `"global"`, `"guild"`, or `false`.                                              |
+| Option        | Default                                        | Description                                                                                                                     |
+| ------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `entry`       | `"src/index.ts"`                               | The module that default-exports the app. A path passed to `dev`, `sync`, `task`, or `deploy` overrides it.                      |
+| `adapter`     | none                                           | What `deploy` builds for, such as `adapter()` from `@discord0/adapter-vercel`. An adapter name passed to `deploy` overrides it. |
+| `guild`       | none                                           | Your test server's ID, 17 to 20 digits. An empty or unset value counts as no server.                                            |
+| `sync.dev`    | `"guild"` if `guild` is set, otherwise `false` | `"guild"` syncs to `guild` when `dev` starts and when commands change. `false` never syncs from `dev`.                          |
+| `sync.deploy` | `"global"`                                     | Where `deploy` syncs after a successful deploy: `"global"`, `"guild"`, or `false`.                                              |
 
-Any other key is an error, so a typo fails loudly instead of being ignored.
+Setting `sync.dev` or `sync.deploy` to `"guild"` without `guild` is an error.
+So is any other key, at the top level or in `sync`, so a typo fails instead of
+being ignored.

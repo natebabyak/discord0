@@ -16,9 +16,10 @@ export interface RateLimitBucket {
 }
 
 /**
- * Shared backing store for Discord rate-limit state across concurrent
- * serverless isolates sharing one bot token. Pass an instance to
- * `new Discord({ rateLimitStore })`.
+ * Storage for Discord rate-limit state, so concurrent serverless isolates that
+ * share one bot token also share their limits. Pass an instance to
+ * `new Discord({ rateLimitStore })`. Each method may return its result or a
+ * Promise of it.
  *
  * @example
  * ```ts
@@ -30,14 +31,19 @@ export interface RateLimitBucket {
  * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export interface RateLimitStore {
+  /** The bucket hash Discord last reported for `route`, if any. */
   getRouteHash(route: string): MaybeAsync<string | undefined>;
+  /** Records the bucket hash from Discord's `X-RateLimit-Bucket` header for `route`. */
   setRouteHash(route: string, hash: string): MaybeAsync<void>;
 
+  /** The state of the bucket stored under `key`, if any. */
   getBucket(key: string): MaybeAsync<RateLimitBucket | undefined>;
+  /** Stores a bucket's state under `key`. */
   setBucket(key: string, bucket: RateLimitBucket): MaybeAsync<void>;
 
   /** Epoch ms until which all bot routes must wait after a global 429, or 0. */
   getGlobalReset(): MaybeAsync<number>;
+  /** Records a global 429 hold-off until `until`, in epoch milliseconds. */
   setGlobalReset(until: number): MaybeAsync<void>;
 
   /**
@@ -55,10 +61,11 @@ const GLOBAL_LIMIT = 50;
 const GLOBAL_WINDOW_MS = 1000;
 
 /**
- * In-process {@link RateLimitStore}. Share one instance across multiple
- * `Discord` apps in the same process or tests to coordinate Discord's 50 req/s
- * global limit; for multi-isolate serverless hosts, implement {@link RateLimitStore}
- * with Redis or a Durable Object.
+ * In-process {@link RateLimitStore}, and the default for each app. Share one
+ * instance across `Discord` apps in the same process to respect Discord's
+ * global limit of 50 requests per second together. For serverless hosts with
+ * many isolates, implement {@link RateLimitStore} with shared storage, such as
+ * Redis or a Durable Object.
  *
  * @example
  * ```ts

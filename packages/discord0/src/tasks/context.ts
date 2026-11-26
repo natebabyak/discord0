@@ -5,8 +5,9 @@ import type { TaskData } from "./types";
 export type { CreateMessageData } from "../rest/messages";
 
 /**
- * Context passed to `app.task()` handlers when a cron schedule fires.
- * Provides `c.task`, `c.scheduledTime`, and `c.send()` to post to Discord channels.
+ * Context passed to `app.task()` handlers when a cron schedule fires or
+ * `app.runTask()` runs the task. Provides `c.task`, `c.scheduledTime`, and
+ * `c.send()` to post to Discord channels.
  *
  * @example
  * ```ts
@@ -21,8 +22,12 @@ export class TaskContext {
   readonly #rest: DiscordREST;
 
   constructor(
+    /** The task being run: its name, expression, and time zone. */
     readonly task: TaskData,
-    /** When the host scheduled this run, or when `runTask` was called. */
+    /**
+     * When the host scheduled this run, or `options.scheduledTime` passed to
+     * `app.runTask()` (default: when `runTask` was called).
+     */
     readonly scheduledTime: Date,
     rest: DiscordREST,
   ) {

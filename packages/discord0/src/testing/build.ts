@@ -34,22 +34,26 @@ export const testIds = {
 } as const;
 
 /**
- * Optional caller and location overrides (user, guild, channel, locale,
- * entitlements) for `discord0/testing` builders and {@link TestClient} calls.
+ * Optional overrides for the interactions that `discord0/testing` builders
+ * and {@link TestClient} calls create: the user, member, server, channel,
+ * locales, entitlements, and permissions.
  *
  * @see [Testing](https://discord0.babyak.dev/guides/testing/)
  */
 export interface InteractionInit {
   /** Fields merged onto the default test user. */
   user?: Partial<APIUser>;
-  /** Sends the interaction from this server, with the user as a member. */
+  /** Sends the interaction from this server, with the user as a member (default: a DM). */
   guildId?: string;
   /** Fields merged onto the member in a server interaction. */
   member?: Partial<Omit<APIGuildMember, "user">> & { permissions?: string };
+  /** The channel ID (default: `testIds.channel`). */
   channelId?: string;
+  /** The application ID (default: `testIds.application`). */
   applicationId?: string;
+  /** The user's locale (default: `"en-US"`). */
   locale?: `${Locale}`;
-  /** The guild's preferred locale (default: English US when `guildId` is set). */
+  /** The guild's preferred locale, used only with `guildId` (default: `"en-US"`). */
   guildLocale?: `${Locale}`;
   /** Entitlements for the invoking user (default: none). */
   entitlements?: APIEntitlement[];
@@ -275,7 +279,9 @@ function commandOptions(
 
 /**
  * Builds a slash command interaction payload from the app's registered command
- * definitions. Use spaces for subcommands, such as `"ticket open"`.
+ * definitions. Use spaces for subcommands, such as `"ticket open"`. Throws
+ * `INVALID_TEST_INPUT` for an unknown command, subcommand, or option, or for
+ * a path that stops at a command with subcommands.
  *
  * @example
  * ```ts
@@ -309,7 +315,9 @@ export function buildCommand(
 
 /**
  * Builds an autocomplete interaction payload while the user is typing into
- * `focused`. Pass any other already-filled options in `values`.
+ * `focused`. `values` holds every filled option, including `focused` with
+ * the text typed so far. Throws `INVALID_TEST_INPUT` as {@link buildCommand}
+ * does, or when `values` has no entry for `focused`.
  *
  * @example
  * ```ts
@@ -348,7 +356,7 @@ export function buildAutocomplete(
  * @see [Sending interactions](https://discord0.babyak.dev/guides/testing/#sending-interactions)
  */
 export interface ComponentInit extends InteractionInit {
-  /** Selected values; a select menu sends them (default type: string select). */
+  /** The selected values. Setting them makes the default type a string select. */
   values?: string[];
   /** The component type (default: button, or string select with `values`). */
   componentType?: ComponentType;

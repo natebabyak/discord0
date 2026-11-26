@@ -1,12 +1,28 @@
 {
   "name": "@discord0/adapter-cloudflare",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.1.0-alpha.0",
   "description": "Cloudflare Workers adapter for discord0.",
+  "keywords": [
+    "cloudflare",
+    "discord",
+    "discord-bot",
+    "discord-interactions",
+    "serverless",
+    "slash-commands"
+  ],
+  "homepage": "https://discord0.babyak.dev/adapters/cloudflare/",
+  "bugs": "https://github.com/natebabyak/discord0/issues",
   "license": "MIT",
+  "author": "Nate Babyak",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/natebabyak/discord0.git",
+    "directory": "packages/adapter-cloudflare"
+  },
   "files": [
     "src",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "type": "module",
   "sideEffects": false,
@@ -14,6 +30,9 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "typecheck": "bun check",

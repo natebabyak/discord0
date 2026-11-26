@@ -13,14 +13,17 @@ npx discord0 deploy
 
 `deploy` bundles your app with the project's adapter into
 `.discord0/<adapter>`, uploads that directory with the provider's CLI, and
-then syncs your commands. Only the bundle and the files the adapter generates
-are uploaded; your source tree and `.env` are not.
+then syncs your commands. The provider's CLI receives only the bundle and the
+files the adapter generates, not your source tree or `.env`.
 
 When the upload succeeds, `deploy` prints the endpoint to use:
 
 ```txt
 Interactions endpoint: https://my-bot.example.workers.dev/interactions
 ```
+
+If `deploy` can't find a URL in the provider's output, it prints where to look
+instead.
 
 Then:
 
@@ -43,7 +46,7 @@ Then:
     npx wrangler secret put DISCORD_BOT_TOKEN --name my-bot
     ```
 
-    Secrets apply right away. Workers always deploy live; `--prod` has no
+    Secrets apply right away. Workers always deploy live, so `--prod` has no
     effect.
 
   </TabItem>
@@ -87,8 +90,10 @@ Then:
   </TabItem>
   <TabItem label="AWS">
     The AWS adapter deploys with Serverless Framework v3, which uses your AWS
-    CLI credentials. It reads the credentials from SSM Parameter Store at
-    deploy time, so create them **before** the first deploy:
+    CLI credentials. Serverless reads the Discord credentials from SSM
+    Parameter Store at deploy time, so create the parameters **before** the
+    first deploy, in the region you deploy to. Serverless deploys to
+    `us-east-1` unless you pass `-- --region <region>`:
 
     ```sh
     aws ssm put-parameter --name /my-bot/DISCORD_PUBLIC_KEY --type String --value <public key>
@@ -108,8 +113,8 @@ Then:
     ```
 
     Copy `.discord0/node` to your server, set the variables in its
-    environment, and serve it over HTTPS, for example behind a reverse proxy.
-    It listens on `PORT`, or 3000.
+    environment, and serve it over HTTPS, such as behind a reverse proxy. It
+    listens on `PORT`, or 3000.
 
   </TabItem>
   <TabItem label="Bun">
@@ -121,7 +126,7 @@ Then:
     ```
 
     Copy `.discord0/bun` to your server, set the variables in its environment,
-    and serve it over HTTPS, for example behind a reverse proxy. It listens on
+    and serve it over HTTPS, such as behind a reverse proxy. It listens on
     `PORT`, or 3000.
 
   </TabItem>
@@ -129,7 +134,8 @@ Then:
 
 ## Command sync after deploy
 
-After a successful upload, `deploy` registers your commands globally, using
+After a successful upload, or after the build for Node.js and Bun, `deploy`
+registers your commands globally. It uses
 `DISCORD_BOT_TOKEN` from your local `.env`. Global commands can take a while
 to appear everywhere.
 

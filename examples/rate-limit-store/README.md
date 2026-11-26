@@ -1,7 +1,7 @@
 # Shared rate-limit stores
 
-Discord allows 50 bot requests per second per token. discord0 tracks that cap
-(and per-route buckets) in memory by default. On serverless hosts, each cold
+Discord allows 50 bot requests per second per token. discord0 tracks that cap,
+and the per-route buckets, in memory by default. On serverless hosts, each cold
 isolate gets its own budget, so a traffic spike can fan out into many 429s or a
 temporary Cloudflare ban.
 
@@ -16,12 +16,12 @@ isolate that shares the token coordinates:
 ```ts
 import { Discord, MemoryRateLimitStore } from "discord0";
 
-// Same process / tests: share one in-memory store across clients.
+// One process or a test suite: share one in-memory store across clients.
 const rateLimitStore = new MemoryRateLimitStore();
 
 const app = new Discord({ rateLimitStore });
 ```
 
 The limiter skips the store when local state already requires waiting, and
-contacts it when taking a global slot or persisting bucket / global-reset
+contacts it when taking a global slot or saving bucket or global-reset
 updates. A request that was already going to wait does not pay a round trip.

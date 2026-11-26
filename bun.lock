@@ -155,7 +155,7 @@
     },
     "packages/adapter-aws": {
       "name": "@discord0/adapter-aws",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^7",
@@ -169,7 +169,7 @@
     },
     "packages/adapter-bun": {
       "name": "@discord0/adapter-bun",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^7",
@@ -183,7 +183,7 @@
     },
     "packages/adapter-cloudflare": {
       "name": "@discord0/adapter-cloudflare",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^7",
@@ -197,7 +197,7 @@
     },
     "packages/adapter-netlify": {
       "name": "@discord0/adapter-netlify",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^7",
@@ -211,7 +211,7 @@
     },
     "packages/adapter-node": {
       "name": "@discord0/adapter-node",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "devDependencies": {
         "@types/bun": "latest",
         "typescript": "^7",
@@ -225,7 +225,7 @@
     },
     "packages/adapter-vercel": {
       "name": "@discord0/adapter-vercel",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "dependencies": {
         "@vercel/functions": "^3.0.0",
       },
@@ -242,7 +242,7 @@
     },
     "packages/discord0": {
       "name": "discord0",
-      "version": "0.1.0",
+      "version": "0.1.0-alpha.0",
       "bin": {
         "discord0": "./bin/discord0.js",
       },

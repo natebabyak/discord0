@@ -5,10 +5,10 @@ sidebar:
   order: 4
 ---
 
-A feature, such as tickets, can live in its own file as a sub-app: a plain
-`Discord` instance. Mount it with `app.route()`, like a sub-app in Hono. Discord
-has no URL paths, so the mount prefix is a command name, and the sub-app's
-commands become its subcommands.
+A feature, such as tickets, can live in its own file as a sub-app, which is a
+plain `Discord` instance. Mount it with `app.route()`, like a sub-app in Hono.
+Discord has no URL paths, so the mount prefix is a command name, and the
+sub-app's commands become its subcommands.
 
 ```ts
 // src/features/tickets.ts
@@ -58,16 +58,17 @@ the sub-app are relative to it, so `autocomplete("open")` answers
 | Call                                     | Result                                                                          |
 | ---------------------------------------- | ------------------------------------------------------------------------------- |
 | `route("ticket", "Manage tickets", sub)` | The sub-app's commands become subcommands of `/ticket`.                         |
-| `route({ name, description, ... }, sub)` | The same, with the fields a command config takes, such as permissions.          |
+| `route({ name, description, ... }, sub)` | The same, with top-level command fields such as `default_member_permissions`.   |
 | `route(sub)`                             | The sub-app's commands, including context menus, join the app at the top level. |
 
 A sub-app can mount another sub-app, which becomes a subcommand group, such as
-`/ticket admin ban`. Discord allows only command, group, and subcommand, so a
-third level throws.
+`/ticket admin ban`. Discord allows only a command, a group, and a subcommand,
+so mounting one more level throws.
 
-Components and modals keep their custom IDs and register on the main app, so
-mounting doesn't rename them. Keep custom IDs unique across features, for
-example with a feature prefix such as `ticket-close:{id}`.
+Components, modals, scheduled tasks, webhook routes, and event handlers
+register on the main app unchanged, so mounting doesn't rename their custom
+IDs, names, or paths. Keep custom IDs unique across features, for example with
+a feature prefix such as `ticket-close:{id}`.
 
 ## Sealing
 
@@ -86,15 +87,16 @@ Mounting checks the result against Discord's limits and throws with the mount
 in the message, such as `route("ticket"): Duplicate command: ticket`. It
 rejects:
 
-- Names that aren't 1–32 lowercase letters, numbers, `-`, or `_`, and
-  descriptions that aren't 1–100 characters.
+- Names that aren't 1 to 32 lowercase letters, numbers, `-`, or `_`, and
+  descriptions that aren't 1 to 100 characters.
 - A command path that already exists, and a duplicate autocomplete handler,
-  component, or modal.
+  component, modal, task name, or webhook path.
 - More than 25 subcommands or groups at one level.
 - More than 100 slash commands, or 15 user or 15 message commands.
 - A command over 8000 characters across its names, descriptions, and choice
   values.
-- Context menu commands, top-level fields such as `default_member_permissions`,
-  or hand-written subcommand options on a command mounted under a name.
+- In a sub-app mounted under a name, context menu commands, and commands that
+  set top-level fields such as `default_member_permissions` or define their own
+  subcommand options. Set top-level fields on the mount instead.
 
 A mount that fails changes nothing, and leaves the sub-app unsealed.

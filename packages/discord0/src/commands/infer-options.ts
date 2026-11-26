@@ -20,7 +20,10 @@ type OptionValue<Option extends CommandOption> = Option["type"] extends
 
 /**
  * Infers the typed `c.options` object for a slash command handler from a
- * `const` array of {@link CommandOption} definitions.
+ * `const` array of {@link CommandOption} definitions. Required options are
+ * required keys, and others are optional. Integer and number options are
+ * `number`, booleans are `boolean`, options with `choices` are the union of
+ * their values, and other types, such as user and channel IDs, are `string`.
  *
  * @example
  * ```ts
@@ -33,7 +36,7 @@ type OptionValue<Option extends CommandOption> = Option["type"] extends
  * type RollOptions = InferOptions<typeof options>; // { sides: number }
  * ```
  *
- * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Option structure in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#application-command-object-application-command-option-structure)
  */
 export type InferOptions<Options extends readonly CommandOption[]> = {
   [

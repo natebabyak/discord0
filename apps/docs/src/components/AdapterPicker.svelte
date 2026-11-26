@@ -25,12 +25,12 @@
     {
       name: "node",
       label: "Node.js server",
-      limit: "none from the host; the process is long-lived",
+      limit: "as long as the process runs",
     },
     {
       name: "bun",
       label: "Bun server",
-      limit: "none from the host; the process is long-lived",
+      limit: "as long as the process runs",
     },
   ] as const;
 
@@ -39,18 +39,18 @@
   const adapter = $derived(
     adapters.find((entry) => entry.name === selected) ?? adapters[0],
   );
-  const init = $derived(
-    adapter.name === "cloudflare"
-      ? "npx discord0 init my-bot"
-      : `npx discord0 init my-bot --adapter ${adapter.name}`,
-  );
+  const init = $derived(`npx discord0 init my-bot --adapter ${adapter.name}`);
   const config =
     $derived(`import adapter from "@discord0/adapter-${adapter.name}";
 import { defineConfig } from "discord0";
 
 export default defineConfig({
+  entry: "src/index.ts",
   adapter: adapter(),
   guild: process.env.DISCORD_GUILD_ID,
+  sync: {
+    deploy: "global",
+  },
 });`);
 </script>
 

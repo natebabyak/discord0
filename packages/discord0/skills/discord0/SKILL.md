@@ -10,18 +10,18 @@ a `fetch(request)` handler. It has no Gateway connection, so it can't read
 messages, track presence, or react to `messageCreate`. Ask the user before you
 work around that limit.
 
-The full error reference ships next to this file:
-`node_modules/discord0/ERRORS.md`. The docs are at
-https://github.com/natebabyak/discord0/tree/main/apps/docs/src/content/docs.
+The full error reference ships in the package at
+`node_modules/discord0/ERRORS.md`. The docs are at https://discord0.babyak.dev,
+and https://discord0.babyak.dev/llms-full.txt holds every page in one file.
 
 ## Mental model
 
 1. Discord POSTs a signed interaction to `/interactions`. discord0 checks the
    signature (`DISCORD_PUBLIC_KEY`) and routes the interaction to a handler.
 2. A handler gets a context `c` and **answers once**. Returning a string or
-   message object is the answer. If the handler takes more than about 2s,
-   discord0 defers it automatically, and the returned value edits the
-   deferred reply.
+   message object is the answer. If the handler hasn't answered after
+   `autoDeferAfterMs` (2000 ms by default, less on Vercel, Netlify, and AWS),
+   discord0 defers it, and the returned value edits the deferred reply.
 3. Command definitions live in code, and Discord only knows them after a
    **sync**: `discord0 dev` syncs to the test server on every change, and
    `discord0 deploy` syncs globally. After you change a command's name or
@@ -60,38 +60,42 @@ app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
 app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => new Response(null, { status: 202 }));
 app.event("APPLICATION_AUTHORIZED", (c) => console.log(c.data.user.username));
 
-app.route("ticket", "Manage tickets", tickets); // tickets = new Discord()...: /ticket open
+app.route("ticket", "Manage tickets", tickets); // sub-app: its "open" command becomes /ticket open
 app.onError((error, interaction) => report(error));
 
 export default app; // the entry point must export the app as its default export
 ```
 
 Context methods: `c.reply`, `c.replyEphemeral`, `c.defer(ephemeral?)`,
-`c.editReply`, `c.followUp`, `c.deleteReply`, `c.showModal`, and, on
-components and modals, `c.update` and `c.deferUpdate`. Context values:
-`c.options`, `c.params`, `c.values`, `c.user`, `c.locale`, and
-`c.requireEntitlement(skuId)`.
+`c.editReply`, `c.followUp`, `c.deleteReply`, `c.requireEntitlement(skuId)`,
+`c.showModal` (commands and components), and `c.update` and `c.deferUpdate`
+(components and modals). Context values: `c.user`, `c.locale`, `c.options`
+(commands), `c.params` (components and modals), `c.values` (select menus),
+`c.text(id)` (modals), and `c.focused` (autocomplete).
 
 ## Rules agents often get wrong
 
 - **Answer once.** Don't both `await c.reply(x)` and `return y`. Change the
   reply later with `c.editReply`, and send more messages with `c.followUp`
   (`ALREADY_ACKNOWLEDGED`).
-- **Names are lowercase.** Command and option names must be 1-32 characters of
-  `a-z0-9-_`. Descriptions are required and at most 100 characters.
+- **Names are lowercase.** Command and option names must be 1-32 lowercase
+  letters, digits, `-`, or `_`, with no spaces. Descriptions are required and
+  at most 100 characters.
 - **Register sub-app handlers first, then mount.** `app.route()` seals the
   sub-app (`APP_SEALED`). Sub-apps take no constructor options and no hooks.
 - **Context menus can't be subcommands.** Mount a sub-app that has them with
   `app.route(subApp)`, with no name.
-- **Cron is portable-only:** five numeric fields. Names such as `MON` and
-  nicknames such as `@daily` aren't accepted. Task names are lowercase.
+- **Cron takes five numeric fields.** Names such as `MON` and nicknames such
+  as `@daily` aren't accepted. Cloudflare, Vercel, and Netlify reject a
+  `timezone` other than UTC. Task names are 1-64 lowercase letters, digits,
+  `-`, or `_`.
 - **Webhooks need `verify`.** Pass `verifyHmac({...})`, or pass `false`
   deliberately.
 - **Custom IDs fit in 100 characters.** Put a database key in the ID, not the
   state itself.
-- **Secrets stay in env vars:** `DISCORD_PUBLIC_KEY`, `DISCORD_BOT_TOKEN`,
-  `APPLICATION_ID`, and `DISCORD_GUILD_ID` for the dev server. Never hardcode
-  them.
+- **Credentials come from env vars.** `DISCORD_PUBLIC_KEY` and
+  `DISCORD_BOT_TOKEN` are required. `APPLICATION_ID` is optional, and
+  `DISCORD_GUILD_ID` names the dev server. Never hardcode them.
 
 ## Verify changes without Discord
 
@@ -129,7 +133,8 @@ Every discord0 error starts with a stable code:
    the message text.
 4. `[DISCORD_API_ERROR]` errors come from Discord itself. The message lists
    the rejected fields and a hint keyed to Discord's numeric code. 10062 means
-   the bot answered too late. 50001 means the bot is missing from the server or
-   lacks the `applications.commands` scope. 50035 means invalid fields.
+   the bot answered too late. 50001 means the bot lacks access: it isn't in the
+   server with the `applications.commands` scope, or it can't view the
+   channel. 50035 means invalid fields.
 5. `[HANDLER_FAILED]` in logs means your handler threw. The original error and
    stack trace follow the message.

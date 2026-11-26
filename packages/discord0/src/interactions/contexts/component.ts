@@ -12,7 +12,8 @@ import { InteractionContext } from "./interaction";
 /**
  * Context passed to `app.component()` handlers for button clicks and select
  * menu selections. Provides `c.params`, `c.customId`, `c.values`, `c.update()`,
- * `c.deferUpdate()`, and `c.showModal()`.
+ * `c.deferUpdate()`, `c.showModal()`, and everything on
+ * {@link InteractionContext}.
  *
  * @example
  * ```ts
@@ -34,15 +35,18 @@ export class ComponentContext<
     super(interaction, rest, respond);
   }
 
+  /** The clicked component's full custom ID. */
   get customId(): string {
     return this.interaction.data.custom_id;
   }
+  /** The selected values of a select menu, or `[]` for a button. */
   get values(): readonly string[] {
     return "values" in this.interaction.data
       ? this.interaction.data.values
       : [];
   }
 
+  /** Edits the message the component is on, as the initial response. */
   update(data: string | EditMessageData): Promise<void> {
     return this.acknowledge(
       {
@@ -52,12 +56,17 @@ export class ComponentContext<
       "updated",
     );
   }
+  /**
+   * Acknowledges the interaction without a new message, to edit the
+   * component's message later with `c.editReply()`.
+   */
   deferUpdate(): Promise<void> {
     return this.acknowledge(
       { type: InteractionResponseType.DeferredMessageUpdate },
       "updated",
     );
   }
+  /** Opens a modal as the initial response. */
   showModal(data: ModalData): Promise<void> {
     return this.acknowledge(
       { type: InteractionResponseType.Modal, data },

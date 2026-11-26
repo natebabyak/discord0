@@ -9,7 +9,9 @@ import type { Adapter } from "./deploy";
 export type SyncScope = "global" | "guild";
 
 /**
- * Project settings read from `discord0.config.ts`. CLI flags take precedence.
+ * Project settings read from `discord0.config.ts` (or `.mts`, `.js`, or `.mjs`).
+ * CLI flags take precedence. The CLI loads `.env` and `.env.local` before it
+ * evaluates the file, so the config can read `process.env`.
  *
  * @example
  * ```ts
@@ -33,7 +35,11 @@ export interface Discord0Config {
    * `adapter()` imported from `@discord0/adapter-cloudflare`.
    */
   adapter?: Adapter;
-  /** Test server ID for guild-scoped syncs. */
+  /**
+   * Test server ID (17 to 20 digits) for guild-scoped syncs. An empty or
+   * unset value, such as an unset `process.env.DISCORD_GUILD_ID`, counts as
+   * no guild.
+   */
   guild?: string;
   /** When commands sync automatically. */
   sync?: {

@@ -1,8 +1,9 @@
 /**
  * Cloudflare Quick Tunnel helper for `discord0 dev --tunnel`.
  *
- * Starts `cloudflared tunnel --url` through `bun x`, waits for the
- * trycloudflare.com URL on stderr, and prints the /interactions endpoint.
+ * Starts `cloudflared tunnel --url` through `bun x`, waits until cloudflared
+ * prints a trycloudflare.com URL and registers a tunnel connection, and
+ * prints the /interactions endpoint.
  */
 
 const QUICK_TUNNEL_URL = /https:\/\/[a-z0-9-]+\.trycloudflare\.com/;
@@ -34,7 +35,7 @@ export type TunnelProcess = {
 };
 
 export type StartQuickTunnelOptions = {
-  /** Override process spawn (tests). Default: `bun x cloudflared tunnel --url …`. */
+  /** Replaces the process spawn, for tests (default: `bun x cloudflared tunnel --url <origin>`). */
   spawn?: (command: string[]) => TunnelProcess;
   timeoutMs?: number;
   log?: (message: string) => void;
@@ -113,8 +114,9 @@ async function waitForUrl(
 
 /**
  * Start a Quick Tunnel to `localOrigin`. Returns the public origin and a stop
- * function, or `undefined` when the tool is missing or the tunnel fails
- * (non-fatal: the local server keeps running).
+ * function. When cloudflared can't start, or no tunnel is ready within
+ * `timeoutMs` (default: 30 seconds), it prints install instructions and
+ * returns `undefined`, and the local server keeps running.
  */
 export async function startQuickTunnel(
   localOrigin: string | URL,

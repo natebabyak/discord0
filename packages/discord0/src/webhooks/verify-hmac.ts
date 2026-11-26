@@ -16,7 +16,7 @@ export interface HmacOptions {
   secret: string | (() => string | undefined);
   /** The header that carries the signature, such as `x-hub-signature-256`. */
   header: string;
-  /** Text before the signature in the header, such as `sha256=`. */
+  /** Text before the signature in the header, such as `sha256=` (default: none). */
   prefix?: string;
   /** Hash algorithm (default: `SHA-256`). */
   algorithm?: "SHA-1" | "SHA-256" | "SHA-512";
@@ -39,8 +39,9 @@ function decode(value: string, encoding: "hex" | "base64") {
 }
 
 /**
- * Creates a constant-time Web Crypto HMAC {@link WebhookVerifier} for
- * `app.webhook()` routes (such as GitHub or Stripe webhooks).
+ * Creates a {@link WebhookVerifier} that checks an HMAC signature with Web
+ * Crypto's `crypto.subtle.verify`, for `app.webhook()` routes such as GitHub
+ * webhooks. A missing, malformed, or wrong signature answers `401`.
  *
  * @example
  * ```ts

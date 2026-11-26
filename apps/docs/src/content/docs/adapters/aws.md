@@ -8,8 +8,8 @@ sidebar:
 `@discord0/adapter-aws` deploys your app as an AWS Lambda function with a
 [Function URL](https://docs.aws.amazon.com/lambda/latest/dg/urls-configuration.html),
 using [Serverless Framework v3](https://github.com/serverless/serverless/tree/v3).
-Version 3 deploys with only your AWS credentials; version 4 requires a
-Serverless account.
+Version 3 deploys with only your AWS credentials. Version 4 requires a
+Serverless account or license key.
 
 ```sh
 npx discord0 init my-bot --adapter aws
@@ -17,7 +17,8 @@ npx discord0 init my-bot --adapter aws
 
 ## What deploy generates
 
-`.discord0/aws` contains `index.mjs` and a `serverless.json` that creates:
+`.discord0/aws` contains `index.mjs`, a `package.json`, and a
+`serverless.json` that creates:
 
 - a Node.js 22 function on `arm64` with 256 MB of memory and a 60-second
   timeout, and
@@ -33,8 +34,11 @@ prints. `npx serverless@3 info` in `.discord0/aws` shows it again.
 ## Credentials
 
 The function reads `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` from SSM
-Parameter Store under your project's `package.json` name. Serverless resolves
-them at deploy time, so create them **before** the first deploy:
+Parameter Store under `/<name>/`, where `<name>` is your `package.json` name in
+lowercase, with each run of other characters replaced by a hyphen. For
+example, `@acme/my-bot` becomes `acme-my-bot`. `serverless.json` shows the
+exact paths. Serverless resolves them at deploy time, so create them **before**
+the first deploy:
 
 ```sh
 aws ssm put-parameter --name /my-bot/DISCORD_PUBLIC_KEY --type String --value <public key>
@@ -48,9 +52,10 @@ Lambda has no `waitUntil`. Instead, the adapter uses
 it streams the response to Discord, ends the stream, and then waits for every
 pending promise before the handler returns.
 
-When you leave `autoDeferAfterMs` unset, the adapter defaults it to **1000ms**
-so cold starts (~0.7–1.5s before the handler) still leave room inside Discord's
-3-second acknowledgement window. Set `autoDeferAfterMs` on `new Discord()` to
+When you leave `autoDeferAfterMs` unset, the adapter defaults it to **1000ms**.
+Cold starts often take 0.7 to 1.5 seconds before the handler runs, and the
+lower default still fits the acknowledgement inside Discord's 3-second
+window. Set `autoDeferAfterMs` on `new Discord()` to
 override. See [Deferred work](/guides/deferred-work/#per-host-defaults).
 
 - **The function timeout.** The invocation lasts until all deferred work
@@ -68,6 +73,6 @@ override. See [Deferred work](/guides/deferred-work/#per-host-defaults).
 With [scheduled tasks](/guides/scheduled-tasks/), `serverless.json` adds a
 `tasks` function with a 300-second timeout and an EventBridge Scheduler
 schedule for each task, in the task's time zone. Deploy converts each
-expression to EventBridge's six-field form; an expression that sets both a day
-of the month and a day of the week can't be converted, so split it into two
-tasks. Scheduler bills per invocation.
+expression to EventBridge's six-field form. EventBridge can't combine a day of
+the month with a day of the week, so deploy rejects an expression that sets
+both. Split it into two tasks. Scheduler bills per invocation.

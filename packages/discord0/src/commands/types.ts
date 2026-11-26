@@ -16,7 +16,6 @@ type RawCommandOption = NonNullable<RawCommandData["options"]>[number];
  * ```
  *
  * @see [Discord locales reference](https://discord.com/developers/docs/reference#locales)
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
  */
 export type LocaleKey = Schemas["AvailableLocalesEnum"];
 
@@ -34,7 +33,7 @@ export type LocaleKey = Schemas["AvailableLocalesEnum"];
  * };
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Localization in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#localization)
  */
 export type LocalizationMap = Partial<Record<LocaleKey, string>> | null;
 
@@ -58,7 +57,7 @@ type RemapLocalizations<T> = {
 export type CommandData = RemapLocalizations<RawCommandData>;
 
 /**
- * Single option definition inside a slash command's `options` array.
+ * One option definition inside a slash command's `options` array.
  *
  * @example
  * ```ts
@@ -72,12 +71,13 @@ export type CommandData = RemapLocalizations<RawCommandData>;
  * };
  * ```
  *
- * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Option structure in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#application-command-object-application-command-option-structure)
  */
 export type CommandOption = RemapLocalizations<RawCommandOption>;
 
 /**
- * Slash command definition passed to `app.command(config, handler)`.
+ * Slash command definition passed to `app.command(config, handler)`. Define
+ * `options` inline or with `as const` so `c.options` gets their types.
  *
  * @example
  * ```ts
@@ -92,7 +92,7 @@ export type CommandOption = RemapLocalizations<RawCommandOption>;
  * } as const satisfies CommandConfig;
  * ```
  *
- * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Application commands in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands)
  */
 export type CommandConfig<
   Options extends readonly CommandOption[] = readonly CommandOption[],
@@ -112,7 +112,7 @@ export type CommandConfig<
  * app.user(config, (c) => c.replyEphemeral(c.interaction.data.target_id));
  * ```
  *
- * @see [Discord0 documentation](https://discord0.babyak.dev/)
+ * @see [Context menu commands in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#user-commands)
  */
 export type ContextMenuConfig = Omit<
   CommandData,
@@ -130,7 +130,7 @@ export type ContextMenuConfig = Omit<
  * const mod: RouteConfig = {
  *   name: "mod",
  *   description: "Moderation commands",
- *   default_member_permissions: "8",
+ *   default_member_permissions: 8,
  * };
  * app.route(mod, moderationApp);
  * ```

@@ -5,7 +5,8 @@ a router for Discord HTTP interactions. Read
 `node_modules/discord0/skills/discord0/SKILL.md` before changing the bot.
 
 - Entry point: `src/index.ts`, which must `export default app`.
-- Settings: `discord0.config.ts` (adapter, test server, command sync).
+- Settings: `discord0.config.ts` (entry point, adapter, test server, command
+  sync).
 - Secrets: `.env`, copied from `.env.example`. Never commit it, and never
   hardcode tokens.
 

@@ -51,7 +51,10 @@ export interface RESTCall {
 /**
  * Custom REST interceptor passed as `createTestClient(app, { rest })`. Return
  * a `Response`, a JSON-serializable value, or `undefined` to fall through to
- * the default fake.
+ * the default fake, or a Promise of one of them. The default fake answers
+ * the `/webhooks/{id}/{token}` routes, such as those `c.editReply()` and
+ * `c.followUp()` use, and `POST /channels/{id}/messages`. It answers other
+ * routes with `404`.
  *
  * @see [Faking Discord's answers](https://discord0.babyak.dev/guides/testing/#faking-discords-answers)
  */
@@ -77,19 +80,20 @@ export interface TestClientOptions {
 
 /**
  * Plain-data summary returned by `client.command()`, `client.component()`,
- * `client.modal()`, `client.autocomplete()`, and `client.send()`.
+ * `client.modal()`, `client.autocomplete()`, `client.send()`,
+ * `client.fetch()`, and `client.dispatch()`.
  *
  * @see [Results](https://discord0.babyak.dev/guides/testing/#results)
  */
 export interface InteractionResult {
   interaction: APIInteraction;
-  /** The HTTP status from `app.fetch` (always 200 through `dispatch`). */
+  /** The HTTP status from `app.fetch`. Through `dispatch`, 200, or 500 when handling failed. */
   status: number;
   /** The inline interaction response, or `undefined` if the request failed. */
   response: InteractionResponse | undefined;
   /** Whether the response was a deferral, by the handler or automatically. */
   deferred: boolean;
-  /** Whether the reply is visible only to the user. */
+  /** Whether the initial response is ephemeral, so only the user sees the reply. */
   ephemeral: boolean;
   /**
    * The message the user sees: the inline reply or update with every edit
@@ -111,8 +115,8 @@ export interface InteractionResult {
 }
 
 /**
- * Plain-data summary returned by `client.runTask()`, listing messages posted
- * via `c.send()` and all recorded REST calls.
+ * Plain-data summary returned by `client.runTask()`: the messages posted with
+ * `c.send()` and the REST calls made during the run.
  *
  * @see [Testing](https://discord0.babyak.dev/guides/testing/)
  */
@@ -206,7 +210,8 @@ export function createTestClient(
 /**
  * Offline test client returned by {@link createTestClient}. Simulates slash
  * commands, components, modals, autocomplete, scheduled tasks, and signed HTTP
- * requests against a `Discord` app.
+ * requests against a `Discord` app. The constructor throws
+ * `INVALID_TEST_INPUT` when `app` isn't a `Discord` app.
  *
  * @see [Testing](https://discord0.babyak.dev/guides/testing/)
  */
@@ -327,7 +332,7 @@ export class TestClient {
     );
   }
 
-  /** Runs a task as `app.runTask` does; handler errors reject. */
+  /** Runs a task as `app.runTask` does. Handler errors reject. */
   async runTask(name: string, options?: RunTaskOptions): Promise<TaskResult> {
     await this.#attach();
     const calls: RESTCall[] = [];
@@ -349,8 +354,9 @@ export class TestClient {
   }
 
   /**
-   * A request signed with the test key, for paths the helpers don't cover,
-   * such as webhook events at `/events`. The body is sent as JSON.
+   * A POST request signed with the test key, for paths the helpers don't
+   * cover, such as webhook events at `/events`. A string body is sent as is,
+   * and any other body as JSON.
    */
   async sign(body: unknown, init: SignInit = {}): Promise<Request> {
     const info = await this.#attach();

@@ -6,7 +6,7 @@ sidebar:
 ---
 
 An adapter connects your app to a host. Your handlers stay the same on every
-host; only `discord0.config.ts` changes.
+host. Only `discord0.config.ts` changes.
 
 | Adapter                        | Host                                                    | `init --adapter`       |
 | ------------------------------ | ------------------------------------------------------- | ---------------------- |
@@ -43,8 +43,9 @@ host; only `discord0.config.ts` changes.
    npm uninstall @discord0/adapter-cloudflare
    ```
 
-4. Deploy, set your credentials with the new provider, and update the
-   **Interactions Endpoint URL** in the Developer Portal.
+4. Set your credentials with the new provider, deploy, and update the
+   **Interactions Endpoint URL** in the Developer Portal. If the app handles
+   [webhook events](/guides/events/), update the Webhook Events URL too.
    [Deploy](/start/deploy/) covers each host.
 
 If your handlers run for more than a few seconds, check the new host's
@@ -60,4 +61,4 @@ npx discord0 deploy netlify
 ```
 
 `deploy <name>` loads `@discord0/adapter-<name>` from your project's
-dependencies.
+`node_modules`, so install the adapter first.

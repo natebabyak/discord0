@@ -111,8 +111,10 @@ type Awaitable<T> = T | Promise<T>;
 
 /**
  * Handler for a slash command, context menu, component, or modal interaction.
- * Return a string or {@link MessageData} to reply directly, or call methods on
- * `c` (such as `c.reply()`, `c.defer()`, or `c.showModal()`).
+ * Return a string or {@link MessageData} to reply, or call methods on `c`
+ * (such as `c.reply()`, `c.defer()`, or `c.showModal()`). After a deferral, a
+ * returned message edits the deferred reply. If the handler returns without
+ * responding, the user sees the `noResponse` fallback message.
  *
  * @example
  * ```ts
@@ -129,7 +131,9 @@ export type Handler<Context> = (
 
 /**
  * Handler for an autocomplete interaction registered with `app.autocomplete()`.
- * Return up to 25 `{ name, value }` choices, or send them via `c.choices()`.
+ * Return up to 25 `{ name, value }` choices, or send them with `c.choices()`.
+ * If the handler throws, or hasn't answered after `autoDeferAfterMs`, discord0
+ * sends an empty list.
  *
  * @example
  * ```ts
@@ -140,15 +144,17 @@ export type Handler<Context> = (
  * ];
  * ```
  *
- * @see [Quick start](https://discord0.babyak.dev/start/quick-start/)
+ * @see [Autocomplete in Discord's documentation](https://discord.com/developers/docs/interactions/application-commands#autocomplete)
  */
 export type AutocompleteHandler = (
   c: AutocompleteContext,
 ) => Awaitable<AutocompleteChoices | void>;
 
 /**
- * Callback passed to `app.onError()` when an interaction handler throws.
- * Receives the thrown error, the raw interaction, and elapsed time in ms.
+ * Callback passed to `app.onError()`. It runs when handling an interaction
+ * fails, such as when a handler throws or the received options don't match
+ * the command's definition. It receives the error, the raw interaction, and
+ * the milliseconds since the interaction arrived. Errors it throws are ignored.
  *
  * @example
  * ```ts
@@ -167,7 +173,7 @@ export type ErrorHandler = (
 
 /**
  * Callback passed to `app.beforeHandle()` that runs before each verified
- * interaction is routed.
+ * interaction is routed. Errors it throws are ignored.
  *
  * @example
  * ```ts
@@ -181,8 +187,10 @@ export type ErrorHandler = (
 export type BeforeHandleHandler = (interaction: APIInteraction) => void;
 
 /**
- * Callback passed to `app.afterHandle()` that runs after interaction routing
- * completes, receiving the interaction and elapsed duration in milliseconds.
+ * Callback passed to `app.afterHandle()`. It runs once the interaction's
+ * handling finishes, including deferred work and failed runs, and receives the
+ * interaction and the milliseconds since it arrived. Errors it throws are
+ * ignored.
  *
  * @example
  * ```ts
@@ -216,27 +224,45 @@ export type AfterHandleHandler = (
  * @see [Deferred work](https://discord0.babyak.dev/guides/deferred-work/)
  */
 export interface DiscordOptions {
-  /** Bot token (default: `DISCORD_BOT_TOKEN`). */
+  /** Bot token (default: the `DISCORD_BOT_TOKEN` environment variable, then `BOT_TOKEN`). */
   token?: string;
-  /** Application public key in hex (default: `DISCORD_PUBLIC_KEY`). */
+  /**
+   * Application public key in hex (default: the `DISCORD_PUBLIC_KEY`
+   * environment variable, then `PUBLIC_KEY`). `app.fetch` throws
+   * `MISSING_PUBLIC_KEY` when neither is set.
+   */
   publicKey?: string;
   /** Interactions endpoint path (default: `/interactions`). */
   path?: string;
-  /** Webhook Events URL path, served once `app.event()` is used (default: `/events`). */
+  /**
+   * Webhook Events URL path, served once `app.event()` is used (default:
+   * `/events`). It must start with `/` and differ from `path`.
+   */
   eventsPath?: string;
-  /** Request body limit in bytes (default: 1,048,576). */
+  /**
+   * Request body limit in bytes for interactions, webhook events, and webhook
+   * routes (default: 1,048,576). Larger requests answer `413`.
+   */
   maxBodyBytes?: number;
-  /** Signature freshness window in seconds (default: 300). */
+  /**
+   * How far, in seconds, the signature timestamp of an interaction or webhook
+   * event may be from now (default: 300). Requests outside it answer `401`.
+   */
   maxTimestampAge?: number;
-  /** Defer slow handlers after this many milliseconds, below 3000 (default: 2000). */
+  /**
+   * Milliseconds after which discord0 defers a handler that hasn't responded,
+   * from 0 to below 3000 (default: 2000, or the adapter's default). Other
+   * values throw `INVALID_APP_OPTION`.
+   */
   autoDeferAfterMs?: number;
-  /** Privacy of automatic deferrals (default: true). */
+  /** Whether automatic deferrals are ephemeral (default: `true`). */
   autoDeferEphemeral?: boolean;
-  /** Replace the built-in fallback replies (error, unavailable, no response). */
+  /** Replacements for the built-in fallback replies. */
   messages?: InteractionMessages;
   /**
-   * Shared rate-limit state for the internal REST client. Use when many
-   * concurrent isolates share one bot token; the default is per-process memory.
+   * Rate-limit state for the app's REST client (default: an in-memory store
+   * private to this app). Pass a shared store when many concurrent isolates
+   * use one bot token.
    */
   rateLimitStore?: RateLimitStore;
 }
@@ -460,12 +486,15 @@ export class Discord {
    * });
    * ```
    *
-   * Events arrive at `eventsPath` (default: `/events`), which is set as the
-   * Webhook Events URL in the Developer Portal, apart from the interactions
-   * endpoint. Requests are checked against the app's public key, as
-   * interactions are, and answered `204` at once; the handler then runs through
-   * the host's `waitUntil`. An event type may have several handlers, such as
-   * one per sub-app, and they run together. Errors are logged.
+   * Discord sends events to `eventsPath` (default: `/events`), the Webhook
+   * Events URL you set in the Developer Portal. discord0 verifies each request
+   * with the app's public key, as it does interactions, and answers `204` at
+   * once. The handlers then run through the host's `waitUntil`. An event type
+   * may have several handlers, such as one per sub-app, and they run
+   * together. discord0 logs handler errors with the code `HANDLER_FAILED`.
+   *
+   * Throws `INVALID_EVENT_TYPE` unless `type` is uppercase letters, digits,
+   * and underscores, and `MISSING_HANDLER` without a handler.
    */
   event<const Type extends EventType>(
     type: Type,
@@ -491,7 +520,9 @@ export class Discord {
   /**
    * Runs the handlers for an already verified webhook event body, for tests
    * and custom transports, and resolves when they finish. A PING or an event
-   * type with no handler does nothing; handler errors reject.
+   * type with no handler does nothing. If one handler fails, the promise
+   * rejects with its error. If several fail, it rejects with an
+   * `AggregateError`. An invalid body throws `INVALID_EVENT_BODY`.
    */
   async dispatchEvent(body: DiscordEvent): Promise<void> {
     const payload = parseEvent(body);
@@ -505,12 +536,18 @@ export class Discord {
 
   /**
    * Accepts HTTP requests from an outside API, such as GitHub or Stripe, at an
-   * exact path. `verify` checks each request first; it's required, so pass
+   * exact path. `verify` checks each request first. It's required, so pass
    * `false` only on purpose. The handler returns a `Response`, and can post to
    * Discord after it with `c.waitUntil`:
    *
    * ```ts
-   * app.webhook("/webhooks/github", { verify: verifyHmac({ ... }) }, (c) => {
+   * const verify = verifyHmac({
+   *   secret: () => process.env.GITHUB_WEBHOOK_SECRET,
+   *   header: "x-hub-signature-256",
+   *   prefix: "sha256=",
+   * });
+   *
+   * app.webhook("/webhooks/github", { verify }, (c) => {
    *   const push = c.json<{ ref: string }>();
    *   c.waitUntil(c.send(channelId, `Pushed to ${push.ref}`));
    *   return new Response(null, { status: 202 });
@@ -519,6 +556,11 @@ export class Discord {
    *
    * `discord0 deploy` routes the path to the app on every host. Requests to it
    * never reach the interactions endpoint or its Ed25519 check.
+   *
+   * Throws `INVALID_WEBHOOK` for a path that isn't static and absolute,
+   * `WEBHOOK_NEEDS_VERIFY` without `verify`, and `PATH_CONFLICT` for a path
+   * that another webhook, the interactions endpoint, or the events endpoint
+   * already uses.
    */
   webhook(path: string, options: WebhookOptions, handler: WebhookHandler): this;
   webhook(config: WebhookConfig, handler: WebhookHandler): this;
@@ -540,11 +582,15 @@ export class Discord {
 
   /**
    * Registers a scheduled task. `discord0 deploy` adds its schedule to the
-   * host, which then calls the handler; the app itself starts no timers.
+   * host, which then calls the handler. The app itself starts no timers.
    *
    * ```ts
    * app.task("standup", "0 13 * * 1-5", (c) => c.send(channelId, "Standup!"));
    * ```
+   *
+   * Throws `INVALID_TASK` for a bad name or a missing handler, `INVALID_CRON`
+   * for an unsupported expression, `INVALID_TIMEZONE` for an unknown time
+   * zone, and `DUPLICATE_TASK` when the name is taken.
    */
   task(name: string, expression: string, handler: TaskHandler): this;
   task(config: TaskConfig, handler: TaskHandler): this;
@@ -592,9 +638,10 @@ export class Discord {
   }
 
   /**
-   * Runs a task now and resolves when its handler finishes; handler errors
-   * reject. Adapters call it when the host's schedule fires, and it works
-   * from tests, scripts, and schedulers of your own.
+   * Runs a task now and resolves when its handler finishes. Handler errors
+   * reject, and an unknown name rejects with `UNKNOWN_TASK`. Adapters call it
+   * when the host's schedule fires, and it works from tests, scripts, and
+   * schedulers of your own.
    */
   async runTask(name: string, options: RunTaskOptions = {}): Promise<void> {
     const entry = this.#tasks.get(name);
@@ -611,6 +658,11 @@ export class Discord {
   /**
    * Registers a slash command. Pass a config with `options` to receive typed
    * values in `c.options`. Return a message from the handler to reply.
+   *
+   * Throws `INVALID_COMMAND_NAME` unless the name is 1 to 32 lowercase
+   * letters, numbers, `-`, or `_`, `INVALID_DESCRIPTION` unless the
+   * description has 1 to 100 characters, `DUPLICATE_COMMAND` when the name is
+   * taken, and `COMMAND_TOO_LARGE` or `TOO_MANY_COMMANDS` past Discord's limits.
    */
   command(
     name: string,
@@ -650,7 +702,11 @@ export class Discord {
     return this;
   }
 
-  /** Registers a user context menu command. */
+  /**
+   * Registers a user context menu command. `c.interaction.data.target_id` is
+   * the user it was used on. Throws `DUPLICATE_COMMAND` when the name is
+   * taken, and `TOO_MANY_COMMANDS` past Discord's 15 user commands.
+   */
   user(
     config: string | ContextMenuConfig,
     handler: Handler<
@@ -661,7 +717,11 @@ export class Discord {
     return this;
   }
 
-  /** Registers a message context menu command. */
+  /**
+   * Registers a message context menu command. `c.interaction.data.target_id`
+   * is the message it was used on. Throws `DUPLICATE_COMMAND` when the name is
+   * taken, and `TOO_MANY_COMMANDS` past Discord's 15 message commands.
+   */
   message(
     config: string | ContextMenuConfig,
     handler: Handler<
@@ -677,8 +737,9 @@ export class Discord {
 
   /**
    * Answers autocomplete for a slash command. Return choices to send them.
-   * Name a subcommand by its path, such as `"ticket open"`; on a sub-app, use
-   * the name relative to the sub-app, as for its commands.
+   * Name a subcommand by its path, such as `"ticket open"`. On a sub-app, use
+   * the name relative to the sub-app, as for its commands. Throws
+   * `DUPLICATE_AUTOCOMPLETE` when the command already has a handler.
    */
   autocomplete(command: string, handler: AutocompleteHandler): this {
     this.#assertOpen();
@@ -693,7 +754,9 @@ export class Discord {
 
   /**
    * Handles a component custom ID. `{name}` segments, as in `"approve:{id}"`,
-   * match any value and arrive typed in `c.params`. Exact IDs win over templates.
+   * match any value and arrive typed in `c.params`. Exact IDs win over
+   * templates. Throws `DUPLICATE_HANDLER` for an ID that is already registered
+   * or a template that can match the same IDs as another.
    */
   component<const Id extends string>(
     customId: Id,
@@ -714,7 +777,10 @@ export class Discord {
     return this;
   }
 
-  /** Handles a modal submission custom ID; templates work as in `component`. */
+  /**
+   * Handles a modal submission custom ID. Templates and errors work as in
+   * `component`.
+   */
   modal<const Id extends string>(
     customId: Id,
     handler: Handler<ModalContext<InferCustomIdParams<Id>>>,
@@ -743,9 +809,12 @@ export class Discord {
    * modals, tasks, webhook routes, and event handlers keep their custom IDs,
    * names, paths, and event types either way.
    *
-   * Mounting seals the sub-app: register everything on it first, and mount
-   * inner sub-apps before outer ones. The sub-app must not set constructor
-   * options or lifecycle hooks, since this app's settings apply to its handlers.
+   * Mounting seals the sub-app, and later registrations on it throw
+   * `APP_SEALED`. Register everything on it first, and mount inner sub-apps
+   * before outer ones. The sub-app must not set constructor options or
+   * lifecycle hooks (`SUB_APP_CONFIGURED`), since this app's settings apply to
+   * its handlers. A named mount can't hold context menu commands
+   * (`MOUNT_CONTEXT_MENU`).
    */
   route(app: Discord): this;
   route(name: string, description: string, app: Discord): this;
@@ -781,7 +850,10 @@ export class Discord {
     return this;
   }
 
-  /** Runs before each verified interaction is routed. */
+  /**
+   * Runs `handler` before each verified interaction is routed. A later call
+   * replaces the earlier handler.
+   */
   beforeHandle(handler: BeforeHandleHandler): this {
     this.#assertOpen();
     this.#beforeHandle = handler;
@@ -789,7 +861,10 @@ export class Discord {
     return this;
   }
 
-  /** Runs after routing finishes, with duration in milliseconds. */
+  /**
+   * Runs `handler` after each interaction's handling finishes, with the
+   * duration in milliseconds. A later call replaces the earlier handler.
+   */
   afterHandle(handler: AfterHandleHandler): this {
     this.#assertOpen();
     this.#afterHandle = handler;
@@ -798,8 +873,10 @@ export class Discord {
   }
 
   /**
-   * Reports handler errors with how long handling took. Users still see a
-   * generic ephemeral error (or `messages.error`).
+   * Reports handler errors with how long handling took, in place of the
+   * default handler, which logs them with the code `HANDLER_FAILED`. The user
+   * still sees the `messages.error` reply. A later call replaces the earlier
+   * handler.
    */
   onError(handler: ErrorHandler): this {
     this.#assertOpen();
@@ -810,7 +887,8 @@ export class Discord {
 
   /**
    * Applies adapter defaults for options the app left unset. User constructor
-   * values always win. Adapters call this when wrapping the app.
+   * values always win. Adapters call this when wrapping the app. Throws
+   * `INVALID_APP_OPTION` when `autoDeferAfterMs` isn't from 0 to below 3000.
    */
   applyHostDefaults(defaults: HostDefaults): this {
     if (this.#autoDeferFromUser || defaults.autoDeferAfterMs === undefined)
@@ -825,7 +903,11 @@ export class Discord {
     return this;
   }
 
-  /** Routes an already verified interaction, for tests and custom transports. */
+  /**
+   * Routes an interaction without checking its signature, for tests and
+   * custom transports. Send `response` as the HTTP reply, and pass
+   * `completion` to the host's `waitUntil` so deferred work finishes.
+   */
   dispatch(interaction: APIInteraction): InteractionDispatch {
     const started = Date.now();
     this.#invokeHook(() => this.#beforeHandle?.(interaction));
@@ -855,8 +937,9 @@ export class Discord {
 
   /**
    * Serves the signed interactions endpoint, the events endpoint once
-   * `app.event()` is used, and any webhook routes. Bound, so
-   * `{ fetch: app.fetch }` works.
+   * `app.event()` is used, and any webhook routes. Other paths answer `404`.
+   * Pass the host's execution context so deferred work runs to completion.
+   * The method is bound, so `{ fetch: app.fetch }` works.
    */
   fetch = (
     request: Request,
