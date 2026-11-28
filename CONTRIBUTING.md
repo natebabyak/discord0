@@ -76,5 +76,5 @@ the newest alpha.
 
 ## Docs site
 
-`apps/docs` is a [Starlight](https://starlight.astro.build) site that can use
-Svelte components through `@astrojs/svelte`. Run it locally with `bun run docs`.
+`apps/docs` is a static [Fumadocs](https://fumadocs.dev) + Next.js site. Run it
+locally with `bun run docs`.
