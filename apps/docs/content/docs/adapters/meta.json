@@ -1,0 +1,5 @@
+{
+  "title": "Adapters",
+  "defaultOpen": true,
+  "pages": ["cloudflare", "vercel", "netlify", "aws", "node", "bun"]
+}

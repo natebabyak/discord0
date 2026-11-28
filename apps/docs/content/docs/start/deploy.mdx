@@ -1,0 +1,163 @@
+---
+title: Deploy
+description: Upload your app with discord0 deploy and point Discord at it.
+---
+
+```sh
+npx discord0 deploy
+```
+
+`deploy` bundles your app with the project's adapter into
+`.discord0/<adapter>`, uploads that directory with the provider's CLI, and
+then syncs your commands. The provider's CLI receives only the bundle and the
+files the adapter generates, not your source tree or `.env`.
+
+When the upload succeeds, `deploy` prints the endpoint to use:
+
+```txt
+Interactions endpoint: https://my-bot.example.workers.dev/interactions
+```
+
+If `deploy` can't find a URL in the provider's output, it prints where to look
+instead.
+
+Then:
+
+1. Set `DISCORD_PUBLIC_KEY` and `DISCORD_BOT_TOKEN` with your provider, as
+   shown below.
+2. Set the printed URL as **Interactions Endpoint URL** on your application's
+   **General Information** page in the
+   [Developer Portal](https://discord.com/developers/applications).
+3. Try `/ping`.
+
+## Set credentials with your provider
+
+<Tabs
+  groupId="adapter"
+  items={["Cloudflare", "Vercel", "Netlify", "AWS", "Node.js", "Bun"]}
+>
+  <Tab value="Cloudflare">
+    Wrangler asks you to log in on the first deploy. Set the secrets on the
+    Worker, which is named after your project's `package.json` name:
+
+    ```sh
+    npx wrangler secret put DISCORD_PUBLIC_KEY --name my-bot
+    npx wrangler secret put DISCORD_BOT_TOKEN --name my-bot
+    ```
+
+    Secrets apply right away. Workers always deploy live, so `--prod` has no
+    effect.
+
+  </Tab>
+  <Tab value="Vercel">
+    The Vercel CLI asks you to log in and link a project on the first deploy.
+    Add the variables in **Project Settings → Environment Variables**, or from
+    `.discord0/vercel`:
+
+    ```sh
+    cd .discord0/vercel
+    npx vercel env add DISCORD_PUBLIC_KEY production
+    npx vercel env add DISCORD_BOT_TOKEN production
+    ```
+
+    Variables apply to new deployments, so deploy again afterwards. Deploys
+    are previews unless you pass `--prod`:
+
+    ```sh
+    npx discord0 deploy --prod
+    ```
+
+  </Tab>
+  <Tab value="Netlify">
+    The Netlify CLI asks you to log in and link a site on the first deploy.
+    Add the variables in **Site configuration → Environment variables**, or
+    from `.discord0/netlify`:
+
+    ```sh
+    cd .discord0/netlify
+    npx netlify-cli env:set DISCORD_PUBLIC_KEY <public key>
+    npx netlify-cli env:set DISCORD_BOT_TOKEN <bot token>
+    ```
+
+    Variables apply to new deploys, so deploy again afterwards. Deploys are
+    drafts unless you pass `--prod`:
+
+    ```sh
+    npx discord0 deploy --prod
+    ```
+
+  </Tab>
+  <Tab value="AWS">
+    The AWS adapter deploys with Serverless Framework v3, which uses your AWS
+    CLI credentials. Serverless reads the Discord credentials from SSM
+    Parameter Store at deploy time, so create the parameters **before** the
+    first deploy, in the region you deploy to. Serverless deploys to
+    `us-east-1` unless you pass `-- --region <region>`:
+
+    ```sh
+    aws ssm put-parameter --name /my-bot/DISCORD_PUBLIC_KEY --type String --value <public key>
+    aws ssm put-parameter --name /my-bot/DISCORD_BOT_TOKEN --type SecureString --value <bot token>
+    ```
+
+    `my-bot` is your project's `package.json` name. Deploys go to the `dev`
+    stage unless you pass `--prod`, which deploys the `prod` stage.
+
+  </Tab>
+  <Tab value="Node.js">
+    The Node.js adapter builds a server instead of uploading anything:
+
+    ```sh
+    cd .discord0/node
+    DISCORD_PUBLIC_KEY=... DISCORD_BOT_TOKEN=... node index.mjs
+    ```
+
+    Copy `.discord0/node` to your server, set the variables in its
+    environment, and serve it over HTTPS, such as behind a reverse proxy. It
+    listens on `PORT`, or 3000.
+
+  </Tab>
+  <Tab value="Bun">
+    The Bun adapter builds a server instead of uploading anything:
+
+    ```sh
+    cd .discord0/bun
+    DISCORD_PUBLIC_KEY=... DISCORD_BOT_TOKEN=... bun index.js
+    ```
+
+    Copy `.discord0/bun` to your server, set the variables in its environment,
+    and serve it over HTTPS, such as behind a reverse proxy. It listens on
+    `PORT`, or 3000.
+
+  </Tab>
+</Tabs>
+
+## Command sync after deploy
+
+After a successful upload, or after the build for Node.js and Bun, `deploy`
+registers your commands globally. It uses
+`DISCORD_BOT_TOKEN` from your local `.env`. Global commands can take a while
+to appear everywhere.
+
+Commands you synced to your test server during development stay there, so the
+test server shows each command twice until you remove the server copies. To
+sync elsewhere:
+
+- `--scope guild` syncs to your test server instead.
+- `--guild <id>` syncs to one server.
+- `--no-sync` skips the sync.
+- `sync: { deploy: "guild" }` or `sync: { deploy: false }` in
+  [`discord0.config.ts`](/guides/configuration) changes the default.
+
+Run `npx discord0 sync` at any time to sync without deploying.
+
+## Other options
+
+- `--dry-run` builds `.discord0/<adapter>` without uploading or syncing, and
+  prints the provider command it would run.
+- Anything after `--` goes to the provider's CLI unchanged, such as
+  `npx discord0 deploy -- --env staging`.
+
+<Callout>
+  The starter's `.gitignore` ignores `.discord0/`, which holds generated build
+  output only. Keep it ignored if you replace that file.
+</Callout>

@@ -1,0 +1,15 @@
+{
+  "title": "Guides",
+  "defaultOpen": true,
+  "pages": [
+    "configuration",
+    "switching-adapters",
+    "deferred-work",
+    "features",
+    "scheduled-tasks",
+    "webhooks",
+    "events",
+    "testing",
+    "ai-agents"
+  ]
+}

@@ -8,5 +8,11 @@
   "env": {
     "builtin": true
   },
-  "ignorePatterns": [".agents/**", "**/src/generated/**", "apps/docs/dist/**"]
+  "ignorePatterns": [
+    ".agents/**",
+    "**/src/generated/**",
+    "apps/docs/.next/**",
+    "apps/docs/.source/**",
+    "apps/docs/out/**"
+  ]
 }

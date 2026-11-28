@@ -6,6 +6,8 @@
   "ignorePatterns": [
     ".agents/**",
     "**/src/generated/**",
-    "apps/docs/public/llms*.txt"
+    "apps/docs/.next/**",
+    "apps/docs/.source/**",
+    "apps/docs/out/**"
   ]
 }

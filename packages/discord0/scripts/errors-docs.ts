@@ -2,7 +2,7 @@
  * Generates the error reference from `src/errors.ts`:
  *
  * - `ERRORS.md`, shipped in the package for agents and offline reading
- * - `apps/docs/src/content/docs/reference/errors.md`, the docs site's page
+ * - `apps/docs/content/docs/reference/errors.md`, the docs site's page
  *
  * Run `bun run errors:docs` after changing the catalog; a test fails when
  * either file is out of date.
@@ -17,7 +17,7 @@ export const outputs = {
   package: join(packageDirectory, "ERRORS.md"),
   site: join(
     packageDirectory,
-    "../../apps/docs/src/content/docs/reference/errors.md",
+    "../../apps/docs/content/docs/reference/errors.md",
   ),
 };
 
