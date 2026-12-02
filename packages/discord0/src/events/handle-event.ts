@@ -10,7 +10,7 @@ import { type EventPayload, parseEvent } from "./parse-event";
 export async function handleEventRequest(
   request: Request,
   options: {
-    verifier: ReturnType<typeof createSignatureVerifier>;
+    verifier: () => ReturnType<typeof createSignatureVerifier>;
     maxBodyBytes: number;
     execution: AppExecutionContext | undefined;
     run: (payload: Extract<EventPayload, { type: 1 }>) => Promise<void>;
@@ -21,12 +21,12 @@ export async function handleEventRequest(
       status: 405,
       headers: { Allow: "POST" },
     });
-  const { verifier } = options;
-  if (!verifier.validHeaders(request.headers))
-    return new Response("Invalid signature", { status: 401 });
+  const verifier = options.verifier();
+  const signature = verifier.readHeaders(request.headers);
+  if (!signature) return new Response("Invalid signature", { status: 401 });
   const body = await readBody(request, options.maxBodyBytes);
   if (!body) return new Response("Request body too large", { status: 413 });
-  if (!(await verifier.verify(request.headers, body)))
+  if (!(await verifier.verify(signature, body)))
     return new Response("Invalid signature", { status: 401 });
   let payload: EventPayload | undefined;
   try {

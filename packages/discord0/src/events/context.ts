@@ -51,9 +51,14 @@ export class EventContext<Type extends string = string> {
     return new Date(this.event.timestamp);
   }
 
+  /** The app's typed, rate-limited Discord REST client for this invocation. */
+  get rest(): DiscordREST {
+    return this.#rest();
+  }
+
   /** Posts a message to a channel as the bot, and returns it. */
   send(channelId: string, data: string | CreateMessageData) {
-    return createMessage(this.#rest(), channelId, data);
+    return createMessage(this.rest, channelId, data);
   }
 
   /**
@@ -61,6 +66,6 @@ export class EventContext<Type extends string = string> {
    * and returns it. Webhooks need no bot token.
    */
   executeWebhook(webhook: DiscordWebhook, data: string | ExecuteWebhookData) {
-    return executeWebhook(this.#rest(), webhook, data);
+    return executeWebhook(this.rest, webhook, data);
   }
 }

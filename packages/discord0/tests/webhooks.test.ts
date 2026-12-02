@@ -175,9 +175,11 @@ test("webhooks need no public key, and the interactions endpoint still does", as
   );
   const response = await app.fetch(new Request("https://bot.example/health"));
   expect(await response.text()).toBe("up");
-  expect(() =>
-    app.fetch(new Request("https://bot.example/interactions")),
-  ).toThrow("DISCORD_PUBLIC_KEY");
+  await expect(
+    app.fetch(
+      new Request("https://bot.example/interactions", { method: "POST" }),
+    ),
+  ).rejects.toThrow("DISCORD_PUBLIC_KEY");
 });
 
 test("methods, body limits, verifier results, and handler failures map to responses", async () => {
@@ -234,7 +236,7 @@ test("methods, body limits, verifier results, and handler failures map to respon
   }
 });
 
-test("c.send and c.executeWebhook post without exposing a REST client", async () => {
+test("c.send and c.executeWebhook post through the app REST client", async () => {
   const requests: Request[] = [];
   const app = recordingApp(requests).webhook(
     "/webhooks/deploy",

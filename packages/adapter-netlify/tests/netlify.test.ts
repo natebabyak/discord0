@@ -37,19 +37,20 @@ test("forwards the request and the invocation context's waitUntil", async () => 
   expect(promises).toEqual([completion]);
 });
 
-test("builds a function routed at /interactions", async () => {
+test("builds a function routed at a custom interactions path", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "discord0-netlify-"));
   roots.push(cwd);
   await mkdir(join(cwd, "src"));
   await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
   await writeFile(
     join(cwd, "src", "index.ts"),
-    "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
+    "export default { interactionsPath: '/discord', fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
   );
   expect(fileURLToPath(target.runtime.module)).toBe(
     fileURLToPath(new URL("../src/index.ts", import.meta.url)),
   );
   const built = await buildDeployment(target, "src/index.ts", cwd);
+  expect(built.interactionsPath).toBe("/discord");
   expect(
     await readFile(join(built.directory, "netlify.toml"), "utf8"),
   ).toContain('directory = "functions"');
@@ -59,7 +60,7 @@ test("builds a function routed at /interactions", async () => {
   const fn = await import(
     pathToFileURL(join(built.directory, "functions/interactions.mjs")).href
   );
-  expect(fn.config.path).toBe("/interactions");
+  expect(fn.config.path).toBe("/discord");
   const lifetimes: Promise<void>[] = [];
   const response = await fn.default(new Request("https://x/"), {
     waitUntil: (p: Promise<void>) => lifetimes.push(p),

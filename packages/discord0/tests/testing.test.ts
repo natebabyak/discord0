@@ -254,6 +254,51 @@ describe("createTestClient", () => {
     await expect(client.runTask("fails")).rejects.toThrow("task boom");
   });
 
+  test("records concurrent task and interaction REST calls separately", async () => {
+    const app = new Discord({ publicKey: "" })
+      .task("one", "* * * * *", async (c) => {
+        await c.send("123", "one");
+      })
+      .task("two", "* * * * *", async (c) => {
+        await c.send("456", "two");
+      })
+      .command("post", "Post", async (c) => {
+        await c.rest.POST("/channels/{channel_id}/messages", {
+          params: { path: { channel_id: "789" } },
+          body: { content: "command" },
+        });
+        return "done";
+      });
+    const originalRest = app.rest;
+    const client = createTestClient(app);
+    const otherClient = createTestClient(app, { transport: "dispatch" });
+    const [one, two, command, otherCommand] = await Promise.all([
+      client.runTask("one"),
+      client.runTask("two"),
+      client.command("post"),
+      otherClient.command("post"),
+    ]);
+    expect(one.messages).toEqual([
+      { channelId: "123", data: { content: "one" } },
+    ]);
+    expect(two.messages).toEqual([
+      { channelId: "456", data: { content: "two" } },
+    ]);
+    expect(command.calls.map((call) => call.path)).toEqual([
+      "/channels/789/messages",
+    ]);
+    expect(otherCommand.calls.map((call) => call.path)).toEqual([
+      "/channels/789/messages",
+    ]);
+    expect(client.calls).toHaveLength(3);
+    expect(otherClient.calls).toHaveLength(1);
+    expect(app.rest).toBe(originalRest);
+    const unbound = new Request("https://discord0.test/interactions", {
+      method: "POST",
+    });
+    await expect(app.fetch(unbound)).rejects.toThrow("DISCORD_PUBLIC_KEY");
+  });
+
   test("signs requests for other endpoints and custom paths", async () => {
     let installs = 0;
     const app = new Discord({ path: "/discord" })

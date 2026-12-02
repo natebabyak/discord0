@@ -101,7 +101,10 @@ describe("signed HTTP interactions", () => {
     delete process.env.DISCORD_PUBLIC_KEY;
     try {
       const app = new Discord().command("ping", "Ping", () => "env");
-      expect(() => app.fetch(new Request("https://example.com/"))).toThrow(
+      expect(
+        (await app.fetch(new Request("https://example.com/"))).status,
+      ).toBe(404);
+      await expect(app.fetch(await signed(slash()))).rejects.toThrow(
         "DISCORD_PUBLIC_KEY",
       );
       process.env.DISCORD_PUBLIC_KEY = publicKey;
@@ -174,6 +177,48 @@ describe("signed HTTP interactions", () => {
     expect(
       (await handler(new Request("https://example.com/interactions"))).status,
     ).toBe(405);
+  });
+
+  test("tracks async hooks without delaying the acknowledgement", async () => {
+    const release = deferred<void>();
+    const pending: Promise<void>[] = [];
+    const seen: string[] = [];
+    const app = router()
+      .beforeHandle(async () => {
+        seen.push("before");
+        await release.promise;
+        seen.push("before settled");
+        throw new Error("before hook failed");
+      })
+      .command("ping", "Ping", () => {
+        seen.push("command");
+        throw new Error("command failed");
+      })
+      .onError(async () => {
+        await release.promise;
+        seen.push("error settled");
+        throw new Error("error hook failed");
+      })
+      .afterHandle(async () => {
+        await release.promise;
+        seen.push("after settled");
+        throw new Error("after hook failed");
+      });
+    const response = await app.fetch(await signed(slash()), {
+      waitUntil: (completion) => void pending.push(completion),
+    });
+    expect(response.status).toBe(200);
+    expect(seen).toEqual(["before", "command"]);
+    expect(pending).toHaveLength(1);
+    release.resolve();
+    await Promise.all(pending);
+    expect(seen).toEqual([
+      "before",
+      "command",
+      "before settled",
+      "error settled",
+      "after settled",
+    ]);
   });
 
   test("acknowledges slow work and keeps the invocation alive", async () => {

@@ -6,13 +6,13 @@ const daily = (expression: string) => /^\d+ \d+ /.test(expression);
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
 
 /** Every path the interactions function serves; rewrites keep the original URL. */
-function rewrites(webhooks: readonly WebhookData[]) {
-  const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
+function rewrites(interactionsPath: string, webhooks: readonly WebhookData[]) {
+  const paths = [interactionsPath, ...webhooks.map((webhook) => webhook.path)];
   for (const path of paths)
     if (path === "/api" || path.startsWith("/api/"))
       throw new Discord0Error(
         "PATH_CONFLICT",
-        `Webhook path ${path} is under /api, where Vercel serves the generated functions`,
+        `App path ${path} is under /api, where Vercel serves the generated functions`,
         { fix: "Choose another path, such as /webhooks/<service>." },
       );
   return paths.map((source) => ({ source, destination: "/api/interactions" }));
@@ -46,7 +46,7 @@ export default function adapter(): HostedAdapter {
     external: ["@vercel/functions"],
     // Vercel bundles api/tasks.mjs with this module, which runs the task it names.
     entry: "export const tasks = runtime.vercelTasks(app);",
-    files: ({ name, tasks, webhooks }) => ({
+    files: ({ name, interactionsPath, tasks, webhooks }) => ({
       "package.json": json({
         name,
         private: true,
@@ -58,7 +58,7 @@ export default function adapter(): HostedAdapter {
       ".vercelignore": "*.map\n.discord0-files.json\n",
       "vercel.json": json({
         framework: null,
-        rewrites: rewrites(webhooks),
+        rewrites: rewrites(interactionsPath, webhooks),
         // Always written, so removing every task also removes its cron jobs.
         crons: tasks.map((task) => ({
           path: `/api/tasks?task=${encodeURIComponent(task.name)}`,

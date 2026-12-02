@@ -8,3 +8,5 @@ export interface RESTOptions extends RateLimitOptions {
 }
 
 export type DiscordREST = ReturnType<typeof createREST>;
+
+export type RESTSource = DiscordREST | (() => DiscordREST);

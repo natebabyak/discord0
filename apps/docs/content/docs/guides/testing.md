@@ -115,7 +115,7 @@ An interaction resolves to an `InteractionResult`:
 | `followUps`   | Bodies of `c.followUp()` calls.                                                                                                |
 | `choices`     | Autocomplete choices, for an autocomplete response.                                                                            |
 | `modal`       | The modal shown, if the response opened one.                                                                                   |
-| `calls`       | REST calls made with this interaction's token: method, path, query, body, and files.                                           |
+| `calls`       | REST calls made during this interaction: method, path, query, body, and files.                                                 |
 | `errors`      | Errors the app reported, such as a handler throwing.                                                                           |
 | `status`      | The HTTP status from `app.fetch`. Through `dispatch`, `200`, or `500` if the app produced no response.                         |
 
@@ -178,9 +178,12 @@ const response = await app.fetch(request, {
 await Promise.all(pending);
 ```
 
-## One client per app
+## Test isolation
 
-The client attaches to the app the first time it sends something, replacing
-its REST client and public key, and every send attaches it again. Create one
-client per app, such as at the top of a test file, rather than several used at
-once.
+Each test call uses its own credentials, REST client, and recording. You can
+run tasks and interactions in parallel or use multiple clients with one app.
+Inside a handler, use `c.rest` to use the REST client for that invocation.
+The app's `app.rest` accessor always returns its configured client.
+
+Pass the exact request returned by `client.sign()` to `app.fetch`. The test
+credentials apply only to that request.

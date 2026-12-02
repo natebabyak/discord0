@@ -14,6 +14,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { Discord0Error, errorDocsUrl } from "./errors";
 import type { EventsData } from "./events/types";
+import { isAbsolutePath } from "./http/path";
 import { addDevCommand } from "./package-manager";
 import type { TaskData } from "./tasks/types";
 import type { WebhookData } from "./webhooks/types";
@@ -25,12 +26,14 @@ import type { WebhookData } from "./webhooks/types";
  * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
  */
 export interface DeploymentProject {
+  /** Path registered for signed Discord interactions. */
+  interactionsPath: string;
   /** The package name, made safe for host project names. */
   name: string;
   /** The app's scheduled tasks, already checked against the adapter's `tasks`. */
   tasks: readonly TaskData[];
   /**
-   * The paths the host must send to the app besides `/interactions`: each
+   * The paths the host must send to the app besides the interactions path: each
    * webhook route, and the events endpoint when the app handles webhook events.
    */
   webhooks: readonly WebhookData[];
@@ -194,15 +197,15 @@ const generatedFilesRecord = ".discord0-files.json";
 
 /** What deploy reads from the app: its schedules, webhook routes, and events endpoint. */
 export interface AppData {
+  interactionsPath: string;
   tasks: TaskData[];
   webhooks: WebhookData[];
   events?: EventsData;
 }
 
 /**
- * Reads `app.tasks`, `app.webhooks`, and `app.events` from the entry point's default export
- * in a child process, with the project's env files, as `discord0 sync` reads
- * commands.
+ * Reads the app's endpoint paths and scheduled tasks in a child process
+ * with the project's environment files.
  */
 export async function readAppData(
   entry: string,
@@ -235,7 +238,7 @@ export async function readAppData(
   if (exitCode !== 0 || !line)
     throw new Discord0Error(
       "APP_LOAD_FAILED",
-      `Could not read scheduled tasks and webhooks from ${entry}:\n${(
+      `Could not read deployment metadata from ${entry}:\n${(
         stderr.trim() || stdout.trim()
       )
         .split("\n")
@@ -243,12 +246,16 @@ export async function readAppData(
         .join("\n")}`,
     );
   const {
+    interactionsPath = "/interactions",
     tasks,
     webhooks,
     events,
-  }: { tasks?: unknown; webhooks?: unknown; events?: unknown } = JSON.parse(
-    line.slice(appMarker.length),
-  );
+  }: {
+    interactionsPath?: unknown;
+    tasks?: unknown;
+    webhooks?: unknown;
+    events?: unknown;
+  } = JSON.parse(line.slice(appMarker.length));
   if (
     !Array.isArray(tasks) ||
     !tasks.every(
@@ -289,10 +296,20 @@ export async function readAppData(
       "INVALID_ENTRY",
       `The app's events in ${entry} are not events data`,
     );
-  return { tasks, webhooks, events: (eventsData as EventsData) ?? undefined };
+  if (typeof interactionsPath !== "string" || !isAbsolutePath(interactionsPath))
+    throw new Discord0Error(
+      "INVALID_ENTRY",
+      `The app's interactionsPath in ${entry} is not an absolute URL path`,
+    );
+  return {
+    interactionsPath,
+    tasks,
+    webhooks,
+    events: (eventsData as EventsData) ?? undefined,
+  };
 }
 
-/** Prefix of the line in which `bin/dev.ts app` reports `app.tasks`, `app.webhooks`, and `app.events`. */
+/** Prefix of the deployment metadata line printed by `bin/dev.ts app`. */
 export const appMarker = "discord0:app ";
 
 /** Throws when the adapter cannot run these tasks as scheduled. */
@@ -363,10 +380,14 @@ export async function buildDeployment(
       "Choose an entry point outside .discord0 (generated deployment files)",
     );
   const output = join(generated, adapter.name);
-  const { tasks, webhooks, events } = await readAppData(entry, cwd);
+  const { interactionsPath, tasks, webhooks, events } = await readAppData(
+    entry,
+    cwd,
+  );
   checkTasks(adapter, tasks);
   const project: DeploymentProject = {
     name: projectName(manifest, cwd),
+    interactionsPath,
     tasks,
     // Adapters route the events endpoint like any other extra path.
     webhooks: events
@@ -485,12 +506,19 @@ export async function buildDeployment(
       }
   await writeFile(record, `${JSON.stringify(Object.keys(files))}\n`);
   const notes = tasks.length ? (adapter.tasks?.notes?.(tasks) ?? []) : [];
-  return { directory: output, tasks, webhooks, events, notes };
+  return {
+    directory: output,
+    interactionsPath,
+    tasks,
+    webhooks,
+    events,
+    notes,
+  };
 }
 
 /**
  * Finds the deployed interactions endpoint in a provider CLI's output. It
- * returns `/interactions` on the origin of the first HTTPS URL that
+ * returns the configured path on the origin of the first HTTPS URL that
  * `adapter.urlPatterns` matches, or `undefined` when none does.
  *
  * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
@@ -498,7 +526,9 @@ export async function buildDeployment(
 export function deploymentEndpoint(
   adapter: Pick<HostedAdapter, "urlPatterns">,
   output: string,
+  interactionsPath = "/interactions",
 ) {
+  if (!isAbsolutePath(interactionsPath)) return undefined;
   const text = stripVTControlCharacters(output);
   for (const pattern of adapter.urlPatterns) {
     const match = new RegExp(pattern, "im").exec(text);
@@ -506,7 +536,7 @@ export function deploymentEndpoint(
     try {
       const url = new URL(match[1] ?? match[0]);
       if (url.protocol === "https:" && !url.username && !url.password)
-        return new URL("/interactions", url).href;
+        return new URL(interactionsPath, url.origin).href;
     } catch {
       // Provider output is untrusted; use the hint if its URL is malformed.
     }
@@ -533,6 +563,9 @@ export function eventsEndpoint(endpoint: string, events: EventsData) {
  *
  * @see [Deploy](https://discord0.babyak.dev/start/deploy/)
  */
-export function deploymentHint(adapter: Pick<HostedAdapter, "urlHint">) {
-  return `Could not find a deployment URL. Use ${adapter.urlHint} and append /interactions.`;
+export function deploymentHint(
+  adapter: Pick<HostedAdapter, "urlHint">,
+  interactionsPath = "/interactions",
+) {
+  return `Could not find a deployment URL. Use ${adapter.urlHint} and append ${interactionsPath}.`;
 }

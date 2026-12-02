@@ -5,7 +5,7 @@ import {
 } from "discord-api-types/v10";
 
 import type { ModalData } from "../../components/create-modal";
-import type { DiscordREST } from "../../rest/types";
+import type { RESTSource } from "../../rest/types";
 import type { Respond } from "../types";
 import { InteractionContext } from "./interaction";
 
@@ -31,7 +31,7 @@ export class CommandContext<
 
   constructor(
     interaction: I,
-    rest: DiscordREST,
+    rest: RESTSource,
     respond: Respond,
     options: Options | (() => Options) = {} as Options,
   ) {

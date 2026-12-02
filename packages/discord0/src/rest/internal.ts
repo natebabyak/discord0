@@ -14,22 +14,10 @@ export interface InternalDiscordOptions {
   [restKey]?: DiscordREST;
 }
 
-/**
- * Where `discord0/testing` attaches to an app that's already built: a fake
- * REST client, a test public key, and a tap on reported handler errors.
- */
+/** Binds test dependencies to a single invocation. */
 export const testingKey: unique symbol = Symbol.for("discord0.testing");
 
 export interface TestingOverrides {
-  rest: DiscordREST;
-  /** Ed25519 public key in hex that signed test requests verify against. */
-  publicKey: string;
-  /** Sees every error the app reports, alongside `onError`. */
+  rest(): DiscordREST;
   report(error: unknown, interaction: APIInteraction): void;
-}
-
-/** What the testing helpers need to know about the app. */
-export interface TestingInfo {
-  /** The interactions endpoint path. */
-  path: string;
 }

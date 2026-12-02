@@ -1,5 +1,5 @@
 import { createMessage, type CreateMessageData } from "../rest/messages";
-import type { DiscordREST } from "../rest/types";
+import type { DiscordREST, RESTSource } from "../rest/types";
 import type { TaskData } from "./types";
 
 export type { CreateMessageData } from "../rest/messages";
@@ -19,7 +19,7 @@ export type { CreateMessageData } from "../rest/messages";
  * @see [Scheduled tasks](https://discord0.babyak.dev/guides/scheduled-tasks/#the-task-context)
  */
 export class TaskContext {
-  readonly #rest: DiscordREST;
+  readonly #rest: RESTSource;
 
   constructor(
     /** The task being run: its name, expression, and time zone. */
@@ -29,13 +29,18 @@ export class TaskContext {
      * `app.runTask()` (default: when `runTask` was called).
      */
     readonly scheduledTime: Date,
-    rest: DiscordREST,
+    rest: RESTSource,
   ) {
     this.#rest = rest;
   }
 
+  /** The app's typed, rate-limited Discord REST client for this invocation. */
+  get rest(): DiscordREST {
+    return typeof this.#rest === "function" ? this.#rest() : this.#rest;
+  }
+
   /** Posts a message to a channel as the bot, and returns it. */
   send(channelId: string, data: string | CreateMessageData) {
-    return createMessage(this.#rest, channelId, data);
+    return createMessage(this.rest, channelId, data);
   }
 }

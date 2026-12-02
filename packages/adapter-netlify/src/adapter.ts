@@ -3,18 +3,20 @@ import { Discord0Error, type HostedAdapter, type WebhookData } from "discord0";
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 const https = String.raw`(https://[^\s<>"'\x00-\x1f]+)`;
 
-/** The function's `config.path`: `/interactions` and each webhook path. */
-function functionPath(webhooks: readonly WebhookData[]) {
-  if (!webhooks.length) return "/interactions";
-  const paths = ["/interactions", ...webhooks.map((webhook) => webhook.path)];
+/** The function's configured interactions and webhook paths. */
+function functionPath(
+  interactionsPath: string,
+  webhooks: readonly WebhookData[],
+) {
+  const paths = [interactionsPath, ...webhooks.map((webhook) => webhook.path)];
   for (const path of paths)
     if (path === "/.netlify" || path.startsWith("/.netlify/"))
       throw new Discord0Error(
         "PATH_CONFLICT",
-        `Webhook path ${path} is under /.netlify, which Netlify reserves`,
+        `App path ${path} is under /.netlify, which Netlify reserves`,
         { fix: "Choose another path, such as /webhooks/<service>." },
       );
-  return paths;
+  return paths.length === 1 ? interactionsPath : paths;
 }
 
 /**
@@ -41,21 +43,21 @@ export default function adapter(): HostedAdapter {
     },
     platform: "node",
     output: "functions/interactions.mjs",
-    entry: ({ webhooks }) =>
+    entry: ({ interactionsPath, webhooks }) =>
       [
         // Netlify routes these paths to the function; a scheduled function can't have one.
-        `export const config = { path: ${JSON.stringify(functionPath(webhooks))} };`,
+        `export const config = { path: ${JSON.stringify(functionPath(interactionsPath, webhooks))} };`,
         // Each generated scheduled function imports this to run its task.
         "export const task = (name) => runtime.netlifyTask(app, name);",
       ].join("\n"),
-    files: ({ name, tasks }) => ({
+    files: ({ name, interactionsPath, tasks }) => ({
       "package.json": json({
         name,
         private: true,
         type: "module",
         engines: { node: "22.x" },
       }),
-      "public/index.html": "discord0 interactions endpoint: /interactions\n",
+      "public/index.html": `discord0 interactions endpoint: ${interactionsPath.replaceAll("&", "&amp;").replaceAll("<", "&lt;")}\n`,
       "netlify.toml":
         '[build]\n  publish = "public"\n[functions]\n  directory = "functions"\n  node_bundler = "esbuild"\n',
       // One scheduled function per task; Netlify reads config.schedule from each file.
