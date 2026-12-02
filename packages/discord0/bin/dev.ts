@@ -16,11 +16,13 @@ interface App {
     request: Request,
     execution: { waitUntil(promise: Promise<void>): void },
   ): Response | Promise<Response>;
+  interactionsPath?: string;
   commands?: CommandData[];
   tasks?: TaskData[];
   webhooks?: WebhookData[];
   events?: EventsData;
   runTask?(name: string): Promise<void>;
+  rest?: DiscordREST;
   [restKey]?: DiscordREST;
 }
 
@@ -36,13 +38,14 @@ async function load(entry: string): Promise<App> {
 }
 
 async function sync(app: App, guildId: string | undefined) {
-  const rest = app[restKey];
-  if (!Array.isArray(app.commands) || !rest)
+  const rest = app.rest ?? app[restKey];
+  const { commands } = app;
+  if (!Array.isArray(commands) || !rest)
     throw new Discord0Error(
       "INVALID_ENTRY",
       "The exported app has no commands to sync",
     );
-  const registered = await syncCommands(rest, app.commands, {
+  const registered = await syncCommands(rest, commands, {
     applicationId: process.env.APPLICATION_ID || undefined,
     guildId,
   });
@@ -63,7 +66,7 @@ export function serve(app: App) {
       }),
   });
   console.log(
-    `Discord interactions listening at ${new URL("/interactions", server.url)}`,
+    `Discord interactions listening at ${new URL(app.interactionsPath ?? "/interactions", server.url)}`,
   );
   for (const webhook of app.webhooks ?? [])
     console.log(`Webhook listening at ${new URL(webhook.path, server.url)}`);
@@ -93,7 +96,9 @@ if (import.meta.main) {
     if (tunnel) {
       // Start once across hot reloads; a new tunnel URL each reload would be noisy.
       if (!state.discord0Tunnel) {
-        const started = await startQuickTunnel(server.url);
+        const started = await startQuickTunnel(server.url, {
+          interactionsPath: app.interactionsPath,
+        });
         if (started) {
           state.discord0Tunnel = started;
           process.once("exit", () => {
@@ -120,8 +125,15 @@ if (import.meta.main) {
   } else if (command === "sync") {
     await sync(app, guildId || undefined);
   } else if (command === "app") {
-    const { tasks = [], webhooks = [], events = null } = app;
-    console.log(appMarker + JSON.stringify({ tasks, webhooks, events }));
+    const {
+      interactionsPath = "/interactions",
+      tasks = [],
+      webhooks = [],
+      events = null,
+    } = app;
+    console.log(
+      appMarker + JSON.stringify({ interactionsPath, tasks, webhooks, events }),
+    );
   } else if (command === "task") {
     // The fourth argument is the task name here.
     const name = guildId;

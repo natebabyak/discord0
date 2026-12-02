@@ -50,6 +50,7 @@ export {
   type ErrorCode,
   type ErrorInfo,
 } from "./errors";
+export type { DiscordREST } from "./rest/types";
 export { DiscordAPIError } from "./rest/discord-api-error";
 export { createModal, type ModalData } from "./components/create-modal";
 export {
@@ -113,7 +114,12 @@ export type {
 export type { DiscordWebhook, ExecuteWebhookData } from "./rest/messages";
 export {
   MemoryRateLimitStore,
+  type RateLimitAttempt,
   type RateLimitBucket,
+  type RateLimitGrant,
+  type RateLimitObservation,
+  type RateLimitReservation,
+  type RateLimitTarget,
   type RateLimitStore,
 } from "./rest/rate-limits/store";
 export { defineConfig, type Discord0Config, type SyncScope } from "./config";

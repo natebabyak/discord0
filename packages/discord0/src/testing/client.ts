@@ -15,7 +15,7 @@ import type {
   MessageData,
 } from "../interactions/types";
 import { createREST } from "../rest/create-rest";
-import { type TestingInfo, testingKey } from "../rest/internal";
+import { type TestingOverrides, testingKey } from "../rest/internal";
 import type { CreateMessageData } from "../tasks/context";
 import type { RunTaskOptions } from "../tasks/types";
 import {
@@ -137,7 +137,6 @@ interface Tracked {
 
 const webhookRoute =
   /^\/webhooks\/(\d+)\/([^/]+)(?:\/messages\/(@original|\d+))?$/;
-const callbackRoute = /^\/interactions\/(\d+)\/([^/]+)\/callback$/;
 const channelMessages = /^\/channels\/(\d+)\/messages$/;
 
 async function readCall(request: Request): Promise<RESTCall> {
@@ -195,8 +194,7 @@ function initialOriginal(
  * result.reply?.content; // "Pong!"
  * ```
  *
- * The client attaches to the app the first time it sends something, so use
- * one client per app at a time.
+ * Test credentials and the fake REST client are scoped to each invocation.
  *
  * @see [Testing](https://discord0.babyak.dev/guides/testing/)
  */
@@ -218,11 +216,8 @@ export function createTestClient(
 export class TestClient {
   readonly #app: Discord;
   readonly #options: TestClientOptions;
-  readonly #records = new Map<string, Tracked>();
   readonly #calls: RESTCall[] = [];
-  /** Calls of task runs in progress; calls without a token go to each. */
-  readonly #runs = new Set<RESTCall[]>();
-  readonly #rest;
+  readonly #testApp;
 
   constructor(app: Discord, options: TestClientOptions = {}) {
     if (typeof (app as Partial<Discord>)?.[testingKey] !== "function")
@@ -235,10 +230,7 @@ export class TestClient {
       );
     this.#app = app;
     this.#options = options;
-    this.#rest = createREST({
-      token: "discord0-test-token",
-      fetch: (request) => this.#handle(request),
-    });
+    this.#testApp = app[testingKey]();
   }
 
   /** Every REST call the app made through this client, in order. */
@@ -298,13 +290,16 @@ export class TestClient {
 
   /** Signs the interaction and sends it through `app.fetch`, as Discord would. */
   async fetch(interaction: APIInteraction): Promise<InteractionResult> {
-    const info = await this.#attach();
     const record = this.#track(interaction);
     const pending: Promise<void>[] = [];
-    const response = await this.#app.fetch(
-      await signRequest(interaction, info.path),
-      { waitUntil: (completion) => void pending.push(completion) },
+    const request = await this.#sign(
+      interaction,
+      {},
+      this.#overrides(record.calls, record),
     );
+    const response = await this.#app.fetch(request, {
+      waitUntil: (completion) => void pending.push(completion),
+    });
     let body: InteractionResponse | undefined;
     if (response.status === 200) {
       body = (await response.json()) as InteractionResponse;
@@ -316,9 +311,11 @@ export class TestClient {
 
   /** Hands the interaction straight to `app.dispatch`, with no signing. */
   async dispatch(interaction: APIInteraction): Promise<InteractionResult> {
-    await this.#attach();
     const record = this.#track(interaction);
-    const dispatch = this.#app.dispatch(interaction);
+    const dispatch = this.#testApp.dispatch(
+      interaction,
+      this.#overrides(record.calls, record),
+    );
     const seeded = dispatch.response.then((body) => {
       record.original ??= initialOriginal(body);
       return body;
@@ -334,14 +331,8 @@ export class TestClient {
 
   /** Runs a task as `app.runTask` does. Handler errors reject. */
   async runTask(name: string, options?: RunTaskOptions): Promise<TaskResult> {
-    await this.#attach();
     const calls: RESTCall[] = [];
-    this.#runs.add(calls);
-    try {
-      await this.#app.runTask(name, options);
-    } finally {
-      this.#runs.delete(calls);
-    }
+    await this.#testApp.runTask(name, options ?? {}, this.#overrides(calls));
     return {
       calls,
       messages: calls.flatMap((call) => {
@@ -359,35 +350,43 @@ export class TestClient {
    * and any other body as JSON.
    */
   async sign(body: unknown, init: SignInit = {}): Promise<Request> {
-    const info = await this.#attach();
-    return signRequest(body, init.path ?? info.path, init.timestamp);
+    return this.#sign(body, init, this.#overrides());
   }
 
   #init<T extends InteractionInit>(init: T | undefined): T {
     return { ...this.#options.interaction, ...init } as T;
   }
 
-  async #attach(): Promise<TestingInfo> {
-    const { publicKey } = await testKeys();
-    return this.#app[testingKey]({
-      rest: this.#rest,
-      publicKey,
-      report: (error, interaction) => {
-        if ("token" in interaction)
-          this.#records.get(interaction.token)?.errors.push(error);
+  async #sign(
+    body: unknown,
+    init: SignInit,
+    overrides: TestingOverrides,
+  ): Promise<Request> {
+    const request = await signRequest(
+      body,
+      init.path ?? this.#app.interactionsPath,
+      init.timestamp,
+    );
+    this.#testApp.bindRequest(request, await this.publicKey(), overrides);
+    return request;
+  }
+
+  #overrides(calls?: RESTCall[], record?: Tracked): TestingOverrides {
+    let rest: ReturnType<typeof createREST> | undefined;
+    return {
+      rest: () =>
+        (rest ??= createREST({
+          token: "discord0-test-token",
+          fetch: (request) => this.#handle(request, calls, record),
+        })),
+      report: (error) => {
+        record?.errors.push(error);
       },
-    });
+    };
   }
 
   #track(interaction: APIInteraction): Tracked {
-    const record: Tracked = {
-      interaction,
-      calls: [],
-      errors: [],
-      original: undefined,
-    };
-    if ("token" in interaction) this.#records.set(interaction.token, record);
-    return record;
+    return { interaction, calls: [], errors: [], original: undefined };
   }
 
   #result(
@@ -395,8 +394,6 @@ export class TestClient {
     status: number,
     response: InteractionResponse | undefined,
   ): InteractionResult {
-    if ("token" in record.interaction)
-      this.#records.delete(record.interaction.token);
     let reply = initialOriginal(response);
     const edits: EditMessageData[] = [];
     const followUps: MessageData[] = [];
@@ -443,14 +440,14 @@ export class TestClient {
     };
   }
 
-  async #handle(request: Request): Promise<Response> {
+  async #handle(
+    request: Request,
+    calls?: RESTCall[],
+    record?: Tracked,
+  ): Promise<Response> {
     const call = await readCall(request);
     this.#calls.push(call);
-    const token =
-      webhookRoute.exec(call.path)?.[2] ?? callbackRoute.exec(call.path)?.[2];
-    const record = token ? this.#records.get(token) : undefined;
-    if (record) record.calls.push(call);
-    else for (const run of this.#runs) run.push(call);
+    calls?.push(call);
 
     const stubbed = await this.#options.rest?.(call);
     if (stubbed instanceof Response) return stubbed;

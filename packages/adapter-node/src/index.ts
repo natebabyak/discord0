@@ -267,7 +267,7 @@ export async function serve(
         : hostname;
   const url = new URL(`http://${host}:${address.port}/`);
   console.log(
-    `Discord interactions listening at ${new URL("/interactions", url)}`,
+    `Discord interactions listening at ${new URL(app.interactionsPath ?? "/interactions", url)}`,
   );
   const { webhooks } = app as { webhooks?: readonly WebhookData[] };
   for (const webhook of Array.isArray(webhooks) ? webhooks : [])

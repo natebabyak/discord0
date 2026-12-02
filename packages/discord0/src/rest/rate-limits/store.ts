@@ -1,180 +1,191 @@
-import { Discord0Error } from "../../errors";
-/** Sync or async; remote stores return Promises, in-memory stores stay sync. */
-export type MaybeAsync<T> = T | Promise<T>;
+/** A normalized Discord route and its major resource. */
+export interface RateLimitTarget {
+  route: string;
+  major: string;
+  /** Whether the request counts toward the bot's global limit. */
+  global: boolean;
+}
 
-/**
- * Per-bucket remaining request count and reset timestamp stored by a
- * {@link RateLimitStore}.
- *
- * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
- */
+export interface RateLimitAttempt extends RateLimitTarget {
+  /** A unique ID for this attempt, including retries. */
+  id: string;
+  now: number;
+}
+
+export type RateLimitGrant = {
+  kind: "granted";
+  /** The store's bucket key and the generation this request reserved. */
+  key: string;
+  generation: string;
+};
+
+export type RateLimitReservation =
+  | RateLimitGrant
+  | { kind: "wait"; retryAt: number };
+
+/** Per-bucket quota observed on a Discord response. */
 export interface RateLimitBucket {
-  /** Requests left in this bucket; `0` means wait until `resetAt`. */
   remaining: number;
-  /** Epoch milliseconds when this bucket may accept requests again. */
+  /** Epoch milliseconds when Discord's window resets, including the margin. */
   resetAt: number;
 }
 
+export interface RateLimitObservation {
+  now: number;
+  hash?: string;
+  bucket?: RateLimitBucket;
+  /** A bucket 429 always applies a hold, even without quota headers. */
+  bucketRetryAt?: number;
+  globalRetryAt?: number;
+}
+
 /**
- * Storage for Discord rate-limit state, so concurrent serverless isolates that
- * share one bot token also share their limits. Pass an instance to
- * `new Discord({ rateLimitStore })`. Each method may return its result or a
- * Promise of it.
- *
- * @example
- * ```ts
- * import { Discord, MemoryRateLimitStore } from "discord0";
- *
- * const app = new Discord({ rateLimitStore: new MemoryRateLimitStore() });
- * ```
+ * Atomic rate-limit operations for one bot token. Share a store between apps
+ * or isolates that use the same token.
  *
  * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
  */
 export interface RateLimitStore {
-  /** The bucket hash Discord last reported for `route`, if any. */
-  getRouteHash(route: string): MaybeAsync<string | undefined>;
-  /** Records the bucket hash from Discord's `X-RateLimit-Bucket` header for `route`. */
-  setRouteHash(route: string, hash: string): MaybeAsync<void>;
-
-  /** The state of the bucket stored under `key`, if any. */
-  getBucket(key: string): MaybeAsync<RateLimitBucket | undefined>;
-  /** Stores a bucket's state under `key`. */
-  setBucket(key: string, bucket: RateLimitBucket): MaybeAsync<void>;
-
-  /** Epoch ms until which all bot routes must wait after a global 429, or 0. */
-  getGlobalReset(): MaybeAsync<number>;
-  /** Records a global 429 hold-off until `until`, in epoch milliseconds. */
-  setGlobalReset(until: number): MaybeAsync<void>;
-
-  /**
-   * Reserve up to `count` slots in Discord's shared 50 requests/second window.
-   * Records granted slots at `now`. When `granted` is 0, `retryAt` is when to
-   * try again. `resetAt` is the current global 429 hold-off.
-   */
-  reserveGlobal(
-    now: number,
-    count: number,
-  ): MaybeAsync<{ granted: number; retryAt: number; resetAt: number }>;
+  /** Resolve the route hash and reserve a bucket slot and any global slot together. */
+  reserve(
+    attempt: RateLimitAttempt,
+  ): RateLimitReservation | Promise<RateLimitReservation>;
+  /** Release a discovery probe and merge response headers. Quota can only decrease within a known window. */
+  observe(
+    attempt: RateLimitAttempt,
+    grant: RateLimitGrant,
+    observation: RateLimitObservation,
+  ): void | Promise<void>;
 }
 
 const GLOBAL_LIMIT = 50;
-const GLOBAL_WINDOW_MS = 1000;
+const GLOBAL_WINDOW_MS = 1_000;
+const PROBE_LEASE_MS = 15_000;
+const PROBE_RETRY_MS = 25;
+
+type BucketState = { generation: string; resetAt: number } & (
+  | { kind: "probe" }
+  | { kind: "window"; remaining: number }
+);
+
+function bucketKey(target: RateLimitTarget, hash?: string): string {
+  return JSON.stringify([
+    hash === undefined ? "route" : "bucket",
+    hash ?? target.route,
+    target.major,
+  ]);
+}
 
 /**
- * In-process {@link RateLimitStore}, and the default for each app. Share one
- * instance across `Discord` apps in the same process to respect Discord's
- * global limit of 50 requests per second together. For serverless hosts with
- * many isolates, implement {@link RateLimitStore} with shared storage, such as
- * Redis or a Durable Object.
- *
- * @example
- * ```ts
- * import { Discord, MemoryRateLimitStore } from "discord0";
- *
- * const rateLimitStore = new MemoryRateLimitStore();
- * const app = new Discord({ rateLimitStore });
- * ```
- *
- * @see [Cloudflare Workers adapter](https://discord0.babyak.dev/adapters/cloudflare/)
+ * In-process rate-limit state, and the default for each app. Share one
+ * instance across clients in the same process, or implement a remote store
+ * when the clients run in separate isolates.
  */
 export class MemoryRateLimitStore implements RateLimitStore {
   readonly #routes = new Map<string, string>();
-  readonly #buckets = new Map<string, RateLimitBucket>();
+  readonly #buckets = new Map<string, BucketState>();
   readonly #globalRequests: number[] = [];
   #globalResetAt = 0;
-  #tail: Promise<unknown> = Promise.resolve();
   #lastSweepAt = 0;
 
-  #run<T>(fn: () => T | Promise<T>): Promise<T> {
-    const result = this.#tail.then(fn, fn);
-    this.#tail = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    return result;
+  reserve(attempt: RateLimitAttempt): RateLimitReservation {
+    const { now, global } = attempt;
+    this.#sweep(now);
+    const key = bucketKey(attempt, this.#routes.get(attempt.route));
+    const bucket = this.#buckets.get(key);
+    const active = bucket && bucket.resetAt > now ? bucket : undefined;
+    if (active?.kind === "probe")
+      return {
+        kind: "wait",
+        retryAt: Math.min(active.resetAt, now + PROBE_RETRY_MS),
+      };
+    if (active?.kind === "window" && active.remaining === 0)
+      return { kind: "wait", retryAt: active.resetAt };
+    if (global) {
+      const oldest = this.#globalRequests[0];
+      const retryAt = Math.max(
+        this.#globalResetAt,
+        this.#globalRequests.length >= GLOBAL_LIMIT && oldest !== undefined
+          ? oldest + GLOBAL_WINDOW_MS
+          : 0,
+      );
+      if (retryAt > now) return { kind: "wait", retryAt };
+      this.#globalRequests.push(now);
+    }
+    if (active) {
+      active.remaining--;
+      return { kind: "granted", key, generation: active.generation };
+    }
+    this.#buckets.set(key, {
+      kind: "probe",
+      generation: attempt.id,
+      resetAt: now + PROBE_LEASE_MS,
+    });
+    return { kind: "granted", key, generation: attempt.id };
   }
 
-  #trim(now: number): void {
+  observe(
+    attempt: RateLimitAttempt,
+    grant: RateLimitGrant,
+    observation: RateLimitObservation,
+  ): void {
+    const { now, hash, bucket, bucketRetryAt, globalRetryAt } = observation;
+    if (globalRetryAt !== undefined)
+      this.#globalResetAt = Math.max(this.#globalResetAt, globalRetryAt);
+
+    const reserved = this.#buckets.get(grant.key);
+    const ownsProbe =
+      reserved?.kind === "probe" && reserved.generation === grant.generation;
+    if (ownsProbe) this.#buckets.delete(grant.key);
+
+    const previousHash = this.#routes.get(attempt.route);
+    const currentKey = bucketKey(attempt, previousHash);
+    if (
+      hash !== undefined &&
+      hash !== previousHash &&
+      (previousHash === undefined || grant.key === currentKey)
+    )
+      this.#routes.set(attempt.route, hash);
+
+    const key = hash === undefined ? grant.key : bucketKey(attempt, hash);
+    const previous = this.#buckets.get(key);
+    const active = previous && previous.resetAt > now ? previous : undefined;
+    if (bucketRetryAt !== undefined) {
+      this.#buckets.set(key, {
+        kind: "window",
+        generation: active?.generation ?? grant.generation,
+        remaining: 0,
+        resetAt: Math.max(
+          bucketRetryAt,
+          active?.kind === "window" ? active.resetAt : 0,
+        ),
+      });
+    } else if (bucket && bucket.resetAt > now) {
+      if (
+        active?.kind === "window" &&
+        (active.generation === grant.generation || ownsProbe)
+      ) {
+        active.remaining = Math.min(active.remaining, bucket.remaining);
+        active.resetAt = Math.max(active.resetAt, bucket.resetAt);
+      } else if (!active && ownsProbe)
+        this.#buckets.set(key, {
+          kind: "window",
+          generation: grant.generation,
+          ...bucket,
+        });
+    }
+  }
+
+  #sweep(now: number): void {
     while (
       this.#globalRequests.length &&
       this.#globalRequests[0]! <= now - GLOBAL_WINDOW_MS
     )
       this.#globalRequests.shift();
     if (now - this.#lastSweepAt >= 60_000) {
-      for (const [key, bucket] of this.#buckets) {
+      for (const [key, bucket] of this.#buckets)
         if (bucket.resetAt <= now) this.#buckets.delete(key);
-      }
       this.#lastSweepAt = now;
     }
-  }
-
-  getRouteHash(route: string): string | undefined {
-    return this.#routes.get(route);
-  }
-
-  setRouteHash(route: string, hash: string): Promise<void> {
-    return this.#run(() => {
-      this.#routes.set(route, hash);
-    });
-  }
-
-  getBucket(key: string): RateLimitBucket | undefined {
-    return this.#buckets.get(key);
-  }
-
-  setBucket(key: string, bucket: RateLimitBucket): Promise<void> {
-    return this.#run(() => {
-      const previous = this.#buckets.get(key);
-      this.#buckets.set(key, {
-        remaining: bucket.remaining,
-        resetAt: Math.max(previous?.resetAt ?? 0, bucket.resetAt),
-      });
-    });
-  }
-
-  getGlobalReset(): number {
-    return this.#globalResetAt;
-  }
-
-  setGlobalReset(until: number): Promise<void> {
-    return this.#run(() => {
-      this.#globalResetAt = Math.max(this.#globalResetAt, until);
-    });
-  }
-
-  reserveGlobal(
-    now: number,
-    count: number,
-  ): Promise<{ granted: number; retryAt: number; resetAt: number }> {
-    return this.#run(() => {
-      if (!Number.isInteger(count) || count < 1)
-        throw new Discord0Error(
-          "INVALID_REST_OPTION",
-          `reserveGlobal count must be a positive integer, but got ${count}`,
-        );
-      this.#trim(now);
-      if (this.#globalResetAt > now) {
-        return {
-          granted: 0,
-          retryAt: this.#globalResetAt,
-          resetAt: this.#globalResetAt,
-        };
-      }
-      const available = Math.max(0, GLOBAL_LIMIT - this.#globalRequests.length);
-      const granted = Math.min(count, available);
-      if (granted === 0) {
-        return {
-          granted: 0,
-          retryAt: (this.#globalRequests[0] ?? now) + GLOBAL_WINDOW_MS,
-          resetAt: this.#globalResetAt,
-        };
-      }
-      for (let i = 0; i < granted; i++) this.#globalRequests.push(now);
-      return {
-        granted,
-        retryAt: now,
-        resetAt: this.#globalResetAt,
-      };
-    });
   }
 }

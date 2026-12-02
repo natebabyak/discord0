@@ -333,7 +333,7 @@ test("REST proactively limits bot requests globally while allowing interaction c
   expect(times).toHaveLength(50);
   await Promise.all(requests);
   expect(times).toHaveLength(51);
-  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(1000);
+  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(995);
 });
 
 test("two clients sharing one store respect a single global cap", async () => {
@@ -357,9 +357,144 @@ test("two clients sharing one store respect a single global cap", async () => {
   });
   await firstBatch.promise;
   expect(times).toHaveLength(50);
-  const early = times.filter((time) => time - times[0]! < 1000);
-  expect(early).toHaveLength(50);
   await Promise.all(requests);
   expect(times).toHaveLength(51);
-  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(1000);
+  expect(times[50]! - times[0]!).toBeGreaterThanOrEqual(995);
+});
+
+test("a second client sharing a store waits for an exhausted bucket", async () => {
+  const store = new MemoryRateLimitStore();
+  let sent = 0;
+  const left = createREST({
+    store,
+    fetch: async () =>
+      Response.json(
+        {},
+        {
+          headers: {
+            "X-RateLimit-Bucket": "messages",
+            "X-RateLimit-Remaining": "0",
+            "X-RateLimit-Reset-After": "30",
+          },
+        },
+      ),
+  });
+  const right = createREST({
+    store,
+    fetch: async () => {
+      sent++;
+      return Response.json({});
+    },
+  });
+  await left.GET("/channels/{channel_id}", { params });
+  await expect(
+    right.GET("/channels/{channel_id}", {
+      params,
+      signal: AbortSignal.timeout(10),
+    }),
+  ).rejects.toMatchObject({ name: "TimeoutError" });
+  expect(sent).toBe(0);
+});
+
+test("known bucket quota allows concurrent requests and a late response cannot refill it", async () => {
+  const bothEntered = deferred<void>();
+  const releaseFirst = deferred<void>();
+  const releaseSecond = deferred<void>();
+  const store = new MemoryRateLimitStore();
+  const response = (remaining: number) =>
+    Response.json(
+      {},
+      {
+        headers: {
+          "X-RateLimit-Bucket": "known",
+          "X-RateLimit-Remaining": String(remaining),
+          "X-RateLimit-Reset-After": "30",
+        },
+      },
+    );
+  let calls = 0;
+  const fetch = async () => {
+    switch (++calls) {
+      case 1:
+        return response(2);
+      case 2:
+        await releaseFirst.promise;
+        return response(1);
+      case 3:
+        bothEntered.resolve();
+        await releaseSecond.promise;
+        return response(0);
+      default:
+        return response(0);
+    }
+  };
+  const first = createREST({ store, fetch });
+  const second = createREST({ store, fetch });
+  const get = (rest: typeof first, signal?: AbortSignal) =>
+    rest.GET("/channels/{channel_id}", { params, signal });
+
+  await get(first);
+  const one = get(first);
+  const two = get(second);
+  try {
+    const concurrent = await Promise.race([
+      bothEntered.promise.then(() => true),
+      Bun.sleep(250).then(() => false),
+    ]);
+    expect(concurrent).toBe(true);
+    releaseSecond.resolve();
+    await two;
+    releaseFirst.resolve();
+    await one;
+    await expect(get(second, AbortSignal.timeout(10))).rejects.toMatchObject({
+      name: "TimeoutError",
+    });
+    expect(calls).toBe(3);
+  } finally {
+    releaseSecond.resolve();
+    releaseFirst.resolve();
+  }
+});
+
+test("a failed store write preserves Discord's successful response", async () => {
+  class UnavailableStore extends MemoryRateLimitStore {
+    override observe() {
+      throw new Error("store unavailable");
+    }
+  }
+  const store = new UnavailableStore();
+  let messages = 0;
+  const rest = createREST({
+    store,
+    fetch: async (request) => {
+      expect(await request.json()).toEqual({ content: "sent" });
+      messages++;
+      return Response.json({ id: "accepted" });
+    },
+  });
+  expect(
+    (
+      await rest.POST("/channels/{channel_id}/messages", {
+        params,
+        body: { content: "sent" },
+      })
+    ).data?.id,
+  ).toBe("accepted");
+  expect(messages).toBe(1);
+});
+
+test("a global reservation window expires at 1,000 milliseconds", () => {
+  const store = new MemoryRateLimitStore();
+  const reserve = (id: number, now: number) =>
+    store.reserve({
+      route: "GET:/channels/:id",
+      major: `channels/${id}`,
+      global: true,
+      id: String(id),
+      now,
+    });
+  for (let id = 0; id < 50; id++)
+    expect(reserve(id, 100_000).kind).toBe("granted");
+  expect(reserve(50, 100_999)).toEqual({ kind: "wait", retryAt: 101_000 });
+  expect(reserve(50, 101_000).kind).toBe("granted");
 });

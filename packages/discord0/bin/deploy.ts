@@ -257,9 +257,13 @@ export async function deploy(
     }
     const result = await run([process.execPath, ...command], built.directory);
     if (result.exitCode !== 0) return result.exitCode;
-    const endpoint = deploymentEndpoint(adapter, result.output);
+    const endpoint = deploymentEndpoint(
+      adapter,
+      result.output,
+      built.interactionsPath,
+    );
     console.log(
-      `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter)}`,
+      `\n${endpoint ? `Interactions endpoint: ${endpoint}` : deploymentHint(adapter, built.interactionsPath)}`,
     );
     if (endpoint)
       for (const url of webhookEndpoints(endpoint, built.webhooks))

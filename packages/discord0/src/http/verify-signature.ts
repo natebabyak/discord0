@@ -25,22 +25,24 @@ export function createSignatureVerifier(
     "verify",
   ]);
   return {
-    validHeaders(headers: Headers): boolean {
+    readHeaders(headers: Headers) {
       const timestamp = headers.get("x-signature-timestamp");
-      return (
-        !!hex(headers.get("x-signature-ed25519") ?? "", 64) &&
-        !!timestamp &&
-        /^\d+$/.test(timestamp) &&
-        Math.abs(Date.now() / 1000 - Number(timestamp)) <= maxTimestampAge
-      );
+      if (
+        !timestamp ||
+        !/^\d+$/.test(timestamp) ||
+        Math.abs(Date.now() / 1000 - Number(timestamp)) > maxTimestampAge
+      )
+        return undefined;
+      const signature = hex(headers.get("x-signature-ed25519") ?? "", 64);
+      if (signature) return { timestamp, signature };
     },
     async verify(
-      headers: Headers,
+      {
+        timestamp,
+        signature,
+      }: { timestamp: string; signature: Uint8Array<ArrayBuffer> },
       body: Uint8Array<ArrayBuffer>,
     ): Promise<boolean> {
-      const signature = hex(headers.get("x-signature-ed25519") ?? "", 64);
-      const timestamp = headers.get("x-signature-timestamp");
-      if (!signature || !timestamp) return false;
       const prefix = new TextEncoder().encode(timestamp);
       const signed = new Uint8Array(prefix.length + body.length);
       signed.set(prefix);

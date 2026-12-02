@@ -49,22 +49,23 @@ test("applies the host autoDefer default when the app left it unset", () => {
   expect(seen).toBe(1000);
 });
 
-test("builds a Node function with a rewrite and an installed SDK", async () => {
+test("builds a Node function with a custom rewrite and an installed SDK", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "discord0-vercel-"));
   roots.push(cwd);
   await mkdir(join(cwd, "src"));
   await writeFile(join(cwd, "package.json"), '{"name":"my-bot"}');
   await writeFile(
     join(cwd, "src", "index.ts"),
-    "export default { fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
+    "export default { interactionsPath: '/discord', fetch: (r, e) => { e.waitUntil(Promise.resolve()); return new Response('fn'); } };",
   );
   expect(fileURLToPath(target.runtime.module)).toBe(
     fileURLToPath(new URL("../src/index.ts", import.meta.url)),
   );
   const built = await buildDeployment(target, "src/index.ts", cwd);
+  expect(built.interactionsPath).toBe("/discord");
   expect(
     (await Bun.file(join(built.directory, "vercel.json")).json()).rewrites,
-  ).toEqual([{ source: "/interactions", destination: "/api/interactions" }]);
+  ).toEqual([{ source: "/discord", destination: "/api/interactions" }]);
   expect(
     (await Bun.file(join(built.directory, "package.json")).json()).dependencies,
   ).toHaveProperty("@vercel/functions");

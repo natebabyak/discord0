@@ -38,6 +38,7 @@ export type StartQuickTunnelOptions = {
   /** Replaces the process spawn, for tests (default: `bun x cloudflared tunnel --url <origin>`). */
   spawn?: (command: string[]) => TunnelProcess;
   timeoutMs?: number;
+  interactionsPath?: string;
   log?: (message: string) => void;
   error?: (message: string) => void;
 };
@@ -124,6 +125,7 @@ export async function startQuickTunnel(
     spawn = defaultSpawn,
     timeoutMs = DEFAULT_TIMEOUT_MS,
     log = console.log,
+    interactionsPath = "/interactions",
     error = console.error,
   }: StartQuickTunnelOptions = {},
 ): Promise<{ url: string; stop: () => void } | undefined> {
@@ -156,7 +158,7 @@ export async function startQuickTunnel(
   try {
     const url = await waitForUrl(child, timeoutMs);
     log(
-      `Tunnel ready. Paste this Interactions Endpoint URL into the Developer Portal:\n  ${new URL("/interactions", url).href}`,
+      `Tunnel ready. Paste this Interactions Endpoint URL into the Developer Portal:\n  ${new URL(interactionsPath, url).href}`,
     );
     return { url, stop };
   } catch (cause) {

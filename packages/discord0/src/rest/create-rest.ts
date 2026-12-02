@@ -45,7 +45,12 @@ export function createREST(options: RESTOptions = {}) {
         "User-Agent",
         "DiscordBot (https://github.com/natebabyak/discord0, 0.1.0-alpha.0)",
       );
-      const response = await limiter.request(request, transport, !tokenRoute);
+      const response = await limiter.request(
+        request,
+        url.pathname,
+        transport,
+        !tokenRoute,
+      );
       if (!response.ok) {
         const body: unknown = await response.json().catch(() => undefined);
         throw new DiscordAPIError(response, body, request);

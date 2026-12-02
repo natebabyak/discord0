@@ -9,7 +9,7 @@ import {
   createButton,
 } from "../../components/message-components";
 import { Discord0Error } from "../../errors";
-import type { DiscordREST } from "../../rest/types";
+import type { DiscordREST, RESTSource } from "../../rest/types";
 import { InteractionAlreadyRepliedError } from "../interaction-already-replied-error";
 import type {
   EditMessageData,
@@ -43,14 +43,19 @@ export class InteractionContext<
   #state: ResponseState = "pending";
   #acknowledgement: Promise<void> | undefined;
   #ephemeral = false;
-  readonly #rest: DiscordREST;
+  readonly #rest: RESTSource;
 
   constructor(
     readonly interaction: I,
-    rest: DiscordREST,
+    rest: RESTSource,
     private readonly respond: Respond,
   ) {
     this.#rest = rest;
+  }
+
+  /** The app's typed, rate-limited Discord REST client for this invocation. */
+  get rest(): DiscordREST {
+    return typeof this.#rest === "function" ? this.#rest() : this.#rest;
   }
 
   /** Whether the interaction has its initial response, or is sending it. */
@@ -200,7 +205,7 @@ export class InteractionContext<
   /** Edits the original response message through Discord's REST API, and returns it. */
   async editReply(data: string | EditMessageData) {
     await this.#requireResponse();
-    const result = await this.#rest.PATCH(
+    const result = await this.rest.PATCH(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -218,7 +223,7 @@ export class InteractionContext<
   /** Fetches the original response message from Discord's REST API. */
   async getReply() {
     await this.#requireResponse();
-    const result = await this.#rest.GET(
+    const result = await this.rest.GET(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -235,7 +240,7 @@ export class InteractionContext<
   /** Deletes the original response message. */
   async deleteReply(): Promise<void> {
     await this.#requireResponse();
-    await this.#rest.DELETE(
+    await this.rest.DELETE(
       "/webhooks/{webhook_id}/{webhook_token}/messages/@original",
       {
         params: {
@@ -251,7 +256,7 @@ export class InteractionContext<
   /** Sends another message after the initial response, and returns it. */
   async followUp(data: string | MessageData) {
     await this.#requireResponse();
-    const result = await this.#rest.POST(
+    const result = await this.rest.POST(
       "/webhooks/{webhook_id}/{webhook_token}",
       {
         params: {

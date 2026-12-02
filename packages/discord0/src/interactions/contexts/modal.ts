@@ -6,7 +6,7 @@ import {
 
 import type { CustomIdParams } from "../../components/custom-id";
 import { Discord0Error } from "../../errors";
-import type { DiscordREST } from "../../rest/types";
+import type { RESTSource } from "../../rest/types";
 import type { EditMessageData, Respond } from "../types";
 import { InteractionContext } from "./interaction";
 
@@ -29,7 +29,7 @@ export class ModalContext<
 > extends InteractionContext<APIModalSubmitInteraction> {
   constructor(
     interaction: APIModalSubmitInteraction,
-    rest: DiscordREST,
+    rest: RESTSource,
     respond: Respond,
     /** Parameters parsed from the matched custom ID template. */
     readonly params: Params = {} as Params,

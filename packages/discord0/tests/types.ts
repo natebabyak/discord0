@@ -209,11 +209,10 @@ export function typeContracts() {
   });
 }
 
-// The REST client is internal: the package exports none of it.
+// Apps and handler contexts expose the same typed REST surface.
 // RateLimitStore is public so apps can share state across isolates.
 export function internalRESTContracts(
-  // @ts-expect-error Not exported.
-  _client: Public.DiscordREST,
+  client: Public.DiscordREST,
   // @ts-expect-error Not exported.
   _options: Public.RESTOptions,
   // @ts-expect-error Not exported.
@@ -223,10 +222,17 @@ export function internalRESTContracts(
   // @ts-expect-error Not exported.
   void Public.createREST;
   void Public.DiscordAPIError;
-  // @ts-expect-error Apps don't expose their client.
-  void new Public.Discord().rest;
-  // @ts-expect-error Neither do handler contexts.
-  new Public.Discord().command("ping", "Ping", (c) => void c.rest);
+  const app = new Public.Discord({ rateLimitStore: store });
+  const rest: typeof client = app.rest;
+  app
+    .command("ping", "Ping", () => "Pong")
+    .afterHandle(async () => {
+      await Promise.resolve();
+    });
+  app.command("api", "Typed REST", async (c) => {
+    await c.rest.GET("/applications/@me");
+  });
+  void rest;
   // @ts-expect-error Nor do the options.
   void new Public.Discord({ rest: {} });
   void new Public.Discord({ rateLimitStore: store });

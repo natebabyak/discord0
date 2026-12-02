@@ -557,10 +557,10 @@ test.skipIf(process.platform === "win32")(
 );
 
 /** An app entry with tasks, importing this checkout's discord0. */
-const taskApp = (tasks: string) => `
+const taskApp = (tasks: string, path = "/interactions") => `
   import { Discord } from ${JSON.stringify(fileURLToPath(new URL("../src/index.ts", import.meta.url)))};
   console.log("loading app");
-  const app = new Discord();
+  const app = new Discord({ path: ${JSON.stringify(path)} });
   ${tasks}
   export default app;
 `;
@@ -568,6 +568,7 @@ const taskApp = (tasks: string) => `
 test("reads app.tasks from the entry and hands them to the adapter's files", async () => {
   const cwd = await project();
   expect(await readAppData("src/index.ts", cwd)).toEqual({
+    interactionsPath: "/interactions",
     tasks: [],
     webhooks: [],
   });
@@ -598,7 +599,14 @@ test("reads app.tasks from the entry and hands them to the adapter's files", asy
     tasks: { timezones: false, notes: (tasks) => [`${tasks.length} tasks`] },
   };
   const built = await buildDeployment(adapter, "src/index.ts", cwd);
-  expect(seen).toEqual([{ name: "test-bot", tasks, webhooks: [] }]);
+  expect(seen).toEqual([
+    {
+      name: "test-bot",
+      interactionsPath: "/interactions",
+      tasks,
+      webhooks: [],
+    },
+  ]);
   expect(built.tasks).toEqual(tasks);
   expect(built.notes).toEqual(["2 tasks"]);
   expect(
@@ -679,16 +687,20 @@ test("reads app.webhooks, hands them to the adapter, and prints their URLs", asy
   const cwd = await project();
   await writeFile(
     join(cwd, "src", "index.ts"),
-    taskApp(`
+    taskApp(
+      `
       app.webhook("/webhooks/github", { verify: false }, () => new Response("ok"));
       app.webhook("/hooks/custom", { verify: false, methods: ["PUT"] }, () => {});
-    `),
+    `,
+      "/discord",
+    ),
   );
   const webhooks = [
     { path: "/webhooks/github", methods: ["POST"] },
     { path: "/hooks/custom", methods: ["PUT"] },
   ];
   expect(await readAppData("src/index.ts", cwd)).toEqual({
+    interactionsPath: "/discord",
     tasks: [],
     webhooks,
   });
@@ -706,6 +718,7 @@ test("reads app.webhooks, hands them to the adapter, and prints their URLs", asy
   );
   expect(seen).toEqual([webhooks]);
   expect(built.webhooks).toEqual(webhooks);
+  expect(built.interactionsPath).toBe("/discord");
   const module = await import(
     pathToFileURL(join(built.directory, "fn/handler.mjs")).href
   );
@@ -737,7 +750,7 @@ test("reads app.webhooks, hands them to the adapter, and prints their URLs", asy
   );
   expect(text).toContain(
     [
-      "Interactions endpoint: https://bot.example.com/interactions",
+      "Interactions endpoint: https://bot.example.com/discord",
       "Webhook endpoint: https://bot.example.com/webhooks/github",
       "Webhook endpoint: https://bot.example.com/hooks/custom",
     ].join("\n"),
@@ -758,6 +771,7 @@ test("routes the events endpoint and prints the Webhook Events URL", async () =>
     types: ["APPLICATION_AUTHORIZED", "ENTITLEMENT_CREATE"],
   };
   expect(await readAppData("src/index.ts", cwd)).toEqual({
+    interactionsPath: "/interactions",
     tasks: [],
     webhooks: [],
     events,

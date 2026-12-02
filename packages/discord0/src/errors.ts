@@ -394,6 +394,13 @@ app.route(misc); // no name: its commands stay top-level`,
     why: "These limits must be positive, finite numbers for requests to be checked and scheduled.",
     fix: "Correct the option named in the message, or leave it unset for the default.",
   },
+  RATE_LIMIT_STORE_FAILED: {
+    area: "Credentials and REST",
+    summary:
+      "The shared rate-limit store failed to record a request's outcome.",
+    why: "Discord may already have applied the request, so its response is still returned to the caller.",
+    fix: "Check whether the configured rate-limit store is reachable and can write its state.",
+  },
   DISCORD_API_ERROR: {
     area: "Credentials and REST",
     summary: "Discord's API rejected a request.",

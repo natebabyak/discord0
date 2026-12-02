@@ -52,8 +52,9 @@ import type {
   EventsData,
   EventType,
 } from "./events/types";
-import { createInteractionHandler } from "./http/create-interaction-handler";
+import { handleInteraction } from "./http/handle-interaction";
 import type { HostDefaults } from "./http/host-defaults";
+import { isAbsolutePath } from "./http/path";
 import type { AppExecutionContext } from "./http/types";
 import { createSignatureVerifier } from "./http/verify-signature";
 import { AutocompleteContext } from "./interactions/contexts/autocomplete";
@@ -81,7 +82,6 @@ import { createREST } from "./rest/create-rest";
 import {
   type InternalDiscordOptions,
   restKey,
-  type TestingInfo,
   testingKey,
   type TestingOverrides,
 } from "./rest/internal";
@@ -154,7 +154,8 @@ export type AutocompleteHandler = (
  * Callback passed to `app.onError()`. It runs when handling an interaction
  * fails, such as when a handler throws or the received options don't match
  * the command's definition. It receives the error, the raw interaction, and
- * the milliseconds since the interaction arrived. Errors it throws are ignored.
+ * the milliseconds since the interaction arrived. Async work is tracked
+ * through completion. Errors are ignored.
  *
  * @example
  * ```ts
@@ -169,11 +170,12 @@ export type ErrorHandler = (
   error: unknown,
   interaction: APIInteraction,
   durationMs: number,
-) => void;
+) => unknown;
 
 /**
  * Callback passed to `app.beforeHandle()` that runs before each verified
- * interaction is routed. Errors it throws are ignored.
+ * interaction is routed. Async work runs alongside routing and is tracked
+ * through completion. Errors are ignored.
  *
  * @example
  * ```ts
@@ -184,13 +186,13 @@ export type ErrorHandler = (
  *
  * @see [Fallback messages and lifecycle hooks](https://discord0.babyak.dev/guides/deferred-work/#fallback-messages-and-lifecycle-hooks)
  */
-export type BeforeHandleHandler = (interaction: APIInteraction) => void;
+export type BeforeHandleHandler = (interaction: APIInteraction) => unknown;
 
 /**
  * Callback passed to `app.afterHandle()`. It runs once the interaction's
  * handling finishes, including deferred work and failed runs, and receives the
  * interaction and the milliseconds since it arrived. Errors it throws are
- * ignored.
+ * ignored. Async work is tracked through completion.
  *
  * @example
  * ```ts
@@ -204,7 +206,7 @@ export type BeforeHandleHandler = (interaction: APIInteraction) => void;
 export type AfterHandleHandler = (
   interaction: APIInteraction,
   durationMs: number,
-) => void;
+) => unknown;
 
 /**
  * Configuration options passed to `new Discord(options)`.
@@ -302,6 +304,11 @@ const commandKey = (type: number, path: string) => `${type}:${path}`;
 /** Task names become file and function names on some hosts. */
 const taskName = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 type TaskEntry = TaskData & { handler: TaskHandler };
+type SignatureVerifier = ReturnType<typeof createSignatureVerifier>;
+type TestRequest = {
+  overrides: TestingOverrides;
+  verifier: () => SignatureVerifier;
+};
 
 /** Every handled command under `node`, keyed by type and full path. */
 function* leaves(
@@ -343,6 +350,8 @@ export class Discord {
   /** True when the constructor set `autoDeferAfterMs`, so adapters leave it alone. */
   readonly #autoDeferFromUser: boolean;
   readonly #messages: Required<InteractionMessages>;
+  readonly #maxBodyBytes: number;
+  readonly #maxTimestampAge: number;
   /** Top-level commands in registration order, keyed by type and name. */
   readonly #top = new Map<string, TopLevel<CommandRun>>();
   /** Handled commands keyed by type and full path, such as `1:ticket open`. */
@@ -364,9 +373,9 @@ export class Discord {
   #sealedBy: string | undefined;
   #hasLifecycleHook = false;
   #rest: DiscordREST | undefined;
-  #endpoint: ReturnType<typeof createInteractionHandler> | undefined;
-  #eventVerifier: ReturnType<typeof createSignatureVerifier> | undefined;
-  #testing: TestingOverrides | undefined;
+  #signatureVerifier: SignatureVerifier | undefined;
+  #testRequests: WeakMap<Request, TestRequest> | undefined;
+  readonly #getRest = () => this.rest;
   #beforeHandle: BeforeHandleHandler | undefined;
   #afterHandle: AfterHandleHandler | undefined;
   #onError: ErrorHandler = (error, interaction) => {
@@ -382,6 +391,23 @@ export class Discord {
     this.#autoDeferFromUser = options.autoDeferAfterMs !== undefined;
     this.#delay = options.autoDeferAfterMs ?? 2000;
     this.#messages = resolveMessages(options.messages);
+    this.#maxBodyBytes = options.maxBodyBytes ?? 1_048_576;
+    this.#maxTimestampAge = options.maxTimestampAge ?? 300;
+    if (
+      !Number.isFinite(this.#maxBodyBytes) ||
+      this.#maxBodyBytes < 1 ||
+      !Number.isFinite(this.#maxTimestampAge) ||
+      this.#maxTimestampAge <= 0
+    )
+      throw new Discord0Error(
+        "INVALID_APP_OPTION",
+        "maxBodyBytes and maxTimestampAge must be positive finite numbers",
+      );
+    if (!isAbsolutePath(this.interactionsPath))
+      throw new Discord0Error(
+        "INVALID_APP_OPTION",
+        `path must be an absolute URL path, such as "/interactions", but got ${JSON.stringify(options.path)}`,
+      );
     if (!Number.isFinite(this.#delay) || this.#delay < 0 || this.#delay >= 3000)
       throw new Discord0Error(
         "INVALID_APP_OPTION",
@@ -390,13 +416,13 @@ export class Discord {
     if (
       options.eventsPath !== undefined &&
       (typeof options.eventsPath !== "string" ||
-        !options.eventsPath.startsWith("/"))
+        !isAbsolutePath(options.eventsPath))
     )
       throw new Discord0Error(
         "INVALID_APP_OPTION",
         `eventsPath must be an absolute path, such as "/events", but got ${JSON.stringify(options.eventsPath)}`,
       );
-    if (this.#eventsPath === (options.path ?? "/interactions"))
+    if (this.#eventsPath === this.interactionsPath)
       throw new Discord0Error(
         "PATH_CONFLICT",
         `eventsPath must differ from the interactions path, but both are ${this.#eventsPath}`,
@@ -410,8 +436,13 @@ export class Discord {
     return this.#options.eventsPath ?? "/events";
   }
 
-  /** Internal: the rate-limited REST client, created on first use. */
-  get [restKey](): DiscordREST {
+  /** Path this app serves for signed Discord interactions. */
+  get interactionsPath(): string {
+    return this.#options.path ?? "/interactions";
+  }
+
+  /** The app's typed, rate-limited Discord REST client, created on first use. */
+  get rest(): DiscordREST {
     this.#rest ??=
       this.#options[restKey] ??
       createREST({
@@ -421,18 +452,32 @@ export class Discord {
     return this.#rest;
   }
 
-  /**
-   * Internal: `discord0/testing` swaps in a fake REST client and a test key.
-   * The package doesn't export the symbol, so apps never call this.
-   */
-  [testingKey](overrides: TestingOverrides): TestingInfo {
-    if (this.#testing?.publicKey !== overrides.publicKey) {
-      this.#endpoint = undefined;
-      this.#eventVerifier = undefined;
-    }
-    this.#testing = overrides;
-    this.#rest = overrides.rest;
-    return { path: this.#options.path ?? "/interactions" };
+  [testingKey]() {
+    let verifier: SignatureVerifier | undefined;
+    return {
+      dispatch: (interaction: APIInteraction, overrides: TestingOverrides) =>
+        this.#dispatch(interaction, overrides),
+      runTask: (
+        name: string,
+        options: RunTaskOptions,
+        overrides: TestingOverrides,
+      ) => this.#runTask(name, options, overrides.rest),
+      bindRequest: (
+        request: Request,
+        publicKey: string,
+        overrides: TestingOverrides,
+      ) => {
+        this.#testRequests ??= new WeakMap();
+        this.#testRequests.set(request, {
+          overrides,
+          verifier: () =>
+            (verifier ??= createSignatureVerifier(
+              publicKey,
+              this.#maxTimestampAge,
+            )),
+        });
+      },
+    };
   }
 
   /**
@@ -531,7 +576,7 @@ export class Discord {
         "INVALID_EVENT_BODY",
         "Invalid webhook event body passed to dispatchEvent()",
       );
-    if (payload.type === 1) await this.#runEvent(payload);
+    if (payload.type === 1) await this.#runEvent(payload, this.#getRest);
   }
 
   /**
@@ -643,7 +688,15 @@ export class Discord {
    * when the host's schedule fires, and it works from tests, scripts, and
    * schedulers of your own.
    */
-  async runTask(name: string, options: RunTaskOptions = {}): Promise<void> {
+  runTask(name: string, options: RunTaskOptions = {}): Promise<void> {
+    return this.#runTask(name, options, this.#getRest);
+  }
+
+  async #runTask(
+    name: string,
+    options: RunTaskOptions,
+    rest: () => DiscordREST,
+  ): Promise<void> {
     const entry = this.#tasks.get(name);
     if (!entry)
       throw new Discord0Error("UNKNOWN_TASK", `Unknown task: ${name}`, {
@@ -651,7 +704,7 @@ export class Discord {
       });
     const { handler, ...task } = entry;
     await handler(
-      new TaskContext(task, options.scheduledTime ?? new Date(), this[restKey]),
+      new TaskContext(task, options.scheduledTime ?? new Date(), rest),
     );
   }
 
@@ -909,8 +962,24 @@ export class Discord {
    * `completion` to the host's `waitUntil` so deferred work finishes.
    */
   dispatch(interaction: APIInteraction): InteractionDispatch {
+    return this.#dispatch(interaction);
+  }
+
+  #dispatch(
+    interaction: APIInteraction,
+    testing?: TestingOverrides,
+  ): InteractionDispatch {
     const started = Date.now();
-    this.#invokeHook(() => this.#beforeHandle?.(interaction));
+    let hookWork: Promise<void>[] | undefined;
+    const track = (run: () => unknown) => {
+      const pending = this.#invokeHook(run);
+      if (pending) (hookWork ??= []).push(pending);
+    };
+    const reportError = (error: unknown) => {
+      testing?.report(error, interaction);
+      track(() => this.#onError(error, interaction, Date.now() - started));
+    };
+    if (this.#beforeHandle) track(() => this.#beforeHandle?.(interaction));
     const {
       promise: response,
       resolve,
@@ -921,16 +990,22 @@ export class Discord {
       async (body) => {
         resolve(body);
       },
-      started,
+      {
+        delay: this.#delay,
+        ephemeral: this.#options.autoDeferEphemeral ?? true,
+        messages: this.#messages,
+        reportError,
+      },
+      testing?.rest ?? this.#getRest,
     )
       .catch((error: unknown) => {
-        this.#report(error, interaction, Date.now() - started);
+        reportError(error);
         reject(error);
       })
       .finally(() => {
-        this.#invokeHook(() =>
-          this.#afterHandle?.(interaction, Date.now() - started),
-        );
+        if (this.#afterHandle)
+          track(() => this.#afterHandle?.(interaction, Date.now() - started));
+        if (hookWork) return Promise.all(hookWork).then(() => {});
       });
     return { response, completion };
   }
@@ -945,29 +1020,29 @@ export class Discord {
     request: Request,
     execution?: AppExecutionContext,
   ): Promise<Response> => {
-    const webhook = this.#webhooks.size
-      ? this.#webhooks.get(new URL(request.url).pathname)
-      : undefined;
+    const path = new URL(request.url).pathname;
+    const webhook = this.#webhooks.get(path);
+    const test = this.#testRequests?.get(request);
+    const rest = test?.overrides.rest ?? this.#getRest;
     if (webhook)
       return handleWebhook(webhook, request, {
         execution,
-        maxBodyBytes: this.#options.maxBodyBytes ?? 1_048_576,
-        rest: () => this[restKey],
+        maxBodyBytes: this.#maxBodyBytes,
+        rest,
       });
-    if (
-      this.#events.size &&
-      new URL(request.url).pathname === this.#eventsPath
-    ) {
-      this.#eventVerifier ??= createSignatureVerifier(
-        this.#publicKey(),
-        this.#options.maxTimestampAge ?? 300,
-      );
+    const isEvent = path === this.#eventsPath && this.#events.size > 0;
+    if (path !== this.interactionsPath && !isEvent)
+      return Promise.resolve(new Response("Not Found", { status: 404 }));
+    const options = {
+      verifier: test?.verifier ?? this.#getVerifier,
+      maxBodyBytes: this.#maxBodyBytes,
+      execution,
+    };
+    if (isEvent)
       return handleEventRequest(request, {
-        verifier: this.#eventVerifier,
-        maxBodyBytes: this.#options.maxBodyBytes ?? 1_048_576,
-        execution,
+        ...options,
         run: (payload) =>
-          this.#runEvent(payload).catch((error: unknown) => {
+          this.#runEvent(payload, rest).catch((error: unknown) => {
             logError(
               "HANDLER_FAILED",
               `A handler for the ${payload.event.type} event threw`,
@@ -975,23 +1050,21 @@ export class Discord {
             );
           }),
       });
-    }
-    if (!this.#endpoint) {
-      this.#endpoint = createInteractionHandler(this, {
-        publicKey: this.#publicKey(),
-        path: this.#options.path,
-        maxBodyBytes: this.#options.maxBodyBytes,
-        maxTimestampAge: this.#options.maxTimestampAge,
-      });
-    }
-    return this.#endpoint(request, execution);
+    return handleInteraction(request, {
+      ...options,
+      dispatch: (interaction) => this.#dispatch(interaction, test?.overrides),
+    });
   };
+
+  readonly #getVerifier = () =>
+    (this.#signatureVerifier ??= createSignatureVerifier(
+      this.#publicKey(),
+      this.#maxTimestampAge,
+    ));
 
   #publicKey(): string {
     const publicKey =
-      this.#testing?.publicKey ??
-      this.#options.publicKey ??
-      env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
+      this.#options.publicKey ?? env("DISCORD_PUBLIC_KEY", "PUBLIC_KEY");
     if (!publicKey)
       throw new Discord0Error(
         "MISSING_PUBLIC_KEY",
@@ -1001,17 +1074,14 @@ export class Discord {
   }
 
   /** Runs every handler for the event together; rejects if any fails. */
-  async #runEvent(payload: Extract<EventPayload, { type: 1 }>): Promise<void> {
+  async #runEvent(
+    payload: Extract<EventPayload, { type: 1 }>,
+    rest: () => DiscordREST,
+  ): Promise<void> {
     const handlers = this.#events.get(payload.event.type) ?? [];
     const results = await Promise.allSettled(
       handlers.map(async (handler) =>
-        handler(
-          new EventContext(
-            payload.event,
-            payload.applicationId,
-            () => this[restKey],
-          ),
-        ),
+        handler(new EventContext(payload.event, payload.applicationId, rest)),
       ),
     );
     const errors = results.flatMap((result) =>
@@ -1035,7 +1105,7 @@ export class Discord {
 
   /** Throws when `path` is taken by another webhook or the interactions endpoint. */
   #checkWebhookPath(path: string): void {
-    if (path === (this.#options.path ?? "/interactions"))
+    if (path === this.interactionsPath)
       throw new Discord0Error(
         "PATH_CONFLICT",
         `Webhook path ${path} is the interactions endpoint, which only Discord's signed interactions use`,
@@ -1180,14 +1250,14 @@ export class Discord {
   async #route(
     interaction: APIInteraction,
     respond: Respond,
-    started: number,
+    handling: InteractionHandlingOptions,
+    rest: () => DiscordREST,
   ): Promise<void> {
-    const handling = this.#handling(interaction, started);
     switch (interaction.type) {
       case InteractionType.Ping:
         return respond({ type: InteractionResponseType.Pong });
       case InteractionType.ApplicationCommand:
-        if (await this.#command(interaction, respond, handling)) return;
+        if (await this.#command(interaction, respond, handling, rest)) return;
         break;
       case InteractionType.ApplicationCommandAutocomplete: {
         const path = interactionPaths(interaction.data).find(({ path }) =>
@@ -1204,7 +1274,7 @@ export class Discord {
         if (!match) break;
         const ctx = new ComponentContext(
           interaction,
-          this[restKey],
+          rest,
           respond,
           match.params,
         );
@@ -1213,12 +1283,7 @@ export class Discord {
       case InteractionType.ModalSubmit: {
         const match = this.#modals.match(interaction.data.custom_id);
         if (!match) break;
-        const ctx = new ModalContext(
-          interaction,
-          this[restKey],
-          respond,
-          match.params,
-        );
+        const ctx = new ModalContext(interaction, rest, respond, match.params);
         return handleMessage(ctx, () => match.handler(ctx), handling);
       }
     }
@@ -1233,13 +1298,14 @@ export class Discord {
     interaction: APIApplicationCommandInteraction,
     respond: Respond,
     handling: InteractionHandlingOptions,
+    rest: () => DiscordREST,
   ): Promise<boolean> {
     if (interaction.data.type !== ApplicationCommandType.ChatInput) {
       const menu = this.#index.get(
         commandKey(interaction.data.type, interaction.data.name),
       );
       if (!menu) return false;
-      const ctx = new CommandContext(interaction, this[restKey], respond);
+      const ctx = new CommandContext(interaction, rest, respond);
       await handleMessage(ctx, () => (menu.run as MenuHandler)(ctx), handling);
       return true;
     }
@@ -1251,7 +1317,7 @@ export class Discord {
         commandKey(ApplicationCommandType.ChatInput, path),
       );
       if (!leaf) continue;
-      const ctx = new CommandContext(chat, this[restKey], respond, () =>
+      const ctx = new CommandContext(chat, rest, respond, () =>
         parseOptions(leaf.data.options ?? [], options),
       );
       await handleMessage(
@@ -1268,31 +1334,14 @@ export class Discord {
     return false;
   }
 
-  #handling(
-    interaction: APIInteraction,
-    started: number,
-  ): InteractionHandlingOptions {
-    return {
-      delay: this.#delay,
-      ephemeral: this.#options.autoDeferEphemeral ?? true,
-      messages: this.#messages,
-      reportError: (error) =>
-        this.#report(error, interaction, Date.now() - started),
-    };
-  }
-
-  #report(
-    error: unknown,
-    interaction: APIInteraction,
-    durationMs: number,
-  ): void {
-    this.#testing?.report(error, interaction);
-    this.#invokeHook(() => this.#onError(error, interaction, durationMs));
-  }
-
-  #invokeHook(run: () => void): void {
+  #invokeHook(run: () => unknown): Promise<void> | undefined {
     try {
-      run();
+      const result = run();
+      if (result !== undefined)
+        return Promise.resolve(result).then(
+          () => {},
+          () => {},
+        );
     } catch {
       /* Logging and metrics must not prevent an acknowledgement. */
     }

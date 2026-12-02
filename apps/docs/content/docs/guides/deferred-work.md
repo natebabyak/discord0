@@ -120,8 +120,11 @@ app
   });
 ```
 
-A hook that throws doesn't stop the interaction. You can set hooks only on
-the main app. Mounting a sub-app that sets one throws.
+Hooks may return promises. `beforeHandle` starts before routing and its async
+work runs alongside the handler. The invocation tracks all hook promises
+through completion. Hook errors leave the interaction response intact.
+
+Set hooks on the main app. Mounting a sub-app that sets a hook throws.
 
 If you call `app.fetch` from your own server code, pass your host's
 `waitUntil` as the second argument. Otherwise a serverless host can stop

@@ -48,7 +48,7 @@ the package at `node_modules/discord0/ERRORS.md`.
 - **Responding to interactions:** [ALREADY_ACKNOWLEDGED](#already_acknowledged), [NOT_ACKNOWLEDGED](#not_acknowledged), [EPHEMERAL_MISMATCH](#ephemeral_mismatch), [MODAL_WITHOUT_MESSAGE](#modal_without_message), [INVALID_AUTOCOMPLETE_CHOICES](#invalid_autocomplete_choices)
 - **Scheduled tasks:** [INVALID_TASK](#invalid_task), [INVALID_CRON](#invalid_cron), [INVALID_TIMEZONE](#invalid_timezone), [DUPLICATE_TASK](#duplicate_task), [UNKNOWN_TASK](#unknown_task), [NO_SCHEDULED_TASK](#no_scheduled_task), [TASKS_UNSUPPORTED](#tasks_unsupported)
 - **Webhooks and events:** [INVALID_WEBHOOK](#invalid_webhook), [WEBHOOK_NEEDS_VERIFY](#webhook_needs_verify), [PATH_CONFLICT](#path_conflict), [MISSING_HANDLER](#missing_handler), [INVALID_EVENT_TYPE](#invalid_event_type), [INVALID_EVENT_BODY](#invalid_event_body), [INVALID_WEBHOOK_URL](#invalid_webhook_url)
-- **Credentials and REST:** [MISSING_PUBLIC_KEY](#missing_public_key), [INVALID_PUBLIC_KEY](#invalid_public_key), [MISSING_BOT_TOKEN](#missing_bot_token), [APPLICATION_NOT_FOUND](#application_not_found), [INVALID_REST_REQUEST](#invalid_rest_request), [INVALID_REST_OPTION](#invalid_rest_option), [DISCORD_API_ERROR](#discord_api_error)
+- **Credentials and REST:** [MISSING_PUBLIC_KEY](#missing_public_key), [INVALID_PUBLIC_KEY](#invalid_public_key), [MISSING_BOT_TOKEN](#missing_bot_token), [APPLICATION_NOT_FOUND](#application_not_found), [INVALID_REST_REQUEST](#invalid_rest_request), [INVALID_REST_OPTION](#invalid_rest_option), [RATE_LIMIT_STORE_FAILED](#rate_limit_store_failed), [DISCORD_API_ERROR](#discord_api_error)
 - **Deploy and CLI:** [INVALID_CONFIG](#invalid_config), [GUILD_REQUIRED](#guild_required), [ADAPTER_REQUIRED](#adapter_required), [ADAPTER_NOT_FOUND](#adapter_not_found), [INVALID_ADAPTER](#invalid_adapter), [INVALID_ENTRY](#invalid_entry), [APP_LOAD_FAILED](#app_load_failed), [BUILD_FAILED](#build_failed), [UNSUPPORTED_RUNTIME](#unsupported_runtime), [ADAPTER_FAILED](#adapter_failed), [INIT_FAILED](#init_failed)
 - **Testing:** [INVALID_TEST_INPUT](#invalid_test_input)
 - **Runtime logs:** [HANDLER_FAILED](#handler_failed), [BACKGROUND_WORK_FAILED](#background_work_failed), [WEBHOOK_VERIFY_FAILED](#webhook_verify_failed), [WEBHOOK_SECRET_UNSET](#webhook_secret_unset)
@@ -488,6 +488,14 @@ app.webhook(
 **Why:** These limits must be positive, finite numbers for requests to be checked and scheduled.
 
 **Fix:** Correct the option named in the message, or leave it unset for the default.
+
+### RATE_LIMIT_STORE_FAILED
+
+**What you see:** The shared rate-limit store failed to record a request's outcome.
+
+**Why:** Discord may already have applied the request, so its response is still returned to the caller.
+
+**Fix:** Check whether the configured rate-limit store is reachable and can write its state.
 
 ### DISCORD_API_ERROR
 

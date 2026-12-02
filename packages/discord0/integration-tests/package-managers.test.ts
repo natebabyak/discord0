@@ -147,3 +147,58 @@ test("npx discord0 init, then install, type check, and build with npm, pnpm, Yar
     rmSync(temporary, { recursive: true, force: true });
   }
 }, 600_000);
+
+test("the Node bundle sends task and deferred reply bodies", async () => {
+  const temporary = mkdtempSync(join(tmpdir(), "discord0-node-rest-"));
+  try {
+    const src = join(packages, "discord0", "src");
+    const entry = join(temporary, "entry.ts");
+    const output = join(temporary, "entry.mjs");
+    writeFileSync(
+      entry,
+      `
+      import assert from "node:assert/strict";
+      import { Discord } from ${JSON.stringify(join(src, "discord.ts"))};
+      import { createREST } from ${JSON.stringify(join(src, "rest/create-rest.ts"))};
+      import { restKey } from ${JSON.stringify(join(src, "rest/internal.ts"))};
+      import { buildCommand } from ${JSON.stringify(join(src, "testing/build.ts"))};
+
+      const requests = [];
+      const app = new Discord({
+        [restKey]: createREST({
+          fetch: async (request) => {
+            requests.push([request.method, await request.json()]);
+            if (requests.length === 1)
+              return Response.json({ retry_after: 0 }, { status: 429 });
+            return Response.json({ id: "accepted" });
+          },
+        }),
+      });
+      app.task("post", "* * * * *", (c) => c.send("100000000000000001", "task"));
+      app.command("post", "Send a deferred reply", async (c) => {
+        await c.defer();
+        return "reply";
+      });
+      await app.runTask("post");
+      const { response, completion } = app.dispatch(buildCommand(app, "post"));
+      assert.equal((await response).type, 5);
+      await completion;
+      assert.deepEqual(requests, [
+        ["POST", { content: "task" }],
+        ["POST", { content: "task" }],
+        ["PATCH", { content: "reply" }],
+      ]);
+    `,
+    );
+    const built = await Bun.build({
+      entrypoints: [entry],
+      target: "node",
+      naming: "entry.mjs",
+      outdir: temporary,
+    });
+    assert.ok(built.success);
+    run(temporary, ["node", output]);
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+});

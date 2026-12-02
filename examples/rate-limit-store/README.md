@@ -22,6 +22,12 @@ const rateLimitStore = new MemoryRateLimitStore();
 const app = new Discord({ rateLimitStore });
 ```
 
-The limiter skips the store when local state already requires waiting, and
-contacts it when taking a global slot or saving bucket or global-reset
-updates. A request that was already going to wait does not pay a round trip.
+The store reserves bucket and global capacity together before each request.
+When Discord reports a bucket's remaining capacity, the store can grant
+several concurrent requests within that capacity. A request that already
+knows it must wait sleeps locally.
+
+Custom stores implement two atomic operations. `reserve(attempt)` either
+grants one request or returns a retry time. `observe(attempt, grant, response)`
+releases a discovery request and records Discord's updated limits. These
+operations replace the earlier route-hash, bucket, and global methods.
